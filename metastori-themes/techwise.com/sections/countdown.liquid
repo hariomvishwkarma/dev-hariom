@@ -1,4 +1,21 @@
-<div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}" id="section-{{ section.id }}">
+{%- liquid
+  # Twee opmaakvarianten achter dezelfde vlag: de compacte actieband (geen
+  # media) en de campagnehero (achtergrondbeeld of -video met de klok erin).
+  assign tw_sales_hero = false
+  assign tw_caption_los = false
+  if section.settings.techweise_style
+    if section.settings.image != blank or section.settings.video_file != blank
+      if section.settings.media_position == 'background'
+        assign tw_sales_hero = true
+        assign tw_caption_los = true
+      endif
+    else
+      assign tw_caption_los = true
+    endif
+  endif
+-%}
+<div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_style %} tw-salesband{% endif %}{% if tw_sales_hero %} tw-salesband--hero{% endif %}" id="section-{{ section.id }}">
+  {%- if section.settings.techweise_style -%}{%- render 'tw-actie-timer' -%}{%- endif -%}
   {%- assign accessibility_expiration_date = section.settings.expiration_date | date: format: 'date_at_time' -%}
   {%- assign accessibility_text = 'sections.countdown_timer.expires_accessibility_text' | t: expiration_date: accessibility_expiration_date -%}
 
@@ -6,7 +23,10 @@
     <div class="v-stack justify-items-center max-w-lg mx-auto gap-6 sm:gap-12">
       {%- if section.settings.subheading != blank or section.settings.title != blank or section.settings.content != blank -%}
         <div class="prose prose-justify-center">
-          {%- render 'subheading', content: section.settings.subheading -%}
+          {%- assign tw_sub_tekst = section.settings.subheading | strip_html | strip -%}
+          {%- if tw_sub_tekst != blank -%}
+            {%- render 'subheading', content: section.settings.subheading -%}
+          {%- endif -%}
           {%- render 'heading', content: section.settings.title, style: section.settings.heading_tag, html_tag: 'h2' -%}
 
           {%- if section.settings.content != blank -%}
@@ -23,34 +43,85 @@
           assign error_message = 'sections.countdown_timer.format_error_message' | t
           render 'banner', content: error_message, status: 'error'
         endif
+
+        # In de aangepaste opmaak is de klok een schakelaar: aan zonder
+        # einddatum = de rollende klok die automatisch met de actiebalk
+        # meeloopt; aan met einddatum = de vaste aftelklok van het theme;
+        # uit = geen klok.
+        assign tw_rolklok = false
+        assign tw_klok_weg = false
+        if section.settings.techweise_style
+          if section.settings.techweise_klok_tonen == false
+            assign tw_klok_weg = true
+          elsif section.settings.expiration_date == blank
+            assign tw_rolklok = true
+          endif
+        endif
       -%}
 
-      <countdown-timer
-        class="countdown__timer {% if section.settings.show_timer_borders %}countdown__timer--bordered{% endif %}"
-        role="timer"
-        aria-label="{{ accessibility_text | escape }}"
-        expires-at="{{ section.settings.expiration_date | date: '%FT%T%:z' | escape }}"
-        expiration-behavior="{{ section.settings.expiration_behavior }}">
-        <div class="countdown__timer-item" aria-hidden="true">
-          <countdown-timer-flip type="days" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
-          <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.days_long' | t }}</span>
+      {%- if tw_klok_weg -%}
+      {%- elsif tw_rolklok -%}
+        <div class="countdown__timer" data-tw-rolklok>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <span class="countdown__timer-flip {{ section.settings.timer_size }}" data-tw-d>00</span>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.days_long' | t }}</span>
+          </div>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <span class="countdown__timer-flip {{ section.settings.timer_size }}" data-tw-u>00</span>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.hours_long' | t }}</span>
+          </div>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <span class="countdown__timer-flip {{ section.settings.timer_size }}" data-tw-m>00</span>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.minutes_long' | t }}</span>
+          </div>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <span class="countdown__timer-flip {{ section.settings.timer_size }}" data-tw-s>00</span>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.seconds_long' | t }}</span>
+          </div>
         </div>
-        <div class="countdown__timer-item" aria-hidden="true">
-          <countdown-timer-flip type="hours" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
-          <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.hours_long' | t }}</span>
-        </div>
-        <div class="countdown__timer-item" aria-hidden="true">
-          <countdown-timer-flip type="minutes" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
-          <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.minutes_long' | t }}</span>
-        </div>
-        <div class="countdown__timer-item" aria-hidden="true">
-          <countdown-timer-flip type="seconds" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
-          <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.seconds_long' | t }}</span>
-        </div>
-      </countdown-timer>
+      {%- else -%}
+        <countdown-timer
+          class="countdown__timer {% if section.settings.show_timer_borders %}countdown__timer--bordered{% endif %}"
+          role="timer"
+          aria-label="{{ accessibility_text | escape }}"
+          expires-at="{{ section.settings.expiration_date | date: '%FT%T%:z' | escape }}"
+          expiration-behavior="{{ section.settings.expiration_behavior }}">
+          <div class="countdown__timer-item" aria-hidden="true">
+            <countdown-timer-flip type="days" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.days_long' | t }}</span>
+          </div>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <countdown-timer-flip type="hours" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.hours_long' | t }}</span>
+          </div>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <countdown-timer-flip type="minutes" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.minutes_long' | t }}</span>
+          </div>
+          <div class="countdown__timer-item" aria-hidden="true">
+            <countdown-timer-flip type="seconds" {% if section.settings.animate_timer_numbers %}animate{% endif %} class="countdown__timer-flip {{ section.settings.timer_size }}">00</countdown-timer-flip>
+            <span class="countdown__timer-unit subheading">{{ 'sections.countdown_timer.seconds_long' | t }}</span>
+          </div>
+        </countdown-timer>
+      {%- endif -%}
 
       {%- if section.settings.button_text != blank -%}
         {%- render 'button', content: section.settings.button_text, href: section.settings.button_url, style: section.settings.button_style -%}
+      {%- endif -%}
+
+      {%- comment -%}
+        De tekstregel onder de klok rendert het theme alleen naast een beeld
+        (als figcaption in de split-weergave). In de compacte actieband en de
+        campagnehero krijgt hij een eigen plek onder de klok.
+      {%- endcomment -%}
+      {%- liquid
+        assign tw_onderregel = section.settings.techweise_onderregel
+        if tw_onderregel == blank
+          assign tw_onderregel = section.settings.caption_text
+        endif
+      -%}
+      {%- if tw_caption_los and tw_onderregel != blank -%}
+        <p class="tw-salesband__caption">{{ tw_onderregel | escape }}</p>
       {%- endif -%}
     </div>
   {%- endcapture -%}
@@ -152,6 +223,187 @@
   #section-{{ section.id }} .section-split__column--image video.no-interact { aspect-ratio: 1 / 1; width: 100%; height: auto; object-fit: cover; display: block; }
 </style>
 
+{% stylesheet %}
+/* Compacte actieband (opt-in "Aangepaste opmaak"): kop, tekst en klok op de
+   type-tokens, de tijdvakken als glasvlakjes die op elk kleurschema werken
+   (currentColor is de tekstkleur van het schema). Zonder de vlag rendert de
+   sectie exact als voorheen. */
+.tw-salesband .section-spacing {
+  padding-block: 56px 64px;
+}
+
+.tw-salesband .section-spacing .v-stack {
+  gap: 24px;
+}
+
+.tw-salesband .prose .subheading {
+  font-family: var(--tw-font-body);
+  font-size: var(--tw-body-sm, 14px);
+  line-height: var(--tw-body-sm-lh, 20px);
+  font-weight: 600;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  opacity: 0.7;
+  margin: 0;
+}
+
+/* De eyebrow is een max-content-flexblok en centreert dus niet mee met de
+   tekstuitlijning van de prose. */
+.tw-salesband .prose .subheading-badge {
+  margin-inline: auto;
+}
+
+.tw-salesband .prose :is(h1, h2, h3, .h1, .h2, .h3, .h4, .display-xl, .display-l, .display-m) {
+  font-family: var(--tw-font-heading) !important;
+  font-size: var(--tw-h2, 32px) !important;
+  line-height: var(--tw-h2-lh, 48px) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.32px;
+  margin: 0;
+}
+
+/* De prose regelt zijn tussenruimtes met marge-variabelen, niet met gap. */
+.tw-salesband .prose {
+  --prose-heading-spacing: 12px;
+  --prose-default-spacing: 12px;
+}
+
+.tw-salesband .prose .max-w-sm {
+  font-size: var(--tw-body-md, 16px);
+  line-height: 26px;
+  opacity: 0.85;
+}
+
+.tw-salesband .countdown__timer {
+  gap: 12px;
+}
+
+.tw-salesband .countdown__timer-item {
+  min-width: 96px;
+  padding: 14px 12px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Geen letter-spacing hier: het theme rekent de cijferkolommen in ch en zet
+   die bewust op 0. De overflow-clip houdt het inschuivende cijfer van de
+   flip-animatie binnen het vlakje. */
+.tw-salesband .countdown__timer-flip {
+  font-family: var(--tw-font-heading) !important;
+  font-size: 44px !important;
+  line-height: 1.1 !important;
+  font-weight: 600 !important;
+  overflow: hidden;
+}
+
+.tw-salesband .countdown__timer-unit {
+  font-family: var(--tw-font-body);
+  font-size: var(--tw-body-xs, 12px);
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.tw-salesband__caption {
+  font-family: var(--tw-font-body);
+  font-size: var(--tw-body-sm, 14px);
+  line-height: var(--tw-body-sm-lh, 20px);
+  opacity: 0.7;
+  margin: 0;
+}
+
+/* Campagnehero: achtergrondbeeld of -video met de klok erin, over de volle
+   breedte, met de navigatiebalk erover. De tekst is altijd wit (currentColor
+   stuurt daarmee ook de glasvlakjes van de klok). */
+.tw-salesband--hero .content-box {
+  min-height: 600px;
+  color: #fff;
+}
+
+.tw-salesband--hero .with-overlay::after {
+  background: rgba(18, 18, 18, 0.45);
+}
+
+.tw-salesband--hero .content-box .v-stack {
+  gap: 24px;
+  padding-block: 160px 88px;
+  padding-inline: 20px;
+}
+
+.tw-salesband--hero .prose :is(h1, h2, h3, .h1, .h2, .h3, .h4, .display-xl, .display-l, .display-m) {
+  font-size: var(--tw-h1, 56px) !important;
+  line-height: var(--tw-h1-lh, 64px) !important;
+}
+
+.tw-salesband--hero .prose .max-w-sm {
+  font-size: var(--tw-body-lg, 20px);
+  line-height: 30px;
+  opacity: 0.92;
+}
+
+.tw-salesband--hero .v-stack > .button {
+  --button-background: 255 255 255;
+  --button-text-color: 20 20 20;
+  margin-block-start: 8px;
+}
+
+/* Op een foto is het vlakje van de klok iets steviger en geblurd, zoals de
+   glaspanelen elders op de site. */
+.tw-salesband--hero .countdown__timer-item {
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+@media screen and (max-width: 999px) {
+  .tw-salesband .section-spacing {
+    padding-block: 40px 48px;
+  }
+
+  .tw-salesband .section-spacing .v-stack {
+    gap: 20px;
+  }
+
+  .tw-salesband .countdown__timer {
+    gap: 8px;
+  }
+
+  .tw-salesband .countdown__timer-item {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 12px 8px 10px;
+  }
+
+  .tw-salesband .countdown__timer-flip {
+    font-size: 30px !important;
+  }
+
+  /* Voluit geschreven eenheden (MINUTEN, SECONDEN) moeten in de smalle
+     vakjes passen. */
+  .tw-salesband .countdown__timer-unit {
+    font-size: 9px;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+  }
+
+  .tw-salesband--hero .content-box {
+    min-height: 540px;
+  }
+
+  .tw-salesband--hero .content-box .v-stack {
+    gap: 20px;
+    padding-block: 140px 64px;
+  }
+}
+{% endstylesheet %}
+
 <script>
   (function() {
     const section = document.getElementById('section-{{ section.id }}');
@@ -185,6 +437,61 @@
     } else {
       lazyVideos.forEach(loadVideo);
     }
+
+    // Rollende klok: dezelfde referentie en cyclusformule als de actiebalk
+    // (announcement-countdown), zodat beide klokken tot op de seconde
+    // hetzelfde tonen wanneer ze op hetzelfde aantal dagen staan.
+    var rolklok = section.querySelector('[data-tw-rolklok]');
+    if (rolklok && rolklok.dataset.twGestart !== '1') {
+      rolklok.dataset.twGestart = '1';
+      // De eindtijd komt uit de gedeelde bron (snippet tw-actie-timer), zodat
+      // deze klok, de balk bovenaan de site en het actiekader op een
+      // productpagina naar hetzelfde moment aftellen.
+      var dagenPerCyclus = 5;
+      var balkTimer = document.querySelector('[data-announcement-rolling-timer]');
+      if (balkTimer) {
+        var balkDagen = parseInt(balkTimer.getAttribute('data-rolling-days'), 10);
+        if (balkDagen > 0) dagenPerCyclus = balkDagen;
+      }
+      var referentie = new Date('2025-01-01T00:00:00').getTime();
+      var eigenCyclus = function () {
+        var periode = dagenPerCyclus * 86400000;
+        return referentie + (Math.floor((Date.now() - referentie) / periode) + 1) * periode;
+      };
+      // Terugval op de eigen berekening als de bron om wat voor reden ook
+      // ontbreekt, zodat de klok nooit op 00:00:00 blijft staan.
+      var volgendEind = function () {
+        var bron = window.TechweiseActieTimer;
+        if (bron && typeof bron.getEindTijd === 'function') return bron.getEindTijd();
+        return eigenCyclus();
+      };
+      var eind = volgendEind();
+      var vakD = rolklok.querySelector('[data-tw-d]');
+      var vakU = rolklok.querySelector('[data-tw-u]');
+      var vakM = rolklok.querySelector('[data-tw-m]');
+      var vakS = rolklok.querySelector('[data-tw-s]');
+      var pad2 = function (n) { return n < 10 ? '0' + n : String(n); };
+      var tik = function () {
+        eind = volgendEind();
+        if (eind === null) {
+          // Een vaste einddatum is verstreken: de actie is voorbij.
+          if (vakD) vakD.textContent = '00';
+          if (vakU) vakU.textContent = '00';
+          if (vakM) vakM.textContent = '00';
+          if (vakS) vakS.textContent = '00';
+          if (rolklok._twTik) clearInterval(rolklok._twTik);
+          return;
+        }
+        var rest = Math.max(0, eind - Date.now());
+        var t = Math.floor(rest / 1000);
+        if (vakD) vakD.textContent = pad2(Math.floor(t / 86400));
+        if (vakU) vakU.textContent = pad2(Math.floor((t % 86400) / 3600));
+        if (vakM) vakM.textContent = pad2(Math.floor((t % 3600) / 60));
+        if (vakS) vakS.textContent = pad2(t % 60);
+      };
+      tik();
+      rolklok._twTik = setInterval(tik, 1000);
+    }
   })();
 </script>
 
@@ -193,18 +500,43 @@
   "name": "t:sections.countdown_timer.name",
   "class": "shopify-section--countdown",
   "tag": "section",
-  "disabled_on": { "groups": ["header", "custom.overlay"] },
+  "disabled_on": {
+    "groups": [
+      "header",
+      "custom.overlay"
+    ]
+  },
   "settings": [
-    { "type": "color_scheme", "id": "color_scheme", "label": "t:global.colors.scheme", "default": "scheme-1" },
-
-    { "type": "header", "content": "Media" },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "t:global.colors.scheme",
+      "default": "scheme-1"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Compacte actieband: kop en aftelklok in de huisstijl, met de tijdvakken als afgeronde vlakjes. De tekstregel onder de klok verschijnt dan ook zonder afbeelding.",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Media"
+    },
     {
       "type": "select",
       "id": "media_position",
       "label": "t:sections.countdown_timer.image_position",
       "options": [
-        { "value": "split", "label": "t:sections.countdown_timer.image_position_options.split" },
-        { "value": "background", "label": "t:sections.countdown_timer.image_position_options.background" }
+        {
+          "value": "split",
+          "label": "t:sections.countdown_timer.image_position_options.split"
+        },
+        {
+          "value": "background",
+          "label": "t:sections.countdown_timer.image_position_options.background"
+        }
       ],
       "default": "split"
     },
@@ -214,19 +546,43 @@
       "label": "Video uit Shopify bestanden (MP4/WebM)",
       "info": "Upload/Selecteer een bestand bij Inhoud > Bestanden."
     },
-    { "type": "image_picker", "id": "video_poster", "label": "Poster afbeelding voor video", "info": "Optionele poster/thumbnail voor snellere eerste render." },
-
-    { "type": "image_picker", "id": "image", "label": "t:global.image.image", "info": "Fallback/alternatieve afbeelding als er geen video is." },
+    {
+      "type": "image_picker",
+      "id": "video_poster",
+      "label": "Poster afbeelding voor video",
+      "info": "Optionele poster/thumbnail voor snellere eerste render."
+    },
+    {
+      "type": "image_picker",
+      "id": "image",
+      "label": "t:global.image.image",
+      "info": "Fallback/alternatieve afbeelding als er geen video is."
+    },
     {
       "type": "select",
       "id": "image_size",
       "label": "t:global.image.size",
       "options": [
-        { "value": "auto", "label": "t:global.sizes.original_image_ratio" },
-        { "value": "sm", "label": "t:global.sizes.small" },
-        { "value": "md", "label": "t:global.sizes.medium" },
-        { "value": "lg", "label": "t:global.sizes.large" },
-        { "value": "fill", "label": "t:global.sizes.fit_screen" }
+        {
+          "value": "auto",
+          "label": "t:global.sizes.original_image_ratio"
+        },
+        {
+          "value": "sm",
+          "label": "t:global.sizes.small"
+        },
+        {
+          "value": "md",
+          "label": "t:global.sizes.medium"
+        },
+        {
+          "value": "lg",
+          "label": "t:global.sizes.large"
+        },
+        {
+          "value": "fill",
+          "label": "t:global.sizes.fit_screen"
+        }
       ],
       "default": "md"
     },
@@ -236,53 +592,155 @@
       "label": "t:sections.countdown_timer.add_image_spacing",
       "default": false
     },
-
-    { "type": "header", "content": "t:sections.countdown_timer.content_category" },
-    { "type": "inline_richtext", "id": "subheading", "label": "t:global.text.subheading" },
-    { "type": "inline_richtext", "id": "title", "label": "t:global.text.heading", "default": "Launching soon!" },
+    {
+      "type": "header",
+      "content": "t:sections.countdown_timer.content_category"
+    },
+    {
+      "type": "inline_richtext",
+      "id": "subheading",
+      "label": "t:global.text.subheading"
+    },
+    {
+      "type": "inline_richtext",
+      "id": "title",
+      "label": "t:global.text.heading",
+      "default": "Launching soon!"
+    },
     {
       "type": "select",
       "id": "heading_tag",
       "label": "t:global.text.heading_size",
       "options": [
-        { "value": "display-xl", "label": "Display XL" },
-        { "value": "display-l", "label": "Display L" },
-        { "value": "display-m", "label": "Display M" },
-        { "value": "h1", "label": "XX-Large" },
-        { "value": "h2", "label": "X-Large" },
-        { "value": "h3", "label": "Large" },
-        { "value": "h4", "label": "Medium" },
-        { "value": "h5", "label": "Small" },
-        { "value": "h6", "label": "X-Small" },
-        { "value": "h7", "label": "XX-Small" }
+        {
+          "value": "display-xl",
+          "label": "Display XL"
+        },
+        {
+          "value": "display-l",
+          "label": "Display L"
+        },
+        {
+          "value": "display-m",
+          "label": "Display M"
+        },
+        {
+          "value": "h1",
+          "label": "XX-Large"
+        },
+        {
+          "value": "h2",
+          "label": "X-Large"
+        },
+        {
+          "value": "h3",
+          "label": "Large"
+        },
+        {
+          "value": "h4",
+          "label": "Medium"
+        },
+        {
+          "value": "h5",
+          "label": "Small"
+        },
+        {
+          "value": "h6",
+          "label": "X-Small"
+        },
+        {
+          "value": "h7",
+          "label": "XX-Small"
+        }
       ],
       "default": "h1"
     },
-    { "type": "richtext", "id": "content", "label": "t:global.text.content", "default": "<p>Share content about upcoming products, promotions, or sales.</p>" },
-    { "type": "text", "id": "button_text", "label": "t:global.text.button_text" },
-    { "type": "url", "id": "button_url", "label": "t:global.text.button_link" },
+    {
+      "type": "richtext",
+      "id": "content",
+      "label": "t:global.text.content",
+      "default": "<p>Share content about upcoming products, promotions, or sales.</p>"
+    },
+    {
+      "type": "text",
+      "id": "button_text",
+      "label": "t:global.text.button_text"
+    },
+    {
+      "type": "url",
+      "id": "button_url",
+      "label": "t:global.text.button_link"
+    },
     {
       "type": "select",
       "id": "button_style",
       "label": "t:global.text.button_style",
       "options": [
-        { "value": "outline", "label": "t:global.text.button_style_options.outline" },
-        { "value": "solid", "label": "t:global.text.button_style_options.solid" }
+        {
+          "value": "outline",
+          "label": "t:global.text.button_style_options.outline"
+        },
+        {
+          "value": "solid",
+          "label": "t:global.text.button_style_options.solid"
+        }
       ],
       "default": "solid"
     },
-
-    { "type": "header", "content": "t:sections.countdown_timer.timer_category", "info": "t:sections.countdown_timer.timezone_information" },
-    { "type": "text", "id": "expiration_date", "label": "t:sections.countdown_timer.expiration_date", "placeholder": "Eg. 2025-12-25 12:00", "info": "t:sections.countdown_timer.expiration_date_info" },
+    {
+      "type": "text",
+      "id": "techweise_onderregel",
+      "label": "Tekstregel onderin",
+      "info": "Korte geruststellende regel onderin de sectie, bijvoorbeeld over bedenktijd en garantie. Verschijnt ook als de aftelklok uit staat.",
+      "visible_if": "{{ section.settings.techweise_style }}"
+    },
+    {
+      "type": "header",
+      "content": "t:sections.countdown_timer.timer_category",
+      "info": "t:sections.countdown_timer.timezone_information",
+      "visible_if": "{{ section.settings.techweise_style == false }}"
+    },
+    {
+      "type": "header",
+      "content": "Aftelklok",
+      "visible_if": "{{ section.settings.techweise_style }}"
+    },
+    {
+      "type": "paragraph",
+      "content": "Hoe lang de actie loopt stel je op één plek in: Thema-instellingen, groep Actielabels, kopje Aftelklok. Deze klok, de aftelbalk bovenaan de site en het actiekader op een productpagina tellen daardoor naar hetzelfde moment af. Vul je hieronder een einddatum in, dan geldt die alleen voor deze klok en telt hij naar dat moment af.",
+      "visible_if": "{{ section.settings.techweise_style }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_klok_tonen",
+      "label": "Aftelklok tonen",
+      "default": true,
+      "visible_if": "{{ section.settings.techweise_style }}"
+    },
+    {
+      "type": "text",
+      "id": "expiration_date",
+      "label": "t:sections.countdown_timer.expiration_date",
+      "placeholder": "Eg. 2025-12-25 12:00",
+      "info": "t:sections.countdown_timer.expiration_date_info",
+      "visible_if": "{{ section.settings.techweise_style == false or section.settings.techweise_klok_tonen }}"
+    },
     {
       "type": "select",
       "id": "expiration_behavior",
       "label": "t:sections.countdown_timer.expiration_behavior",
       "options": [
-        { "value": "hide", "label": "t:sections.countdown_timer.expiration_behavior_options.hide" },
-        { "value": "leave", "label": "t:sections.countdown_timer.expiration_behavior_options.leave" }
+        {
+          "value": "hide",
+          "label": "t:sections.countdown_timer.expiration_behavior_options.hide"
+        },
+        {
+          "value": "leave",
+          "label": "t:sections.countdown_timer.expiration_behavior_options.leave"
+        }
       ],
-      "default": "leave"
+      "default": "leave",
+      "visible_if": "{{ section.settings.techweise_style == false or section.settings.expiration_date != '' }}"
     },
     {
       "type": "select",
@@ -290,24 +748,81 @@
       "label": "t:sections.countdown_timer.numbers_size",
       "info": "t:sections.countdown_timer.numbers_size_info",
       "options": [
-        { "value": "h1", "label": "XX-Large" },
-        { "value": "h2", "label": "X-Large" },
-        { "value": "h3", "label": "Large" },
-        { "value": "h4", "label": "Medium" },
-        { "value": "h5", "label": "Small" },
-        { "value": "h6", "label": "X-Small" },
-        { "value": "h7", "label": "XX-Small" }
+        {
+          "value": "h1",
+          "label": "XX-Large"
+        },
+        {
+          "value": "h2",
+          "label": "X-Large"
+        },
+        {
+          "value": "h3",
+          "label": "Large"
+        },
+        {
+          "value": "h4",
+          "label": "Medium"
+        },
+        {
+          "value": "h5",
+          "label": "Small"
+        },
+        {
+          "value": "h6",
+          "label": "X-Small"
+        },
+        {
+          "value": "h7",
+          "label": "XX-Small"
+        }
       ],
-      "default": "h3"
+      "default": "h3",
+      "visible_if": "{{ section.settings.techweise_style == false }}"
     },
-    { "type": "checkbox", "id": "show_timer_borders", "label": "t:sections.countdown_timer.show_timer_borders", "default": true },
-    { "type": "checkbox", "id": "animate_timer_numbers", "label": "t:sections.countdown_timer.animate_timer_numbers", "default": true },
-
-    { "type": "header", "content": "t:sections.countdown_timer.caption_category" },
-    { "type": "text", "id": "caption_text", "label": "t:global.text.text" },
-    { "type": "checkbox", "id": "caption_scrolling", "label": "t:sections.countdown_timer.caption_scrolling", "default": false },
-    { "type": "color", "id": "caption_text_color", "label": "t:global.colors.text" }
+    {
+      "type": "checkbox",
+      "id": "show_timer_borders",
+      "label": "t:sections.countdown_timer.show_timer_borders",
+      "default": true,
+      "visible_if": "{{ section.settings.techweise_style == false }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "animate_timer_numbers",
+      "label": "t:sections.countdown_timer.animate_timer_numbers",
+      "default": true,
+      "visible_if": "{{ section.settings.techweise_style == false or section.settings.expiration_date != '' }}"
+    },
+    {
+      "type": "header",
+      "content": "t:sections.countdown_timer.caption_category",
+      "visible_if": "{{ section.settings.techweise_style == false }}"
+    },
+    {
+      "type": "text",
+      "id": "caption_text",
+      "label": "t:global.text.text",
+      "visible_if": "{{ section.settings.techweise_style == false }}"
+    },
+    {
+      "type": "checkbox",
+      "id": "caption_scrolling",
+      "label": "t:sections.countdown_timer.caption_scrolling",
+      "default": false,
+      "visible_if": "{{ section.settings.techweise_style == false }}"
+    },
+    {
+      "type": "color",
+      "id": "caption_text_color",
+      "label": "t:global.colors.text",
+      "visible_if": "{{ section.settings.techweise_style == false }}"
+    }
   ],
-  "presets": [ { "name": "t:sections.countdown_timer.name" } ]
+  "presets": [
+    {
+      "name": "t:sections.countdown_timer.name"
+    }
+  ]
 }
 {% endschema %}

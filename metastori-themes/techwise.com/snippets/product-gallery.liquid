@@ -1,25 +1,18 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-PRODUCT GALLERY COMPONENT
-----------------------------------------------------------------------------------------------------------------------
-
+{%- doc -%}
 This component is used to show the product gallery (used in product page and featured product section)
 
-********************************************
-Supported variables
-********************************************
-
-* product: the product to render (if empty, renders placeholder content)
-* product_form_id: the product form id
-* desktop_layout: the layout on desktop (can be "grid", "grid_half", "grid_half_highlight_first" or "carousel")
-* desktop_carousel_controls: when desktop layout is set to "carousel", the controls to show (can be "dots", "lines", "numbers", "thumbnails_bottom" or "thumbnails_left")
-* mobile_controls: the controls to show on mobile (can be "lines", "numbers", "dots", "thumbnails" or "none")
-* enable_media_autoplay: if set to true videos are autoplayed when switched to
-* enable_video_looping: if set to true videos automatically loop when finished
-* enable_image_zoom: if set to true the gallery allow zoom
-* max_image_zoom_level: the maximum zoom level allowed (if enabled)
-* class: extra class applied on the container
-{%- endcomment -%}
+@param {object} [product] - the product to render (if empty, renders placeholder content)
+@param {string} [product_form_id] - the product form id
+@param {string} [desktop_layout] - the layout on desktop (can be "grid", "grid_half", "grid_half_highlight_first" or "carousel")
+@param {string} [desktop_carousel_controls] - when desktop layout is set to "carousel", the controls to show (can be "dots", "lines", "numbers", "thumbnails_bottom" or "thumbnails_left")
+@param {string} [mobile_controls] - the controls to show on mobile (can be "lines", "numbers", "dots", "thumbnails" or "none")
+@param {boolean} [enable_media_autoplay] - if set to true videos are autoplayed when switched to
+@param {boolean} [enable_video_looping] - if set to true videos automatically loop when finished
+@param {boolean} [enable_image_zoom] - if set to true the gallery allow zoom
+@param {number} [max_image_zoom_level] - the maximum zoom level allowed (if enabled)
+@param {string} [class] - extra class applied on the container
+@param {object} [section]
+{%- enddoc -%}
 
 <style>
     @media screen and (max-width: 999px) {
@@ -67,6 +60,32 @@ only way to do it on Shopify right now.
   assign product_gallery_carousel_id = 'product-gallery-carousel-' | append: product.id | append: '-' | append: section.id
   assign filtered_indexes = null | sort
 
+  comment
+    custom.template_gallery vervangt in de aangepaste weergave de productmedia,
+    zodat nieuwe beelden klaargezet kunnen worden zonder de productfoto's van
+    de winkel (en dus het live theme) aan te raken.
+  endcomment
+  assign tw_template_gallery = blank
+  if section.settings.techweise_style
+    assign tw_template_gallery = product.metafields.custom.template_gallery.value
+    comment
+      Galerij per taal (11-11-2026): foto's met tekst erin bestaan per taal.
+      custom.template_gallery_<taal> (bv. template_gallery_da, _en, _fr) vervangt
+      in die taal de hele galerij; leeg = de gewone galerij hierboven of de
+      productfoto's. Regiovarianten (en-GB) vallen onder de taal (en).
+    endcomment
+    assign tw_gal_taal = request.locale.iso_code | split: '-' | first | downcase
+    assign tw_gal_key = 'template_gallery_' | append: tw_gal_taal
+    assign tw_gal_vertaald = product.metafields.custom[tw_gal_key].value
+    if tw_gal_vertaald and tw_gal_vertaald.size > 0
+      assign tw_template_gallery = tw_gal_vertaald
+    endif
+  endif
+  assign tw_media_count = product.media.size
+  if tw_template_gallery and tw_template_gallery.size > 0
+    assign tw_media_count = tw_template_gallery.size
+  endif
+
   if product.variants.size > 1
     for media in product.media
       if media.alt contains '#' and media.alt != product.title
@@ -96,7 +115,67 @@ only way to do it on Shopify right now.
 
     <div class="relative">
       <scroll-carousel adaptive-height id="{{ product_gallery_carousel_id }}" class="product-gallery__carousel scroll-area bleed md:unbleed" role="region">
-        {%- if product != blank -%}
+        {%- if tw_template_gallery and tw_template_gallery.size > 0 -%}
+          {%- liquid
+            comment
+              De eerste tegel krijgt de packshot-behandeling (contain, ruime
+              marge, multiply) alleen als het eerste bestand als packshot is
+              gemarkeerd in zijn alt-tekst; een lifestyle-foto vult de tegel
+              gewoon met cover.
+            endcomment
+            assign tw_eerste_alt = ''
+            assign tw_eerste_src = ''
+            for tw_eerste_file in tw_template_gallery
+              assign tw_eerste_alt = tw_eerste_file.alt | downcase
+              assign tw_eerste_src = tw_eerste_file | image_url: width: 1 | split: '?' | first | split: '/' | last
+              break
+            endfor
+            comment
+              Sinds 04-09-2026 (klant: eerst de productfoto) staat de
+              hoofdafbeelding van het product vooraan in de galerij. Die is
+              geen aparte "packshot"-file, dus tegel 1 telt ook als packshot
+              wanneer bestand 1 dezelfde afbeelding is als product.featured_image.
+            endcomment
+            assign tw_hoofd_src = product.featured_image | image_url: width: 1 | split: '?' | first | split: '/' | last
+            comment
+              Sinds 04-11-2026 krijgt tegel 1 altijd de packshot-behandeling
+              (zandvlak): bij de Stoomduo-bundels stond een los bestand vooraan
+              en bleef de tegel wit, terwijl elk product hetzelfde zandvlak
+              hoort te tonen. Geen enkel actief product gebruikte de vrije tegel.
+            endcomment
+            assign tw_eerste_vrij = false
+          -%}
+          {%- for tw_file in tw_template_gallery limit: 24 -%}
+            <div class="product-gallery__media snap-center {% if forloop.first %}is-initial{% endif %}{% if forloop.first and tw_eerste_vrij %} tw-galtegel--vrij{% endif %}" data-media-type="{{ tw_file.media_type | default: 'image' }}" data-media-id="tw-gal-{{ forloop.index }}" role="group" aria-label="{{ 'general.accessibility.item_nth_of_count' | t: index: forloop.index, count: tw_template_gallery.size }}">
+              {%- if tw_file.media_type == 'video' -%}
+                {%- comment -%}
+                  data-tw-autoplay-video koppelt aan het in-beeld-script (het
+                  javascript-blok van new-image-with-text, dat gebundeld op elke
+                  pagina meekomt): alleen de zichtbare cel speelt, en een video
+                  die het toestel afknijpt start opnieuw zodra de bezoeker hem
+                  terugziet. Puur toegevoegd; carousel, markers en zoom
+                  ongewijzigd. Zonder het script blijven de attributen werken.
+                {%- endcomment -%}
+                <video autoplay muted loop playsinline preload="metadata" data-tw-autoplay-video
+                       {% if tw_file.preview_image %}poster="{{ tw_file.preview_image | image_url: width: 900 }}"{% endif %}
+                       aria-hidden="true">
+                  {%- for tw_bron in tw_file.sources -%}
+                    {%- if tw_bron.format == 'mp4' -%}<source src="{{ tw_bron.url }}" type="{{ tw_bron.mime_type }}">{%- endif -%}
+                  {%- endfor -%}
+                  {%- for tw_bron in tw_file.sources -%}
+                    {%- unless tw_bron.format == 'mp4' -%}<source src="{{ tw_bron.url }}" type="{{ tw_bron.mime_type }}">{%- endunless -%}
+                  {%- endfor -%}
+                </video>
+              {%- else -%}
+                <img src="{{ tw_file | image_url: width: 1100 }}"
+                     srcset="{{ tw_file | image_url: width: 550 }} 550w, {{ tw_file | image_url: width: 1100 }} 1100w, {{ tw_file | image_url: width: 1600 }} 1600w"
+                     sizes="(max-width: 699px) 100vw, 50vw"
+                     alt="{{ tw_file.alt | escape }}"
+                     {% if forloop.first %}loading="eager" fetchpriority="high"{% else %}loading="lazy" decoding="async"{% endif %}>
+              {%- endif -%}
+            </div>
+          {%- endfor -%}
+        {%- elsif product != blank -%}
           {%- assign image_index = 0 -%}
           {%- for media in product.media -%}
             {%- capture sizes -%}(max-width: 699px) 100vw, 50vw{%- endcapture -%}
@@ -132,14 +211,37 @@ only way to do it on Shopify right now.
           {%- for i in (1..3) -%}
             {%- capture placeholder_name -%}product-apparel-{{ i }}{%- endcapture -%}
 
-            <div class="product-gallery__media snap-center {% if forloop.first %}is-initial{% endif %}" data-media-type="{{ media.media_type }}" data-media-id="{{ media.id }}" role="group" aria-label="{{ 'general.accessibility.item_nth_of_count' | t: index: forloop.index, count: 3 }}">
+            <div class="product-gallery__media snap-center {% if forloop.first %}is-initial{% endif %}" data-media-type="image" role="group" aria-label="{{ 'general.accessibility.item_nth_of_count' | t: index: forloop.index, count: 3 }}">
               {{- placeholder_name | placeholder_svg_tag: 'placeholder' -}}
             </div>
           {%- endfor -%}
         {%- endif -%}
       </scroll-carousel>
 
-      {%- if desktop_layout == 'carousel' and product.media.size > 1 -%}
+      {%- if section.settings.techweise_badge -%}
+        <span class="tw-galerijbadge">
+          <span class="tw-galerijbadge__boven">{{ section.settings.techweise_badge_boven }}</span>
+          <span class="tw-galerijbadge__getal">{{ section.settings.techweise_badge_getal }}</span>
+          <span class="tw-galerijbadge__onder">{{ section.settings.techweise_badge_onder }}</span>
+        </span>
+      {%- endif -%}
+
+      {%- if section.settings.techweise_style and section.settings.desktop_media_layout == 'carousel' and tw_media_count > 1 -%}
+        <carousel-prev-button class="tw-galerijpijl tw-galerijpijl--prev" aria-controls="{{ product_gallery_carousel_id }}">
+          <button type="button" disabled>
+            <span class="sr-only">{{ 'general.accessibility.previous' | t }}</span>
+            {%- render 'icon' with 'big-arrow-left', width: 12, direction_aware: true -%}
+          </button>
+        </carousel-prev-button>
+        <carousel-next-button class="tw-galerijpijl tw-galerijpijl--next" aria-controls="{{ product_gallery_carousel_id }}">
+          <button type="button">
+            <span class="sr-only">{{ 'general.accessibility.next' | t }}</span>
+            {%- render 'icon' with 'big-arrow-right', width: 12, direction_aware: true -%}
+          </button>
+        </carousel-next-button>
+      {%- endif -%}
+
+      {%- if desktop_layout == 'carousel' and tw_media_count > 1 -%}
         <custom-cursor class="product-gallery__cursor custom-cursor" {% if default_media.media_type != 'image' %}hidden{% endif %}>
           <div class="circle-button circle-button--xl">
             {%- render 'icon' with 'big-arrow-right', width: 12 -%}
@@ -173,7 +275,32 @@ only way to do it on Shopify right now.
       {%- capture thumbnails_controls -%}
         <div class="product-gallery__thumbnail-list">
           <carousel-navigation align-selected aria-controls="{{ product_gallery_carousel_id }}" class="scroll-marker-group scroll-marker-group--thumbnails scroll-area bleed md:unbleed">
-            {%- if product != blank -%}
+            {%- if tw_template_gallery and tw_template_gallery.size > 0 -%}
+              {%- comment -%}
+                De markers koppelen op volgorde aan de carousel-cellen, dus de
+                rij moet dezelfde lijst volgen als de galerij zelf — anders
+                tonen de thumbnails de oude productfoto's naast de
+                metafield-galerij.
+              {%- endcomment -%}
+              {%- for tw_file in tw_template_gallery limit: 24 -%}
+                {%- liquid
+                  assign tw_thumb = tw_file
+                  if tw_file.media_type == 'video'
+                    assign tw_thumb = tw_file.preview_image
+                  endif
+                -%}
+                <button type="button" class="scroll-marker" aria-current="{% if forloop.first %}true{% else %}false{% endif %}" aria-label="{{ 'general.accessibility.go_to_item' | t: index: forloop.index | escape }}">
+                  {%- if tw_thumb -%}
+                    {{- tw_thumb | image_url: width: 168 | image_tag: loading: 'lazy', sizes: '56px', widths: '56,112,168', class: 'object-contain' -}}
+                  {%- endif -%}
+                  {%- if tw_file.media_type == 'video' -%}
+                    <div class="product-gallery__media-badge">
+                      {%- render 'icon' with 'media-video-badge', width: 12 -%}
+                    </div>
+                  {%- endif -%}
+                </button>
+              {%- endfor -%}
+            {%- elsif product != blank -%}
               {%- for media in product.media -%}
                 <button type="button" class="scroll-marker" {% if filtered_indexes contains media.position %}hidden{% endif %} aria-current="{% if media == default_media %}true{% else %}false{% endif %}" aria-label="{{ 'general.accessibility.go_to_item' | t: index: forloop.index | escape }}">
                   {{- media | image_url: width: media.preview_image.width | image_tag: loading: 'lazy', sizes: '56px', widths: '56,112,168', class: 'object-contain' -}}

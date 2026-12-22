@@ -1,9 +1,35 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- liquid
+  # Black Month-winnaars (okt 2026), thema-instellingen "Black Month: winnende A/B-tests":
+  # #11 offer: aanraders, bundel-upgrade en verzekering uit de drawer, borstel-upsell erin;
+  # #26 compacte vormgeving (class tw-bmc, styling in assets/tw-bm-tests.css), betaallogo's weg;
+  # #29 sterren bij het apparaat (snippet line-item, show_rating).
+  assign tw_bm_t11 = false
+  assign tw_bm_t26 = false
+  assign tw_bm_t29 = false
+  if tw_camp_tests
+    if settings.tw_bm_t11
+      assign tw_bm_t11 = true
+    endif
+    if settings.tw_bm_t26
+      assign tw_bm_t26 = true
+    endif
+    if settings.tw_bm_t29
+      assign tw_bm_t29 = true
+    endif
+  endif
+-%}
 {%- if request.page_type != 'cart' -%}
-  <cart-drawer id="cart-drawer" class="drawer drawer--cart color-scheme color-scheme--{{ section.settings.color_scheme.id }}" aria-label="{{ 'cart.general.title' | t | escape }}" handle-editor-events>
+  <cart-drawer id="cart-drawer" class="drawer drawer--cart {% if cart.empty? %}drawer--cart-empty{% endif %}{% if tw_bm_t26 %} tw-bmc{% endif %} color-scheme color-scheme--{{ section.settings.color_scheme.id }}" aria-label="{{ 'cart.general.title' | t | escape }}" handle-editor-events>
     {%- comment -%}HEADER PART{%- endcomment -%}
-    <div class="text-with-icon" slot="header">
-      {%- render 'icon' with 'cart' -%}
-      <h2 class="h7">{{ 'cart.general.title' | t }} {% unless cart.empty? %}({{ cart.item_count }}){% endunless %}</h2>
+    <div class="cart-drawer__header-row" slot="header">
+      <h2 class="cart-drawer__title">{{ 'cart.general.title' | t }}</h2>
+      {%- unless cart.empty? -%}
+        <span class="cart-drawer__count">({{ cart.item_count }})</span>
+      {%- endunless -%}
     </div>
 
     {%- for block in section.blocks -%}
@@ -110,21 +136,52 @@
 
     {%- capture cart_content -%}
       {%- if cart.empty? -%}
-        <div class="empty-state">
-          <div class="prose prose-justify-center">
-            <p class="h5">{{ 'cart.general.empty' | t }}</p>
+        {%- liquid
+          assign empty_cart_products = blank
+          if section.settings.empty_cart_collection != blank
+            assign empty_cart_products = section.settings.empty_cart_collection.products | where: 'available' | slice: 0, 8
+          endif
+        -%}
 
-            {%- assign button_label = 'cart.general.continue_shopping' | t -%}
-            {%- render 'button', content: button_label, href: settings.cart_empty_cart_link -%}
-          </div>
+        <div class="cart-drawer__empty">
+          <p class="cart-drawer__empty-heading">{{ 'cart.general.empty' | t }}</p>
+
+          {%- if empty_cart_products.size > 0 -%}
+            <div class="v-stack gap-6">
+              <product-list id="cart-drawer-empty-carousel-{{ section.id }}" class="product-list product-list--carousel scroll-area cart-drawer__empty-carousel">
+                {%- for product in empty_cart_products -%}
+                  {%- render 'product-card', product: product, sizes: '230px', show_quick_buy: false -%}
+                {%- endfor -%}
+              </product-list>
+
+              <div class="h-stack gap-2">
+                <carousel-prev-button aria-controls="cart-drawer-empty-carousel-{{ section.id }}">
+                  <button disabled class="circle-button circle-button--xl cart-drawer__carousel-button">
+                    <span class="sr-only">{{ 'general.accessibility.previous' | t }}</span>
+                    {%- render 'icon' with 'big-arrow-left', direction_aware: true, width: 14 -%}
+                  </button>
+                </carousel-prev-button>
+
+                <carousel-next-button aria-controls="cart-drawer-empty-carousel-{{ section.id }}">
+                  <button class="circle-button circle-button--xl cart-drawer__carousel-button">
+                    <span class="sr-only">{{ 'general.accessibility.next' | t }}</span>
+                    {%- render 'icon' with 'big-arrow-right', direction_aware: true, width: 14 -%}
+                  </button>
+                </carousel-next-button>
+              </div>
+            </div>
+          {%- endif -%}
         </div>
       {%- else -%}
-        <div class="v-stack gap-5">
+        <div class="v-stack gap-6">
+          {%- if tw_camp_bm -%}
+            {%- render 'tw-bm-cart-banner', compact: true -%}
+          {%- endif -%}
           {%- if settings.cart_show_free_shipping_bar -%}
             {%- render 'free-shipping-bar' -%}
           {%- endif -%}
 
-          <div class="v-stack gap-4">
+          <div class="v-stack gap-6">
             {%- comment -%}TRUST BADGES{%- endcomment -%}
             {%- assign trust_badges_block = section.blocks | where: 'type', 'trust_badges' | first -%}
             
@@ -186,18 +243,288 @@
 
             {%- comment -%}LINE ITEMS{%- endcomment -%}
 
-            {%- for line_item in cart.items -%}
-              {%- render 'line-item', line_item: line_item, show_line_price: true, hide_unit_price: true, show_quantity_selector: true -%}
-            {%- endfor -%}
+            {%- comment -%}
+              Care-blok, zelfde werking als op de winkelwagenpagina
+              (sections/main-cart.liquid): de Care-regel staat niet tussen de
+              regelitems maar als kaart met schakelaar eronder. Alleen als de
+              schakelaar in deze sectie aan staat en er een Care-product gekozen is.
+              Een Care-regel met _tw_care_eigen (los gekocht voor een apparaat dat
+              de klant al heeft) blijft een gewoon regelitem.
+            {%- endcomment -%}
+            {%- liquid
+              assign tw_care_actief = false
+              assign tw_care_handle = ''
+              assign tw_care_regel_key = ''
+              assign tw_care_regel_variant = ''
+              assign tw_care_regel_apparaten = ''
+              assign tw_care_keys = ','
+              assign tw_care_hoofdproduct = false
+              assign tw_care_apparaten = 0
+              assign tw_care_geschikt_keys = ''
+              assign tw_care_opruimen = ''
+
+              if section.settings.techweise_care_aan and section.settings.techweise_care_product != blank
+                assign tw_care_actief = true
+                assign tw_care_product = section.settings.techweise_care_product
+                assign tw_care_handle = tw_care_product.handle
+                assign tw_care_collectie = section.settings.techweise_care_collection
+                assign tw_care_lijst = section.settings.techweise_care_products
+                assign tw_care_lijst_aantal = tw_care_lijst | size
+
+                for line_item in cart.items
+                  assign tw_care_geschikt = false
+                  if line_item.product.handle == tw_care_handle
+                    assign tw_care_eigen = false
+                    for tw_care_eigenschap in line_item.properties
+                      if tw_care_eigenschap.first == '_tw_care_eigen'
+                        assign tw_care_eigen = true
+                      endif
+                    endfor
+                    if tw_care_eigen == false
+                      if tw_care_regel_key == blank
+                        assign tw_care_regel_key = line_item.key
+                        assign tw_care_regel_variant = line_item.variant_id
+                        for tw_care_eigenschap in line_item.properties
+                          if tw_care_eigenschap.first == 'Gedekt apparaat'
+                            assign tw_care_regel_apparaten = tw_care_eigenschap.last
+                          endif
+                        endfor
+                      endif
+                      assign tw_care_keys = tw_care_keys | append: line_item.key | append: ','
+                    endif
+                  elsif tw_care_lijst_aantal > 0
+                    for tw_care_geschikt_product in tw_care_lijst
+                      if tw_care_geschikt_product.handle == line_item.product.handle
+                        assign tw_care_geschikt = true
+                        break
+                      endif
+                    endfor
+                  else
+                    for line_collectie in line_item.product.collections
+                      if line_collectie.handle == tw_care_collectie
+                        assign tw_care_geschikt = true
+                        break
+                      endif
+                    endfor
+                  endif
+                  if tw_care_geschikt
+                    assign tw_care_hoofdproduct = true
+                    assign tw_care_apparaten = tw_care_apparaten | plus: line_item.quantity
+                    assign tw_care_geschikt_keys = tw_care_geschikt_keys | append: line_item.key | append: ','
+                  endif
+                endfor
+
+                if tw_care_hoofdproduct == false
+                  if tw_care_lijst_aantal > 0 or tw_care_collectie != blank
+                    assign tw_care_opruimen = tw_care_keys | remove_first: ',' | remove_last: ','
+                  endif
+                endif
+              endif
+              assign tw_regel_getoond = false
+            -%}
+
+            <div class="cart-drawer__line-items v-stack gap-6">
+              {%- if tw_care_actief -%}
+                {%- for line_item in cart.items -%}
+                  {%- assign tw_care_zoek = ',' | append: line_item.key | append: ',' -%}
+                  {%- if tw_care_keys contains tw_care_zoek -%}
+                    {%- continue -%}
+                  {%- endif -%}
+
+                  {%- if tw_regel_getoond -%}
+                    <div class="cart-drawer__line-divider" role="presentation"></div>
+                  {%- endif -%}
+                  {%- assign tw_regel_getoond = true -%}
+
+                  {%- render 'line-item', line_item: line_item, show_line_price: true, hide_unit_price: true, show_quantity_selector: true, show_rating: tw_bm_t29 -%}
+                {%- endfor -%}
+              {%- else -%}
+                {%- comment -%}Care-blok uit: de regellijst van het theme, ongewijzigd.{%- endcomment -%}
+                {%- for line_item in cart.items -%}
+                  {%- render 'line-item', line_item: line_item, show_line_price: true, hide_unit_price: true, show_quantity_selector: true, show_rating: tw_bm_t29 -%}
+
+                  {%- unless forloop.last -%}
+                    <div class="cart-drawer__line-divider" role="presentation"></div>
+                  {%- endunless -%}
+                {%- endfor -%}
+              {%- endif -%}
+            </div>
+
+            {%- if tw_care_actief -%}
+              {%- render 'tw-cart-care-row',
+                care_product: section.settings.techweise_care_product,
+                plan_id: section.settings.techweise_care_plan_id,
+                label: section.settings.techweise_care_label,
+                subtitel: section.settings.techweise_care_subtitle,
+                kop: section.settings.techweise_care_heading,
+                intro: section.settings.techweise_care_intro,
+                voordeel_1: section.settings.techweise_care_benefit_1,
+                voordeel_2: section.settings.techweise_care_benefit_2,
+                voordeel_3: section.settings.techweise_care_benefit_3,
+                voordeel_4: section.settings.techweise_care_benefit_4,
+                voetnoot: section.settings.techweise_care_footnote,
+                chips_kop_een: section.settings.techweise_care_devices_one,
+                prijs_suffix: section.settings.techweise_care_suffix,
+                toon_rij: tw_care_hoofdproduct,
+                apparaten: tw_care_apparaten,
+                geschikte_keys: tw_care_geschikt_keys,
+                regel_key: tw_care_regel_key,
+                regel_variant: tw_care_regel_variant,
+                regel_apparaten: tw_care_regel_apparaten,
+                opruim_keys: tw_care_opruimen,
+                sectie_id: section.id,
+                compact: true
+              -%}
+            {%- endif -%}
+
+            {%- comment -%}
+              Bundel-upgrade: als een product in de winkelwagen een
+              custom.drawer_upgrade-metafield heeft en dat product er nog niet
+              in ligt, staat hier één kaart om hem met één klik toe te voegen.
+            {%- endcomment -%}
+            {%- liquid
+              assign tw_upgrade = null
+              for tw_item in cart.items
+                assign tw_kandidaat = tw_item.product.metafields.custom.drawer_upgrade.value
+                if tw_kandidaat != blank and tw_kandidaat.available
+                  assign tw_al_in_cart = false
+                  for tw_check in cart.items
+                    if tw_check.product.id == tw_kandidaat.id
+                      assign tw_al_in_cart = true
+                      break
+                    endif
+                  endfor
+                  unless tw_al_in_cart
+                    assign tw_upgrade = tw_kandidaat
+                    break
+                  endunless
+                endif
+              endfor
+            -%}
+            {%- if tw_bm_t11 -%}
+              {%- render 'tw-bm-borstels' -%}
+            {%- endif -%}
+            {%- if tw_upgrade != null and tw_bm_t11 == false -%}
+              {%- assign tw_upgrade_variant = tw_upgrade.selected_or_first_available_variant -%}
+              <div class="tw-drawer-upgrade">
+                <p class="tw-drawer-upgrade__kop">Maak je set compleet</p>
+                <div class="tw-drawer-upgrade__kaart">
+                  {%- if tw_upgrade.featured_image != blank -%}
+                    <a class="tw-drawer-upgrade__beeld" href="{{ tw_upgrade.url }}">
+                      {{ tw_upgrade.featured_image | image_url: width: 160 | image_tag: loading: 'lazy', widths: '80,160', width: 80, height: 80, alt: tw_upgrade.title }}
+                    </a>
+                  {%- endif -%}
+                  <div class="tw-drawer-upgrade__info">
+                    <a class="tw-drawer-upgrade__titel" href="{{ tw_upgrade.url }}">{{ tw_upgrade.title }}</a>
+                    <span class="tw-drawer-upgrade__prijs">
+                      <span class="tw-drawer-upgrade__nu">{{ tw_upgrade_variant.price | money }}</span>
+                      {%- if tw_upgrade_variant.compare_at_price > tw_upgrade_variant.price -%}
+                        <s class="tw-drawer-upgrade__was">{{ tw_upgrade_variant.compare_at_price | money }}</s>
+                        {%- assign tw_besparing = tw_upgrade_variant.compare_at_price | minus: tw_upgrade_variant.price -%}
+                        <span class="tw-drawer-upgrade__badge">Bespaar {{ tw_besparing | money }}</span>
+                      {%- endif -%}
+                    </span>
+                    <product-form>
+                      {%- form 'product', tw_upgrade -%}
+                        <input type="hidden" name="id" value="{{ tw_upgrade_variant.id }}">
+                        <button type="submit" class="tw-drawer-upgrade__btn">{{ 'product.general.add_to_cart_button' | t }}</button>
+                      {%- endform -%}
+                    </product-form>
+                  </div>
+                </div>
+              </div>
+            {%- endif -%}
 
             {%- comment -%}CROSS-SELL{%- endcomment -%}
 
-            {%- if section.settings.enable_cross_sell -%}
-              <product-recommendations hidden product="{{ cart.items.first.product_id }}" limit="10" intent="complementary" section-id="{{ section.id }}">
+            {%- comment -%}
+              #11 vervangt de aanraders door de borstelrijen (snippets/tw-bm-borstels.liquid),
+              die alleen TS1/TS2/TS3/Compact kennen. Voor producten uit de lijst
+              settings.tw_bm_t11_aanraders (default: TS Refine, 1 nov 2026) tonen we wél de
+              Search & Discovery-aanraders (complementaire producten) zodra zo'n product in
+              de mand ligt; anders bleef de drawer daar leeg.
+            {%- endcomment -%}
+            {%- liquid
+              assign tw_bm_aanraders = false
+              if tw_bm_t11 == false
+                assign tw_bm_aanraders = true
+              else
+                # Ligt er een TS1/TS2/TS3/Compact in de mand, dan staan de borstelrijen er al:
+                # dan geen S&D-aanraders erbij (anders dubbel, Diek 1-11). Lijst = tw-bm-borstels.
+                # Vergelijken op product-id: product.handle is in andere talen de vertaalde
+                # handle, waardoor de drawer daar zonder upsells bleef (11-11-2026).
+                # Id's = TS1, TS2, TS3, TS Compact (zelfde lijst als tw-bm-borstels).
+                assign tw_bm_borstel_ids = '8436429455709,9858472051037,16167521157469,15856252223837' | split: ','
+                assign tw_bm_borstels_in_mand = false
+                for tw_bm_item in cart.items
+                  assign tw_bm_item_id = tw_bm_item.product_id | append: ''
+                  if tw_bm_borstel_ids contains tw_bm_item_id
+                    assign tw_bm_borstels_in_mand = true
+                    break
+                  endif
+                endfor
+                unless tw_bm_borstels_in_mand
+                  assign tw_bm_aanraders_lijst = settings.tw_bm_t11_aanraders | default: '' | replace: ' ', '' | split: ','
+                  for tw_bm_aanrader_handle in tw_bm_aanraders_lijst
+                    assign tw_bm_aanrader = all_products[tw_bm_aanrader_handle]
+                    if tw_bm_aanrader == blank
+                      continue
+                    endif
+                    for tw_bm_item in cart.items
+                      if tw_bm_item.product_id == tw_bm_aanrader.id
+                        assign tw_bm_aanraders = true
+                        break
+                      endif
+                    endfor
+                    if tw_bm_aanraders
+                      break
+                    endif
+                  endfor
+                endunless
+              endif
+            -%}
+            {%- if section.settings.enable_cross_sell and tw_bm_aanraders -%}
+              {%- comment -%}
+                Met het Care-blok aan kan Care de eerste regel in de winkelwagen zijn;
+                de aanbevelingen horen dan bij het eerste gewone product, niet bij Care.
+              {%- endcomment -%}
+              {%- liquid
+                assign tw_upsell_product_id = cart.items.first.product_id
+                if tw_care_actief
+                  for tw_upsell_item in cart.items
+                    if tw_upsell_item.product.handle != tw_care_handle
+                      assign tw_upsell_product_id = tw_upsell_item.product_id
+                      break
+                    endif
+                  endfor
+                endif
+              -%}
+              <product-recommendations hidden product="{{ tw_upsell_product_id }}" limit="10" intent="complementary" section-id="{{ section.id }}">
                 {%- if recommendations.performed? and recommendations.intent == 'complementary' and recommendations.products_count > 0 -%}
                   {%- assign recommendations_count = 0 -%}
 
                   {%- capture product_recommendations -%}
+                    {%- if tw_bm_t11 -%}
+                      {%- comment -%}
+                        Tijdens #11 dezelfde rij-opmaak als de borstelrijen (foto, titel,
+                        prijs met euroteken, stepper, "Toevoegen"), zodat een bundel of de
+                        Refine in de mand er niet anders uitziet dan een los apparaat
+                        (Mehmet 02-11-2026). Maximaal twee rijen, zoals de borstelrijen.
+                      {%- endcomment -%}
+                      <div class="tw-bmo__borstels" data-tw-bmo-borstels>
+                        {%- capture tw_bm_kop_vertaald -%}{%- render 'tw-bm-tekst', sleutel: 'kop_compact' -%}{%- endcapture -%}
+                        {%- assign tw_bm_kop_vertaald = tw_bm_kop_vertaald | strip -%}
+                        {%- if settings.tw_bm_borstels_kop_compact != blank -%}<h3>{{ tw_bm_kop_vertaald | default: settings.tw_bm_borstels_kop_compact | escape }}</h3>{%- endif -%}
+                        {%- for product in recommendations.products -%}
+                          {%- if recommendations_count >= 2 -%}{%- break -%}{%- endif -%}
+                          {%- assign line_items_for_product = cart.items | where: 'product_id', product.id -%}
+                          {%- if line_items_for_product.size == 0 and product.available -%}
+                            {%- assign recommendations_count = recommendations_count | plus: 1 -%}
+                            {%- render 'tw-aanrader-rij', product: product -%}
+                          {%- endif -%}
+                        {%- endfor -%}
+                      </div>
+                    {%- else -%}
                     <div class="cart-drawer__cross-sell-list">
                       {%- for product in recommendations.products -%}
                         {%- assign line_items_for_product = cart.items | where: 'product_id', product.id -%}
@@ -212,24 +539,43 @@
                             {%- render 'product-cross-sell',
                               product: product,
                               layout: 'horizontal',
-                              show_quick_buy: true
+                              show_quick_buy: true,
+                              stepper: tw_bm_t11
                             -%}
                           </div>
                         {%- endif -%}
                       {%- endfor -%}
                     </div>
+                    {%- endif -%}
                   {%- endcapture -%}
                   
                   {%- if recommendations_count > 0 -%}
+                    {%- if tw_bm_t11 -%}
+                      {{- product_recommendations -}}
+                    {%- else -%}
                     <div class="cart-drawer__cross-sell">
                       {%- if section.settings.cross_sell_title != blank -%}
                         <p class="h7">{{ section.settings.cross_sell_title }}</p>
                       {%- endif -%}
                       {{- product_recommendations -}}
                     </div>
+                    {%- endif -%}
                   {%- endif -%}
                 {%- endif -%}
               </product-recommendations>
+            {%- endif -%}
+
+            {%- comment -%}PAYMENT METHODS{%- endcomment -%}
+
+            {%- if shop.enabled_payment_types.size > 0 and tw_bm_t26 == false -%}
+              <div class="cart-drawer__payment-methods v-stack gap-3">
+                <p class="cart-drawer__payment-methods-title">{{ 'cart.general.available_payment_methods' | t }}</p>
+                {%- comment -%}
+                  Dezelfde eigen betaalkaartjes als in de footer en de
+                  koopkolom, in plaats van Shopify's generieke iconenset.
+                {%- endcomment -%}
+                {%- render 'tw-payment-icons', class: 'cart-drawer__paylist' -%}
+              </div>
             {%- endif -%}
           </div>
         </div>
@@ -257,8 +603,13 @@
     {%- endif -%}
 
     {%- comment -%}FOOTER PART{%- endcomment -%}
-    {%- unless cart.empty? -%}
-      <div slot="footer">
+    <div slot="footer">
+      {%- if cart.empty? -%}
+        <div class="cart-drawer__footer-inner">
+          {%- assign empty_button_label = 'cart.general.start_shopping' | t -%}
+          {%- render 'button', content: empty_button_label, href: settings.cart_empty_cart_link, stretch: true -%}
+        </div>
+      {%- else -%}
         {%- form 'cart', cart -%}
           {%- if section.settings.show_cart_note or section.settings.show_shipping_estimator -%}
             <div class="cart-drawer__footer-actions divide-x">
@@ -304,7 +655,6 @@
           <div class="cart-drawer__footer-inner">
             <div class="v-stack gap-4">
               {%- if section.settings.show_terms_of_service_checkbox -%}
-                <!-- TERMS BOX -->
                 <div class="checkbox-control text-xs">
                   <input id="cart-drawer-terms-of-service" type="checkbox" class="checkbox" required value="1">
 
@@ -316,60 +666,85 @@
                 </div>
               {%- endif -%}
 
-              <!-- TOTALS -->
-              {%- if section.settings.allow_discount_application or cart.cart_level_discount_applications.size > 0 -%}
-                <div class="v-stack gap-2">
-                  {%- if section.settings.allow_discount_application -%}
-                    {%- render 'cart-discount' -%}
-                  {%- endif -%}
+              {%- comment -%}
+                LET OP (01-08-2026): het ontwerp toont hier ook een "Verzending / Gratis" rij.
+                Die is bewust NIET toegevoegd — een bestaande verzendverzekering-app
+                (Captain Shipping Protection) scant de cart-drawer op een rij met het
+                woord "verzending"/"shipping" om er zijn eigen prijsberekening in te
+                zetten, en overschreef "Gratis" met het winkelwagentotaal.
+              {%- endcomment -%}
 
-                  {%- if cart.cart_level_discount_applications.size > 0 -%}
-                    <div class="h-stack gap-2">
-                      {%- for discount_application in cart.cart_level_discount_applications -%}
-                        <div class="discount-badge text-xxs" style="--db-bg:{{ settings.discount_badge_bg_color }};">
-                          {%- render 'icon' with 'discount', width: 12 -%} {{ discount_application.title }} (-{{ discount_application.total_allocated_amount | money }})
-
-                          {%- if section.settings.allow_discount_application and discount_application.type != '' -%}
-                            <cart-discount-remove-button discount-code="{{ discount_application.title | escape }}" class="h-stack align-center">
-                              <button type="button">{%- render 'icon' with 'close', width: 8 -%}</button>
-                            </cart-discount-remove-button>
-                          {%- endif -%}
-                        </div>
-                      {%- endfor -%}
-                    </div>
-                  {%- endif -%}
-                </div>
-              {%- endif -%}
-
-              <div class="h-stack justify-between gap-4">
-                <span class="medium uppercase">{{ 'cart.general.total' | t }}</span>
-                <div>
-                  <!-- Final Price -->
-                  <span class="medium">
-                    {{ cart.total_price | money }}
-                  </span>
-
-                  <!-- Compare Price -->
-                  {%- assign original_total = 0 -%}
-                  {%- for item in cart.items -%}
-                    {%- if item.variant.compare_at_price > item.variant.price -%}
-                      {%- assign item_compare = item.variant.compare_at_price | times: item.quantity -%}
-                      {%- assign original_total = original_total | plus: item_compare -%}
-                    {%- else -%}
-                      {%- assign item_price = item.original_line_price -%}
-                      {%- assign original_total = original_total | plus: item_price -%}
+              <div class="cart-drawer__totals v-stack gap-2">
+                {%- if section.settings.allow_discount_application or cart.cart_level_discount_applications.size > 0 -%}
+                  <div class="v-stack gap-2">
+                    {%- if section.settings.allow_discount_application -%}
+                      {%- render 'cart-discount' -%}
                     {%- endif -%}
-                  {%- endfor -%}
 
-                  {%- if original_total > cart.total_price -%}
-                    <span class="compare-total line-through">
-                      {{ original_total | money }}
+                    {%- if cart.cart_level_discount_applications.size > 0 -%}
+                      <div class="h-stack gap-2">
+                        {%- for discount_application in cart.cart_level_discount_applications -%}
+                          <div class="discount-badge text-xxs" style="--db-bg:{{ settings.discount_badge_bg_color }};">
+                            {%- render 'icon' with 'discount', width: 12 -%} {{ discount_application.title }} (-{{ discount_application.total_allocated_amount | money }})
+
+                            {%- if section.settings.allow_discount_application and discount_application.type != '' -%}
+                              <cart-discount-remove-button discount-code="{{ discount_application.title | escape }}" class="h-stack align-center">
+                                <button type="button">{%- render 'icon' with 'close', width: 8 -%}</button>
+                              </cart-discount-remove-button>
+                            {%- endif -%}
+                          </div>
+                        {%- endfor -%}
+                      </div>
+                    {%- endif -%}
+                  </div>
+                {%- endif -%}
+
+                <div class="h-stack justify-between gap-4">
+                  <span class="cart-drawer__totals-label medium">{{ 'cart.general.total' | t }}</span>
+                  <div>
+                    {%- liquid
+                      # De winkelnotatie laat het valutateken weg en met muntcode
+                      # staat er "234,90EUR". In euro dus zelf het teken ervoor,
+                      # zoals op de winkelwagenpagina; andere valuta blijven zoals ze zijn.
+                      if cart.currency.iso_code == 'EUR'
+                        assign tw_drawer_totaal = cart.total_price | money
+                        unless tw_drawer_totaal contains '€'
+                          assign tw_drawer_totaal = '€ ' | append: tw_drawer_totaal
+                        endunless
+                      else
+                        assign tw_drawer_totaal = cart.total_price | money_with_currency
+                      endif
+                    -%}
+                    <span class="cart-drawer__totals-value medium">
+                      {{ tw_drawer_totaal }}
                     </span>
-                  {%- endif -%}
+
+                    {%- assign original_total = 0 -%}
+                    {%- for item in cart.items -%}
+                      {%- if item.variant.compare_at_price > item.variant.price -%}
+                        {%- assign item_compare = item.variant.compare_at_price | times: item.quantity -%}
+                        {%- assign original_total = original_total | plus: item_compare -%}
+                      {%- else -%}
+                        {%- assign item_price = item.original_line_price -%}
+                        {%- assign original_total = original_total | plus: item_price -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+
+                    {%- if original_total > cart.total_price -%}
+                      {%- liquid
+                        assign tw_drawer_van = original_total | money
+                        unless tw_drawer_van contains '€' or cart.currency.iso_code != 'EUR'
+                          assign tw_drawer_van = '€ ' | append: tw_drawer_van
+                        endunless
+                      -%}
+                      <span class="compare-total line-through">
+                        {{ tw_drawer_van }}
+                      </span>
+                    {%- endif -%}
+                  </div>
                 </div>
               </div>
 
-              <!-- BUTTONS -->
               <div class="v-stack gap-3">
                 <div class="button-group button-group--same-width w-full">
                   {%- liquid
@@ -392,14 +767,26 @@
                 </div>
 
                 {%- if section.settings.show_shipping_text -%}
-                  {%- render 'cart-shipping-text', class: 'text-center text-subdued text-xs' -%}
+                  {%- liquid
+                    if cart.taxes_included and shop.shipping_policy.body != blank
+                      assign shipping_text = 'cart.general.taxes_included_and_shipping_policy_html' | t: link: shop.shipping_policy.url
+                    elsif cart.taxes_included
+                      assign shipping_text = 'cart.general.taxes_included_but_shipping_at_checkout' | t
+                    elsif shop.shipping_policy.body != blank
+                      assign shipping_text = 'cart.general.taxes_and_shipping_policy_at_checkout_html' | t: link: shop.shipping_policy.url
+                    else
+                      assign shipping_text = 'cart.general.taxes_and_shipping_at_checkout' | t
+                    endif
+                  -%}
+
+                  <p class="text-center text-subdued text-xs">{{ shipping_text }}</p>
                 {%- endif -%}
               </div>
             </div>
           </div>
         {%- endform -%}
-      </div>
-    {%- endunless -%}
+      {%- endif -%}
+    </div>
   </cart-drawer>
 {%- endif -%}
 
@@ -410,6 +797,614 @@
 
   .drawer--cart .cart-custom-description > :last-child {
     margin-block-end: 0;
+  }
+
+  /* ------------------------------------------------------------------------
+     Techweise / het ontwerp restyle — cart drawer (191:16023 gevuld / 191:16397 leeg)
+     01-08-2026. Vormgeving only: bestaande markup-ids en JS-hooks blijven intact.
+
+     NB: het theme laadt de sectie-stylesheet VOOR assets/theme.css. Bij gelijke
+     specificiteit wint anders altijd de vendor-regel uit theme.css (latere bron-
+     volgorde). Daarom hier telkens het element `cart-drawer` mee-selecteren naast
+     de class, zodat onze ::part()-overrides gegarandeerd zwaarder wegen.
+     ------------------------------------------------------------------------ */
+
+  cart-drawer.drawer--cart::part(content) {
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  cart-drawer.drawer--cart::part(header) {
+    text-align: start;
+    padding-block: 32px 24px;
+    padding-inline: 40px;
+  }
+
+  cart-drawer.drawer--cart::part(close-button) {
+    justify-self: end;
+    width: 24px;
+    height: 24px;
+  }
+
+  cart-drawer.drawer--cart::part(body) {
+    padding: 24px 40px 40px;
+  }
+
+  cart-drawer.drawer--cart-empty::part(body) {
+    padding-block-start: 40px;
+  }
+
+  cart-drawer.drawer--cart::part(footer) {
+    padding-inline: 40px;
+    padding-block: 24px 40px;
+  }
+
+  @media screen and (min-width: 1000px) {
+    cart-drawer.drawer--cart::part(content) {
+      width: 500px;
+      max-width: calc(100vw - 32px);
+      height: calc(100% - 32px);
+      margin-block: 16px;
+      margin-inline-end: 16px;
+    }
+  }
+
+  @media screen and (max-width: 999px) {
+    cart-drawer.drawer--cart::part(content) {
+      width: 100%;
+      max-width: none;
+      height: 100%;
+      margin: 0;
+      border-radius: 0;
+    }
+  }
+
+  /* Header: title + count, left-aligned (close button pinned to the end above) */
+  .cart-drawer__header-row {
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    display: flex;
+  }
+
+  .cart-drawer__title {
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h5);
+    line-height: var(--tw-h5-lh);
+    color: var(--tw-text-headings);
+    font-weight: 500;
+    margin: 0;
+  }
+
+  .cart-drawer__count {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    color: var(--tw-text-muted);
+  }
+
+  /* Empty state */
+  .cart-drawer__empty {
+    text-align: center;
+    width: 100%;
+  }
+
+  .cart-drawer__empty-heading {
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    color: var(--tw-text-headings);
+    font-weight: 600;
+    margin: 0 0 40px;
+  }
+
+  product-list.cart-drawer__empty-carousel {
+    --product-list-card-width: 230px;
+    --product-list-column-gap: 16px;
+  }
+
+  .cart-drawer__carousel-button.circle-button {
+    border: 1px solid rgb(var(--border-color));
+    background: rgb(var(--background));
+  }
+
+  /* De labels op de kaarten van deze rij horen met marge binnen de fototegel
+     te staan. Het theme zet hun inzet als
+     `padding: var(--product-card-inner-padding)` en declareert die variabele
+     alleen vanaf 700px (1rem) en vanaf 1600px (1.5rem); onder 700px valt de
+     padding weg en plakt het label op 0/0 van de tegel (gemeten: 16px op 1440,
+     0px op 390). Dezelfde variabele met een fallback laat desktop ongemoeid en
+     geeft mobiel dezelfde inzet. Zelfde correctie als op de aanraders-rijen van
+     productpagina en winkelwagen (assets/tw-product-card.css). */
+  cart-drawer .product-card__figure .tw-badges,
+  cart-drawer .product-card__figure .badge-list {
+    padding: var(--product-card-inner-padding, 16px);
+  }
+
+  /* Line items */
+  .cart-drawer__line-divider {
+    border-block-start: 1px solid rgb(var(--border-color));
+  }
+
+  .drawer--cart .line-item {
+    position: relative;
+    column-gap: 16px;
+  }
+
+  .drawer--cart .line-item__media {
+    flex-basis: 80px;
+    aspect-ratio: 1 / 1;
+    align-items: center;
+    justify-content: center;
+    background: rgb(var(--background-secondary));
+    border-radius: var(--tw-radius-lg, 8px);
+    display: flex;
+    overflow: hidden;
+  }
+
+  .drawer--cart .line-item__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .drawer--cart .line-item .subheading {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    letter-spacing: normal;
+    text-transform: none;
+    color: var(--tw-text-body);
+    font-weight: 400;
+  }
+
+  .drawer--cart .line-item__info-with-line-price {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 4px;
+    padding-inline-end: 116px;
+  }
+
+  .drawer--cart .line-item__quantity-selector {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .drawer--cart .line-item__quantity-selector > .h-stack {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  /* Het theme geeft min en plus elk een vaste kolom van 2.5rem; met het getal
+     ertussen is dat breder dan deze stepper, en dan valt de plus over de rand
+     (op mobiel bij 88px goed zichtbaar). Twee gelijke kolommen die meeschalen. */
+  .drawer--cart .quantity-selector--line-item {
+    width: 100px;
+    height: 40px;
+    min-height: 40px;
+    border-radius: var(--tw-radius-lg, 8px);
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+
+  /* Payment methods */
+  .cart-drawer__payment-methods-title {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    color: var(--tw-text-headings);
+    font-weight: 400;
+    margin: 0;
+  }
+
+  .cart-drawer__payment-methods-list {
+    list-style: none;
+    flex-wrap: wrap;
+    gap: 8px;
+    border-block-start: 1px solid rgb(var(--border-color));
+    padding: 16px 0 0;
+    margin: 0;
+    display: flex;
+  }
+
+  .cart-drawer__payment-methods-list li {
+    align-items: center;
+    justify-content: center;
+    display: flex;
+  }
+
+  .cart-drawer__payment-methods-list svg,
+  .cart-drawer__payment-methods-list img {
+    width: 38px;
+    height: auto;
+    max-width: none;
+    max-height: none;
+  }
+
+  /* Totals + footer button */
+  .cart-drawer__totals-label,
+  .cart-drawer__totals-value {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    color: var(--tw-text-headings);
+    margin: 0;
+  }
+
+  .drawer--cart .cart-drawer__footer-inner .button {
+    min-height: 48px;
+  }
+
+  /* Bundel-upgrade: één opvallende kaart op het zandvlak met besparing. */
+  .tw-drawer-upgrade {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .tw-drawer-upgrade__kop {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+
+  .tw-drawer-upgrade__kaart {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 14px;
+    background: #f9f8f6;
+    border-radius: 12px;
+  }
+
+  .tw-drawer-upgrade__beeld img {
+    display: block;
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #fff;
+  }
+
+  .tw-drawer-upgrade__info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .tw-drawer-upgrade__titel {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--tw-text-body, #141414);
+    text-decoration: none;
+  }
+
+  .tw-drawer-upgrade__prijs {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .tw-drawer-upgrade__was {
+    color: var(--tw-text-muted, #707070);
+  }
+
+  .tw-drawer-upgrade__badge {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    color: var(--tw-grass-700, #198022);
+  }
+
+  .tw-drawer-upgrade__btn {
+    display: inline-block;
+    background: var(--tw-bird-blue, #0075d5);
+    border: 0;
+    border-radius: var(--tw-radius-round, 999px);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    padding: 5px 14px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* Verzendbalk: rustige tekst met een ronde groene voortgangsbalk in
+     plaats van de dikke streep in tekstkleur. */
+  .drawer--cart .free-shipping-bar {
+    gap: 10px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .drawer--cart .free-shipping-bar .progress-bar {
+    height: 6px;
+    border-radius: 999px;
+    color: var(--tw-grass-700, #198022);
+  }
+
+  /* Eigen betaalkaartjes, compact op een rij. */
+  .drawer--cart .cart-drawer__paylist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 12px 0 0;
+    border-block-start: 1px solid rgb(var(--border-color));
+  }
+
+  .drawer--cart .cart-drawer__paylist .tw-paylist__img {
+    display: block;
+    width: 34px;
+    height: auto;
+    border-radius: 4px;
+  }
+
+  /* De bestelknop in dezelfde kleur als de bestelknop op de productpagina. */
+  .drawer--cart .cart-drawer__footer-inner .button {
+    background: var(--tw-bird-blue, #0075d5);
+    border-color: var(--tw-bird-blue, #0075d5);
+    color: #fff;
+    border-radius: 16px;
+  }
+
+  /* Aanraderbeelden op een zandvlak, zoals de kaartjes elders. */
+  cart-drawer .cross-sell-card .product-cross-sell > a:first-child {
+    background: #f9f8f6;
+    border-radius: 10px;
+    padding: 4px;
+  }
+
+  /* De verzekerings-app zet een fors beeld in de footer; cap hem zodat de
+     rij compact blijft. De app-styling laadt later, vandaar important. */
+  .cart-drawer__footer-inner img {
+    max-width: 44px !important;
+    max-height: 44px !important;
+    height: auto;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* Compacte regelitems: de titel krijgt de volle breedte en de stepper
+       met de verwijderknop staat rechtsonder, in plaats van een absolute
+       stepper op halve hoogte die de titel tot 80px kneep. */
+    .drawer--cart .line-item {
+      padding-block-end: 40px;
+    }
+
+    .drawer--cart .line-item__media {
+      flex-basis: 64px;
+    }
+
+    .drawer--cart .line-item__info-with-line-price {
+      padding-inline-end: 0;
+    }
+
+    .drawer--cart .line-item__quantity-selector {
+      top: auto;
+      inset-block-end: 0;
+      transform: none;
+    }
+
+    .drawer--cart .line-item__quantity-selector > .h-stack {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .drawer--cart .quantity-selector--line-item {
+      width: 88px;
+      height: 36px;
+      min-height: 36px;
+    }
+
+    /* Compactere footer: de bestelknop hoort op een klein scherm niet pas
+       na een halve pagina scrollen te komen. */
+    .cart-drawer__footer-inner {
+      padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .cart-drawer__footer-inner > .v-stack {
+      gap: 12px;
+    }
+
+    .cart-drawer__footer-inner .v-stack .v-stack {
+      gap: 10px;
+    }
+
+    .cart-drawer__payment-methods-list svg,
+    .cart-drawer__payment-methods-list img {
+      width: 32px;
+    }
+  }
+
+  /* De koopknop in de aanraders als pill, gelijk aan de aanraders in de
+     koopkolom op de productpagina — geen onderstreepte tekstlink. */
+  cart-drawer .cross-sell-card .product-cross-sell button[type='submit'] {
+    display: inline-block;
+    background: var(--tw-bird-blue, #0075d5);
+    border: 0;
+    border-radius: var(--tw-radius-round, 999px);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 18px;
+    letter-spacing: 0;
+    text-transform: none;
+    text-decoration: none;
+    padding: 5px 14px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  /* ------------------------------------------------------------------------
+     AB-test #2 (09-09-2026): de drawer in de stijl van de winkelwagenpagina
+     (sections/main-cart.liquid, techweise_style): regelitems met foto op een
+     zandvlak, naam in kopkleur, samenvatting als zandkleurig vlak met
+     scheidingslijn boven het totaal, bestelknop op volle breedte in Bird
+     Blue, betaalkaartjes gecentreerd eronder. Alleen vormgeving; markup en
+     JS-hooks blijven intact. Blijft staan als de test wint (dan is dit de
+     drawer), gaat weg als de test verliest (drawer uit, dus onzichtbaar).
+     ------------------------------------------------------------------------ */
+
+  .drawer--cart .line-item {
+    column-gap: 20px;
+    align-items: flex-start;
+  }
+
+  /* Kortingslabels in de huisstijl, gelijk aan de winkelwagenpagina (feedback
+     klant 04-09 en 14-09): geen zwart hoekig blok van het theme. De radius is
+     14px en niet volrond, want een lange actienaam breekt hier over twee regels. */
+  .drawer--cart .discount-badge {
+    column-gap: 6px;
+    padding: 4px 12px;
+    border-radius: 14px;
+    background: var(--tw-natural-blue);
+    color: #fff;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 500;
+  }
+
+  .drawer--cart .line-item__media {
+    flex-basis: 108px;
+    height: 108px;
+    background: var(--tw-sand-50, #f9f8f6);
+  }
+
+  .drawer--cart .line-item__media img {
+    width: 92px;
+    height: 80px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  .drawer--cart .line-item__info-with-line-price {
+    padding-inline-end: 108px;
+  }
+
+  .drawer--cart .line-item .product-title,
+  .drawer--cart .line-item__info > a {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 500;
+    color: var(--tw-text-headings);
+  }
+
+  .drawer--cart .line-item__description {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+
+  .drawer--cart .line-item__compare-price {
+    font-size: 13px;
+    color: var(--tw-text-muted);
+  }
+
+  /* Samenvatting als vlak, zoals .cart__right op de winkelwagenpagina. */
+  .drawer--cart .cart-drawer__footer-inner {
+    margin: 0 24px 24px;
+    padding: 24px;
+    border-radius: 16px;
+    background: var(--tw-sand-50, #f9f8f6);
+  }
+
+  .drawer--cart .cart-drawer__totals > .h-stack {
+    padding-top: 16px;
+    border-top: 1px solid var(--tw-sand-100, #efe9e3);
+  }
+
+  .drawer--cart .cart-drawer__totals-label {
+    font-weight: 400;
+    color: var(--tw-text-muted);
+  }
+
+  .drawer--cart .cart-drawer__totals-value {
+    font-weight: 500;
+    color: var(--tw-text-headings);
+  }
+
+  .drawer--cart .cart-drawer__footer-inner .button,
+  .drawer--cart .cart-drawer__footer-inner button[name="checkout"] {
+    width: 100%;
+    min-height: 64px;
+    border-radius: 16px;
+    background: var(--tw-bird-blue, #0075d5);
+    border-color: var(--tw-bird-blue, #0075d5);
+    color: var(--tw-text-inverse, #fff);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+  }
+
+  /* Lege mand: "Start met shoppen" is een link; die centreert zijn tekst niet
+     vanzelf in de 64px hoge knop zoals de bestelknop dat wel doet. */
+  .drawer--cart .cart-drawer__footer-inner a.button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .drawer--cart .cart-drawer__payment-methods {
+    align-items: center;
+  }
+
+  .drawer--cart .cart-drawer__payment-methods-title {
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+
+  .drawer--cart .cart-drawer__paylist {
+    justify-content: center;
+    border-block-start: 0;
+    padding-top: 0;
+  }
+
+  @media screen and (max-width: 999px) {
+    .drawer--cart .line-item__media {
+      flex-basis: 80px;
+      height: 80px;
+    }
+
+    .drawer--cart .line-item__media img {
+      width: 68px;
+      height: 60px;
+    }
+
+    .drawer--cart .line-item__info-with-line-price {
+      padding-inline-end: 0;
+    }
+
+    .drawer--cart .cart-drawer__footer-inner {
+      margin: 0;
+      border-radius: 16px 16px 0 0;
+      padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .drawer--cart .cart-drawer__footer-inner .button,
+    .drawer--cart .cart-drawer__footer-inner button[name="checkout"] {
+      min-height: 56px;
+    }
   }
 {% endstylesheet %}
 
@@ -458,6 +1453,13 @@
       "default": false
     },
     {
+      "type": "text",
+      "id": "techweise_bundel_label_kort",
+      "label": "Korte naam op het bundellabel",
+      "info": "Staat op het kortingslabel van een product uit een bundel, in plaats van de lange naam van de bundel. Leeg = de naam van de bundel.",
+      "default": "Bundel"
+    },
+    {
       "type": "checkbox",
       "id": "show_terms_of_service_checkbox",
       "label": "t:sections.cart_drawer.show_terms_of_service_checkbox",
@@ -478,6 +1480,112 @@
     },
     {
       "type": "header",
+      "content": "Techweise Care Block"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_care_aan",
+      "label": "Techweise Care Block tonen",
+      "info": "Uit = het blok staat niet in de cart drawer, ook als alles hieronder is ingevuld. Aan = het blok verschijnt zodra er een geschikt apparaat in de winkelwagen ligt. De winkelwagenpagina heeft een eigen schakelaar.",
+      "default": false
+    },
+    {
+      "type": "product",
+      "id": "techweise_care_product",
+      "label": "Care-product",
+      "info": "Het product dat het blok in de winkelwagen legt: Techweise Care Membership. Zonder product verschijnt het blok niet."
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_plan_id",
+      "label": "Nummer van het verkoopplan",
+      "info": "Het gewone jaarplan van Shopify dat bij Care hoort, hetzelfde voor elke variant. Betaalt de klant met iDEAL of incasso, dan zet Firmhouse het aan de kassa zelf om. Leeg = het eerste plan van de variant.",
+      "default": "692155187549"
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_care_products",
+      "label": "Geschikte apparaten",
+      "info": "Alleen deze producten tellen als apparaat voor de service, op aantal. Leeg = de collectie hierboven bepaalt het.",
+      "limit": 10
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_collection",
+      "label": "Collectie met geschikte apparaten",
+      "info": "Handle van een collectie. Het blok verschijnt alleen als er een product uit die collectie in de winkelwagen ligt; gaat dat product eruit, dan gaat Care er ook uit. Telt alleen als de lijst Geschikte apparaten leeg is.",
+      "default": "stoomreinigers"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_label",
+      "label": "Label op het blok",
+      "default": "Techweise Care"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_subtitle",
+      "label": "Ondertitel naast het label",
+      "default": "Jaarlijks membership"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_suffix",
+      "label": "Tekst achter de prijs",
+      "info": "Bijvoorbeeld \"/ jaar\". Leeg laten voor alleen de prijs.",
+      "default": "/ jaar"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_heading",
+      "label": "Kop van het blok",
+      "default": "Ontvang deze week € 95 aan accessoires en geniet van onbeperkte garantie"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_intro",
+      "label": "Intro bij één apparaat",
+      "default": "Nieuwe borstels, doeken en ontkalker automatisch op je deurmat, en je garantie stopt nooit meer."
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_benefit_1",
+      "label": "Voordeel 1",
+      "default": "Elk jaar € 95 aan accessoires op je deurmat"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_benefit_2",
+      "label": "Voordeel 2",
+      "default": "Onbeperkte garantie"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_benefit_3",
+      "label": "Voordeel 3",
+      "default": "Extra 10% korting op losse accessoires"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_benefit_4",
+      "label": "Voordeel 4",
+      "default": "€ 50 upgradetegoed op een nieuw model"
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_footnote",
+      "label": "Voetnoot onder de voordelen",
+      "default": "Voordelen volgens de Care-voorwaarden."
+    },
+    {
+      "type": "text",
+      "id": "techweise_care_devices_one",
+      "label": "Kop boven de apparaatkeuze bij één apparaat",
+      "info": "Verschijnt als er meer apparaten in de winkelwagen liggen dan het plan dekt.",
+      "default": "Welk apparaat?"
+    },
+    {
+      "type": "header",
       "content": "t:sections.cart_drawer.cross_sell_category",
       "info": "t:sections.cart_drawer.cross_sell_category_info"
     },
@@ -493,6 +1601,15 @@
       "label": "t:global.text.title",
       "default": "You may also like",
       "visible_if": "{{ section.settings.enable_cross_sell }}"
+    },
+    {
+      "type": "header",
+      "content": "Empty cart"
+    },
+    {
+      "type": "collection",
+      "id": "empty_cart_collection",
+      "label": "Collectie voor de lege winkelwagen"
     }
   ],
   "blocks": [
@@ -508,7 +1625,7 @@
         {
           "type": "richtext",
           "id": "heading",
-          "label": "Heading",
+          "label": "Kop",
           "default": "<p>Heading</p>"
         },
         {

@@ -1,4 +1,11 @@
-let KlavHandle = [
+let KlavHandle = [  {
+    "ID": 10146073149734,
+    "Handle": "koge-filter-returning-customers"
+  },
+  {
+    "ID": 10909477732646,
+    "Handle": "koge-filter-returning-customers"
+  },
   {
     "ID": 8000687112486,
     "Handle": "undersink-home-water-filters"

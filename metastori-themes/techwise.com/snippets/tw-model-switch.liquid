@@ -1,0 +1,649 @@
+{%- comment -%}
+  Modelwissel in de koopkolom (Dreaver-idioom, Techweise-styling): radio-kaarten
+  per model, het huidige model geselecteerd, klik navigeert naar de andere PDP
+  met een laadstatus. De subtitel komt automatisch uit de compare.klus-metafield
+  en de "Meest gekozen"-badge uit compare_settings.featured_product — zelfde
+  databron als de vergelijker. "Bekijk het verschil" scrollt naar de
+  tw-compare-sectie op de pagina (en verbergt zichzelf als die er niet staat).
+
+  Databron in twee lagen (18-08-2026): het product-metafield
+  custom.model_familie (list.product_reference) wint van de products-lijst in
+  de block-settings; leeg metafield = exact het oude gedrag met de
+  block-settings. De lijst is per accessoiretype de volledige groep versies
+  (TS1, TS2, TS Compact, TS3, roze), bij elk lid dezelfde lijst, zodat elke
+  versie een actieve knop heeft en vanaf elke andere bereikbaar is. Staat
+  het eigen product er tóch niet in, dan toont de kiezer de knoppen zonder
+  actieve. Het knoplabel komt per product uit custom.model_label ("TS1",
+  "TS Compact & TS3"), met de producttitel als terugval. Niet-gepubliceerde leden worden overgeslagen; Liquid levert die
+  als lege referentie aan, en een lijst met minder dan twee levende leden
+  toont niets. Bij precies twee opties, of zodra geen enkel lid een
+  subtitel (compare.klus) heeft (accessoires), rendert het blok als compacte
+  knoppenrij zonder radio-rondjes; anders als radiokaarten. Sinds 11-09-2026
+  staat elk accessoire zelf in zijn familie, met een label per model
+  (melding Tymen: de TS Compact/TS3-versie linkte naar TS1/TS2 zonder weg
+  terug); scripts/setup-model-familie.mjs zet die families.
+
+  @param {object} product - Het huidige product.
+  @param {object} block - Het blok (settings: heading, link_label, products).
+{%- endcomment -%}
+
+{%- liquid
+  assign modellen = block.settings.products
+  assign familie_actief = false
+  assign familie = product.metafields.custom.model_familie.value
+  if familie
+    assign modellen = familie
+    assign familie_actief = true
+  endif
+
+  assign cs = shop.metaobjects.compare_settings['default']
+  assign featured = cs.featured_product.value
+  assign velden = cs.fields.value
+
+  # Levende modellen tellen; duel: het huidige model tegen het eerste andere.
+  assign levend = 0
+  assign heeft_subtitel = false
+  assign model_a = nil
+  assign model_b = nil
+  for m in modellen
+    if m == blank or m.url == blank
+      continue
+    endif
+    assign levend = levend | plus: 1
+    if m.metafields.compare.klus.value != blank
+      assign heeft_subtitel = true
+    endif
+    if m.handle == product.handle
+      assign model_a = m
+    elsif model_b == nil
+      assign model_b = m
+    endif
+  endfor
+
+  # Het duel-venster heeft alleen zin met echte vergelijkdata; accessoires
+  # hebben de compare-metafields niet en houden de knop dan verborgen.
+  assign duel_rijen = 0
+  if model_a != nil and model_b != nil and velden.size > 0
+    for veld in velden
+      assign sleutel = veld.key.value
+      assign wa = model_a.metafields.compare[sleutel].value
+      assign wb = model_b.metafields.compare[sleutel].value
+      if wa != blank or wb != blank
+        assign duel_rijen = duel_rijen | plus: 1
+      endif
+    endfor
+  endif
+-%}
+
+{%- comment -%}
+  Bij de block-settings-route toont het blok alleen als het huidige product
+  zélf in de modellenlijst staat (klantverzoek 08-08-2026): op een accessoire
+  is "Kies jouw model" met andermans modellen verwarrend. Bij een gevulde
+  model_familie geldt die eis niet: de familie is per product gezet en
+  sinds 11-09-2026 staat elk product er zelf in; een lijst zonder het eigen
+  product rendert nog wel (knoppen zonder actieve), zodat een vergeten lid
+  de kiezer niet laat verdwijnen.
+{%- endcomment -%}
+{%- liquid
+  assign toon = false
+  if levend > 1
+    if familie_actief or model_a != nil
+      assign toon = true
+    endif
+  endif
+  assign segment = false
+  if levend == 2 or heeft_subtitel == false
+    assign segment = true
+  endif
+-%}
+{%- if toon -%}
+  <div class="tw-modelswitch{% if segment %} tw-modelswitch--segment{% endif %}" data-tw-modelswitch>
+    <div class="tw-modelswitch__kop">
+      <span class="tw-modelswitch__heading">{{ block.settings.heading }}</span>
+      {%- if block.settings.link_label != blank -%}
+        <button type="button" class="tw-modelswitch__link" data-tw-modelswitch-verschil hidden>
+          {{ block.settings.link_label }}
+        </button>
+      {%- endif -%}
+    </div>
+
+    <div class="tw-modelswitch__opties">
+      {%- for model in modellen -%}
+        {%- liquid
+          if model == blank or model.url == blank
+            continue
+          endif
+          assign is_dit = false
+          if model.handle == product.handle
+            assign is_dit = true
+          endif
+          assign subtitel = model.metafields.compare.klus.value
+          assign naam = model.metafields.custom.model_label.value
+          if naam == blank
+            assign naam = model.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger'
+          endif
+        -%}
+        <a class="tw-modelswitch__optie{% if is_dit %} is-selected{% endif %}"
+           href="{{ model.url }}"
+           {% if is_dit %}aria-current="page"{% endif %}>
+          <span class="tw-modelswitch__radio" aria-hidden="true"></span>
+          <span class="tw-modelswitch__tekst">
+            <span class="tw-modelswitch__naam">{{ naam }}</span>
+            {%- if subtitel != blank -%}
+              <span class="tw-modelswitch__subtitel">{{ subtitel }}</span>
+            {%- endif -%}
+          </span>
+          {%- if featured != blank and model.id == featured.id -%}
+            <span class="tw-modelswitch__badge">{{ 'techweise.most_chosen' | t }}</span>
+          {%- endif -%}
+        </a>
+      {%- endfor -%}
+    </div>
+
+    {%- if model_b != nil and duel_rijen > 0 -%}
+      <dialog class="tw-duel" data-tw-duel>
+        <button type="button" class="tw-duel__close" data-tw-duel-close aria-label="{{ 'general.accessibility.close' | t }}">&times;</button>
+
+        <div class="tw-duel__head">
+          <div class="tw-duel__model">
+            <div class="tw-duel__media">
+              {%- if model_a.featured_image != blank -%}
+                <img src="{{ model_a.featured_image | image_url: width: 400 }}" width="160" height="130" alt="" loading="lazy" decoding="async">
+              {%- endif -%}
+            </div>
+            <span class="tw-duel__naam">{{ model_a.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger' }}</span>
+            <span class="tw-duel__prijs">{{ model_a.price | money }}{% if model_a.compare_at_price > model_a.price %} <s>{{ model_a.compare_at_price | money }}</s>{% endif %}</span>
+          </div>
+          <span class="tw-duel__vs" aria-hidden="true">VS</span>
+          <div class="tw-duel__model">
+            <div class="tw-duel__media">
+              {%- if model_b.featured_image != blank -%}
+                <img src="{{ model_b.featured_image | image_url: width: 400 }}" width="160" height="130" alt="" loading="lazy" decoding="async">
+              {%- endif -%}
+            </div>
+            <span class="tw-duel__naam">{{ model_b.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger' }}</span>
+            <span class="tw-duel__prijs">{{ model_b.price | money }}{% if model_b.compare_at_price > model_b.price %} <s>{{ model_b.compare_at_price | money }}</s>{% endif %}</span>
+          </div>
+        </div>
+
+        <dl class="tw-duel__rows">
+          {%- for veld in velden -%}
+            {%- liquid
+              assign sleutel = veld.key.value
+              assign wa = model_a.metafields.compare[sleutel].value
+              assign wb = model_b.metafields.compare[sleutel].value
+            -%}
+            {%- if wa != blank or wb != blank -%}
+              <div class="tw-duel__row">
+                <dd class="tw-duel__waarde tw-duel__waarde--a">{{ wa | default: '-' }}</dd>
+                <dt class="tw-duel__label">{{ veld.label.value }}</dt>
+                <dd class="tw-duel__waarde tw-duel__waarde--b">{{ wb | default: '-' }}</dd>
+              </div>
+            {%- endif -%}
+          {%- endfor -%}
+        </dl>
+
+        <div class="tw-duel__ctas">
+          {%- liquid
+            assign duel_naam_a = model_a.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger'
+            assign duel_naam_b = model_b.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger'
+          -%}
+          <button type="button" class="tw-duel__cta tw-duel__cta--dit" data-tw-duel-close>
+            {{ 'techweise.continue_with' | t: title: duel_naam_a }}
+          </button>
+          <a class="tw-duel__cta tw-duel__cta--ander" href="{{ model_b.url }}">
+            {{ 'techweise.view_product' | t: title: duel_naam_b }}
+          </a>
+        </div>
+      </dialog>
+    {%- endif -%}
+  </div>
+
+  <script>
+    (() => {
+      const init = () => {
+        document.querySelectorAll('[data-tw-modelswitch]').forEach((blok) => {
+          if (blok.dataset.twMsInit) return;
+          blok.dataset.twMsInit = '1';
+
+          // "Bekijk het verschil" opent het duel-venster; zonder duel-data
+          // (geen tweede model of geen velden) blijft de knop verborgen.
+          const link = blok.querySelector('[data-tw-modelswitch-verschil]');
+          const duel = blok.querySelector('[data-tw-duel]');
+          if (link && duel) {
+            link.hidden = false;
+            link.addEventListener('click', () => duel.showModal());
+            duel.querySelectorAll('[data-tw-duel-close]').forEach((k) => k.addEventListener('click', () => duel.close()));
+            duel.addEventListener('click', (e) => { if (e.target === duel) duel.close(); });
+          }
+
+          // Laadstatus bij het wisselen van model (Dreaver-idioom).
+          blok.querySelectorAll('.tw-modelswitch__optie').forEach((optie) => {
+            optie.addEventListener('click', (e) => {
+              if (optie.classList.contains('is-selected')) {
+                e.preventDefault();
+                return;
+              }
+              blok.classList.add('is-loading');
+              optie.classList.add('is-navigating');
+            });
+          });
+        });
+      };
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+      document.addEventListener('shopify:section:load', init);
+    })();
+  </script>
+{%- endif -%}
+
+{% stylesheet %}
+  /* Zandkaart met witte optie-kaarten: diepte uit contrast, radius 16/8. */
+  .tw-modelswitch {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 16px;
+    background: var(--tw-sand-50);
+    transition: opacity 0.3s ease;
+  }
+
+  .tw-modelswitch.is-loading {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .tw-modelswitch__kop {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .tw-modelswitch__heading {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-modelswitch__link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-body);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .tw-modelswitch__link:hover {
+    color: var(--tw-almost-black);
+  }
+
+  .tw-modelswitch__opties {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .tw-modelswitch__optie {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 0;
+    min-width: 140px;
+    min-height: 64px;
+    padding: 8px 12px;
+    border: 1px solid var(--tw-sand-100);
+    border-radius: 8px;
+    background: #fff;
+    text-decoration: none;
+    transition: border-color 0.2s ease;
+  }
+
+  .tw-modelswitch__optie:hover {
+    border-color: var(--tw-stroke-subtle);
+  }
+
+  .tw-modelswitch__optie.is-selected {
+    border: 1.5px solid var(--tw-almost-black);
+    background: linear-gradient(0deg, rgba(35, 39, 40, 0.05), rgba(35, 39, 40, 0.05)), #fff;
+  }
+
+  /* Radio: leeg rondje; geselecteerd krijgt een gevulde kern. */
+  .tw-modelswitch__radio {
+    position: relative;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid var(--tw-almost-black);
+    border-radius: 999px;
+  }
+
+  .tw-modelswitch__optie.is-selected .tw-modelswitch__radio::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border-radius: 999px;
+    background: var(--tw-almost-black);
+  }
+
+  /* Laadstatus: spinner op de aangeklikte optie. */
+  .tw-modelswitch__optie.is-navigating .tw-modelswitch__radio {
+    border-color: var(--tw-stroke-subtle);
+    border-top-color: var(--tw-almost-black);
+    animation: tw-modelswitch-spin 0.8s linear infinite;
+  }
+
+  @keyframes tw-modelswitch-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .tw-modelswitch__tekst {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  /* Compacte knoppenrij bij precies twee opties, of zodra geen enkel lid
+     een subtitel heeft (accessoires): geen kaartvlak eromheen, geen
+     radio-rondjes; kleine knoppen naast elkaar die bij vier of vijf opties
+     naar een tweede rij wrappen. De laadstatus blijft de opacity op het
+     hele blok. */
+  .tw-modelswitch--segment {
+    gap: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .tw-modelswitch--segment .tw-modelswitch__heading {
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+  }
+
+  .tw-modelswitch--segment .tw-modelswitch__optie {
+    flex: 0 1 auto;
+    justify-content: center;
+    min-width: 96px;
+    min-height: 44px;
+    padding: 10px 20px;
+  }
+
+  .tw-modelswitch--segment .tw-modelswitch__radio {
+    display: none;
+  }
+
+  .tw-modelswitch--segment .tw-modelswitch__tekst {
+    align-items: center;
+    text-align: center;
+  }
+
+  .tw-modelswitch__naam {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-modelswitch__subtitel {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    color: var(--tw-text-muted);
+  }
+
+  .tw-modelswitch__badge {
+    position: absolute;
+    inset-block-start: -10px;
+    inset-inline-end: 10px;
+    padding: 2px 8px;
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-bird-blue);
+    font-family: var(--tw-font-body);
+    font-size: 10px;
+    line-height: 16px;
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+  }
+
+  /* Het duel-venster: twee modellen op zandtegels, VS-badge ertussen,
+     specrijen tegenover elkaar, per model een knop. Radius 24, geen schaduw. */
+  .tw-duel {
+    width: min(720px, calc(100vw - 32px));
+    max-height: 88dvh;
+    padding: 32px;
+    border: 0;
+    border-radius: 24px;
+    background: #fff;
+  }
+
+  .tw-duel::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .tw-duel__close {
+    position: absolute;
+    inset-block-start: 12px;
+    inset-inline-end: 12px;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--tw-sand-50);
+    font-size: 20px;
+    line-height: 1;
+    color: var(--tw-almost-black);
+    cursor: pointer;
+  }
+
+  .tw-duel__head {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .tw-duel__model {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .tw-duel__media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 160px;
+    margin-block-end: 8px;
+    border-radius: 16px;
+    background: var(--tw-sand-50);
+  }
+
+  .tw-duel__media img {
+    width: auto;
+    height: auto;
+    max-width: 80%;
+    max-height: 80%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  /* De VS-badge overlapt beide tegels — het statement-detail. */
+  .tw-duel__vs {
+    position: absolute;
+    inset-block-start: 64px;
+    inset-inline-start: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border: 3px solid #fff;
+    border-radius: 999px;
+    background: var(--tw-bird-blue);
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-body-sm);
+    font-weight: 700;
+    color: #fff;
+    transform: translateX(-50%);
+  }
+
+  .tw-duel__naam {
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-body-lg);
+    line-height: var(--tw-body-lg-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-duel__prijs {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-duel__prijs s {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    font-weight: 400;
+    color: var(--tw-text-muted);
+  }
+
+  /* Rijen: label in het midden, waardes links en rechts ertegenover. */
+  .tw-duel__rows {
+    margin: 20px 0 0;
+    border-block-start: 1px solid var(--tw-sand-100);
+  }
+
+  .tw-duel__row {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    align-items: baseline;
+    padding-block: 11px;
+    border-block-end: 1px solid var(--tw-sand-100);
+  }
+
+  .tw-duel__label {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    color: var(--tw-text-muted);
+    text-align: center;
+  }
+
+  .tw-duel__waarde {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-duel__waarde--a {
+    text-align: start;
+  }
+
+  .tw-duel__waarde--b {
+    text-align: end;
+  }
+
+  .tw-duel__ctas {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-block-start: 20px;
+  }
+
+  .tw-duel__cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding: 8px 16px;
+    border-radius: 16px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .tw-duel__cta--dit {
+    border: 0;
+    background: var(--tw-almost-black);
+    color: #fff;
+  }
+
+  .tw-duel__cta--dit:hover {
+    background: #000;
+  }
+
+  .tw-duel__cta--ander {
+    border: 1px solid var(--tw-stroke-subtle);
+    background: #fff;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-duel__cta--ander:hover {
+    border-color: var(--tw-almost-black);
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-modelswitch__opties {
+      flex-direction: column;
+    }
+
+    /* De segment-rij blijft ook op mobiel een rij. */
+    .tw-modelswitch--segment .tw-modelswitch__opties {
+      flex-direction: row;
+    }
+
+    /* Bottom-sheet op mobiel. */
+    .tw-duel {
+      width: 100vw;
+      max-width: 100vw;
+      margin: auto 0 0;
+      padding: 20px 16px;
+      border-radius: 16px 16px 0 0;
+    }
+
+    .tw-duel__media {
+      height: 110px;
+    }
+
+    .tw-duel__vs {
+      inset-block-start: 40px;
+      width: 36px;
+      height: 36px;
+      font-size: var(--tw-body-xs);
+    }
+
+    .tw-duel__naam {
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+    }
+
+    .tw-duel__ctas {
+      grid-template-columns: 1fr;
+    }
+  }
+{% endstylesheet %}

@@ -1,0 +1,265 @@
+{% doc %}
+  Populariteitslabel in de koopkolom: een pulserende stip met een korte
+  regel ("Populair — Snel uitverkocht!") en een tooltip die bij hover of
+  focus verschijnt. Gerenderd door het blok techweise_popularity in
+  product-info.liquid.
+
+  Op welke producten het label staat, volgt uit vier voorwaarden in het
+  blok: producten, collecties, producttags en een waar/onwaar-productveld.
+  Is er geen enkele ingevuld, dan staat het op elk product; anders volstaat
+  het dat het product aan één ervan voldoet.
+
+  Kleuren komen als custom properties uit de blokinstellingen, omdat het
+  stylesheet-blok geen Liquid evalueert.
+
+  @param {object} block - Het blok (settings: highlight, text, tooltip, show_pulse, dot_color, text_color, tooltip_background, tooltip_text_color, products, collections, product_tags, metafield_key, hide_when_sold_out).
+  @param {object} product - Het product van de pagina.
+  @param {string} [alignment] - start, center of end. Standaard start.
+
+  @example
+  {% render 'tw-popularity-badge', block: block, product: product, alignment: alignment %}
+{% enddoc %}
+
+{%- liquid
+  assign target_tags = block.settings.product_tags | downcase | split: ','
+  assign target_metafield = block.settings.metafield_key | strip
+
+  assign has_targeting = false
+  if block.settings.products != blank or block.settings.collections != blank or block.settings.product_tags != blank or target_metafield != blank
+    assign has_targeting = true
+  endif
+
+  assign is_targeted_product = true
+
+  if has_targeting
+    assign is_targeted_product = false
+
+    for target_product in block.settings.products
+      if target_product.id == product.id
+        assign is_targeted_product = true
+        break
+      endif
+    endfor
+
+    unless is_targeted_product
+      assign product_collection_handles = product.collections | map: 'handle'
+
+      for target_collection in block.settings.collections
+        if product_collection_handles contains target_collection.handle
+          assign is_targeted_product = true
+          break
+        endif
+      endfor
+    endunless
+
+    unless is_targeted_product
+      assign product_tags = product.tags | join: ',' | downcase | split: ','
+
+      for target_tag in target_tags
+        assign normalized_tag = target_tag | strip
+        if normalized_tag != blank and product_tags contains normalized_tag
+          assign is_targeted_product = true
+          break
+        endif
+      endfor
+    endunless
+
+    unless is_targeted_product
+      assign metafield_parts = target_metafield | split: '.'
+
+      if metafield_parts.size == 2
+        assign metafield_namespace = metafield_parts | first
+        assign metafield_key = metafield_parts | last
+
+        if product.metafields[metafield_namespace][metafield_key].value == true
+          assign is_targeted_product = true
+        endif
+      endif
+    endunless
+  endif
+
+  assign badge_visible = is_targeted_product
+  if block.settings.hide_when_sold_out and product.selected_or_first_available_variant.available == false
+    assign badge_visible = false
+  endif
+
+  assign badge_highlight = block.settings.highlight | strip
+  assign badge_text = block.settings.text | strip
+  assign badge_tooltip = block.settings.tooltip | strip
+  assign badge_alignment = alignment | default: 'start'
+  assign tooltip_id = 'tw-popularity-badge-tooltip-' | append: block.id
+
+  assign has_badge_content = false
+  if badge_highlight != blank or badge_text != blank
+    assign has_badge_content = true
+  endif
+-%}
+
+{%- if badge_visible and has_badge_content -%}
+  {%- capture badge_style -%}
+    {%- if block.settings.dot_color != blank -%}
+      --tw-popularity-dot: {{ block.settings.dot_color }}; --tw-popularity-dot-halo: {{ block.settings.dot_color | color_modify: 'alpha', 0.2 }};
+    {%- endif -%}
+    {%- if block.settings.text_color != blank -%}
+      --tw-popularity-text: {{ block.settings.text_color }};
+    {%- endif -%}
+    {%- if block.settings.tooltip_background != blank -%}
+      --tw-popularity-tooltip-bg: {{ block.settings.tooltip_background }};
+    {%- endif -%}
+    {%- if block.settings.tooltip_text_color != blank -%}
+      --tw-popularity-tooltip-text: {{ block.settings.tooltip_text_color }};
+    {%- endif -%}
+  {%- endcapture -%}
+
+  {%- capture badge_content -%}
+    <span class="tw-popularity-badge__indicator{% if block.settings.show_pulse %} tw-popularity-badge__indicator--pulse{% endif %}" aria-hidden="true">
+      <span class="tw-popularity-badge__dot"></span>
+    </span>
+    <span class="tw-popularity-badge__label">
+      {%- if badge_highlight != blank -%}
+        <strong class="tw-popularity-badge__highlight">{{ badge_highlight | escape }}</strong>
+      {%- endif -%}
+      {%- if badge_highlight != blank and badge_text != blank %} &mdash; {% endif -%}
+      {{- badge_text | escape -}}
+    </span>
+  {%- endcapture -%}
+
+  <div
+    class="tw-popularity-badge justify-{{ badge_alignment }}"
+    {% if badge_style != blank %}
+      style="{{ badge_style }}"
+    {% endif %}
+  >
+    {%- if badge_tooltip != blank -%}
+      <button type="button" class="tw-popularity-badge__trigger" aria-describedby="{{ tooltip_id }}">
+        {{- badge_content -}}
+        <span id="{{ tooltip_id }}" class="tw-popularity-badge__tooltip" role="tooltip">
+          {{- badge_tooltip | escape -}}
+        </span>
+      </button>
+    {%- else -%}
+      <span class="tw-popularity-badge__trigger">
+        {{- badge_content -}}
+      </span>
+    {%- endif -%}
+  </div>
+{%- endif -%}
+
+{% stylesheet %}
+  .tw-popularity-badge {
+    --tw-popularity-dot: #f2bc41;
+    --tw-popularity-dot-halo: rgb(242 188 65 / 0.2);
+    --tw-popularity-text: currentColor;
+    --tw-popularity-tooltip-bg: var(--tw-tech-blue, #183345);
+    --tw-popularity-tooltip-text: var(--tw-text-inverse, #ffffff);
+    display: flex;
+  }
+
+  .tw-popularity-badge__trigger {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--tw-body-sm, 14px);
+    line-height: var(--tw-body-sm-lh, 20px);
+    color: var(--tw-popularity-text);
+    text-align: start;
+    cursor: default;
+  }
+
+  .tw-popularity-badge__trigger:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+
+  .tw-popularity-badge__indicator {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 24px;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--tw-radius-round, 999px);
+    background: var(--tw-popularity-dot-halo);
+  }
+
+  .tw-popularity-badge__dot,
+  .tw-popularity-badge__indicator--pulse::before {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--tw-popularity-dot);
+  }
+
+  .tw-popularity-badge__dot {
+    position: relative;
+  }
+
+  .tw-popularity-badge__indicator--pulse::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    animation: tw-popularity-pulse 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+  }
+
+  .tw-popularity-badge__highlight {
+    font-weight: 600;
+  }
+
+  .tw-popularity-badge__tooltip {
+    position: absolute;
+    inset-block-end: calc(100% + 8px);
+    inset-inline-start: 0;
+    z-index: 30;
+    width: max-content;
+    max-width: min(260px, calc(100vw - 40px));
+    padding: 8px 12px;
+    border-radius: var(--tw-radius-lg, 8px);
+    background: var(--tw-popularity-tooltip-bg);
+    color: var(--tw-popularity-tooltip-text);
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.35;
+    text-align: start;
+    white-space: normal;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 150ms ease, visibility 150ms ease;
+  }
+
+  /* :focus en niet alleen :focus-visible: op Android krijgt de knop bij
+     een tik wel focus maar geen focus-visible, en dan bleef de tooltip weg. */
+  .tw-popularity-badge__trigger:is(:hover, :focus) .tw-popularity-badge__tooltip {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  @keyframes tw-popularity-pulse {
+    75%,
+    100% {
+      opacity: 0;
+      transform: scale(2);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tw-popularity-badge__indicator--pulse::before {
+      animation: none;
+      opacity: 0;
+    }
+
+    .tw-popularity-badge__tooltip {
+      transition: none;
+    }
+  }
+{% endstylesheet %}

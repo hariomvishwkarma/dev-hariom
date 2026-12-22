@@ -1,0 +1,1322 @@
+{%- liquid
+  assign tw_story_verberg = false
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+  comment
+    Productgrens (zelfde opzet als de voor-en-na-sectie): met een
+    productlijst gekozen verschijnt de sectie op een productpagina alleen
+    bij die producten. Zo blijven de stoomreinigerblokken weg op een ander
+    soort product dat wél verhaalsecties heeft, zoals de kledingstomer.
+    Een lijst in plaats van een collectie, omdat de roze TS2 bewust buiten
+    de collectie Stoomreinigers staat en ongelist is.
+  endcomment
+  if request.page_type == 'product' and section.settings.techweise_products.count > 0
+    assign tw_product_toegestaan = false
+    for tw_gate_product in section.settings.techweise_products
+      if tw_gate_product.id == product.id
+        assign tw_product_toegestaan = true
+        break
+      endif
+    endfor
+    unless tw_product_toegestaan
+      assign tw_story_verberg = true
+    endunless
+  endif
+-%}
+{%- unless tw_story_verberg -%}
+{%- comment -%}
+  Techweise/het ontwerp "Vergelijk onze stoomreinigers" .
+
+  Nieuwe maatwerksectie, want het theme heeft geen tegenhanger: `specifications`
+  levert één kolom met attributen en kan er geen twee naast elkaar zetten, en
+  `products-with-image` toont productkaarten zonder specificatierijen. Beide
+  missen bovendien de kiezer bovenaan elke kolom.
+
+  Eén block per product, niet per kolom. De sectie toont er twee naast elkaar en
+  elke kiezer laat je uit álle blocks kiezen: kiezen wisselt de kolom ter plekke
+  in plaats van naar de productpagina te springen. Daarom staat elk paneel in
+  elke kolom in de HTML; alleen het gekozen paneel is zichtbaar.
+
+  De specificaties staan per block als regels `Label|Waarde` — hetzelfde formaat
+  als de fallback_links in de footer. Prijs en beeld komen uit het product zelf,
+  dus die blijven vanzelf kloppen.
+
+  Datagedreven modus (07-08-2026): met `use_metaobjects` aan komen producten,
+  rijen, badge en het "Koop X als…"-blok uit het metaobject
+  `compare_settings/default` (zie scripts/setup-compare-data.mjs) en de
+  product-metafields in namespace `compare`. De blocks blijven de terugval:
+  vlag uit of singleton weg = exact het oude gedrag. Elke kolom rendert in de
+  datamodus dezelfde rijenset (een rij bestaat zodra één product een waarde
+  heeft; een leeg vak toont —), anders verspringen de rijen tussen de kolommen.
+{%- endcomment -%}
+
+{%- liquid
+  assign data_mode = false
+  if section.settings.use_metaobjects
+    assign instellingen = shop.metaobjects.compare_settings['default']
+    if instellingen != blank
+      assign producten = instellingen.products.value
+      # Modellen weglaten op deze plek (bijvoorbeeld de Care-pagina zonder de
+      # TS Compact). De vergelijkingsdata zelf blijft ongemoeid.
+      for weg in section.settings.techweise_weglaten
+        assign producten = producten | reject: 'handle', weg.handle
+      endfor
+      # Omgekeerde volgorde (topmodel eerst), voor kolommen, tabs en kiezers.
+      if section.settings.techweise_omkeren
+        assign producten = producten | reverse
+      endif
+      if producten.size > 0
+        assign data_mode = true
+        assign velden = instellingen.fields.value
+        assign featured = instellingen.featured_product.value
+        assign featured_label = instellingen.featured_label.value
+        # Welke rijen bestaan er? Eén set voor alle kolommen, zodat ze uitlijnen.
+        assign zichtbaar = ''
+        for veld in velden
+          assign sleutel = veld.key.value
+          for p in producten
+            assign celwaarde = p.metafields.compare[sleutel].value
+            if celwaarde != blank
+              assign zichtbaar = zichtbaar | append: '|' | append: sleutel
+              break
+            endif
+          endfor
+        endfor
+        assign zichtbaar = zichtbaar | append: '|'
+        # Kolomvolgorde op de PDP: het model dat je nu bekijkt eerst, met zijn
+        # aanraadmodel (productveld custom.upsell_model) er direct naast, zodat
+        # de tabel altijd het paar vergelijkt dat de bezoeker echt overweegt
+        # (verzoek klant 01-09: TS2 naast TS3, TS1 en TS Compact naast TS2).
+        # Daarna de ingestelde volgorde.
+        assign huidige_handle = ''
+        if product != blank
+          for p in producten
+            if p.handle == product.handle
+              assign huidige_handle = product.handle
+              break
+            endif
+          endfor
+        endif
+        assign upsell_handle = ''
+        if huidige_handle != blank and product.metafields.custom.upsell_model.value != blank
+          assign upsell_ref = product.metafields.custom.upsell_model.value
+          for p in producten
+            if p.handle == upsell_ref.handle
+              assign upsell_handle = upsell_ref.handle
+              break
+            endif
+          endfor
+        endif
+        # Topmodel zonder aanraadmodel: de modelladder wijst omhoog, dus het
+        # hoogste model heeft zelf geen `custom.upsell_model` en kreeg daardoor
+        # de eerstvolgende uit de ingestelde volgorde als buurman. Draai de
+        # relatie dan om en pak het model dat naar dít product opwaardeert, zodat
+        # het topmodel naast de opvolger staat waarmee bezoekers het vergelijken.
+        if huidige_handle != blank and upsell_handle == blank
+          for p in producten
+            unless p.handle == huidige_handle
+              assign p_upsell = p.metafields.custom.upsell_model.value
+              if p_upsell != blank and p_upsell.handle == huidige_handle
+                assign upsell_handle = p.handle
+                break
+              endif
+            endunless
+          endfor
+        endif
+        assign volgorde = ''
+        if huidige_handle != blank
+          assign volgorde = huidige_handle
+        endif
+        if upsell_handle != blank
+          if volgorde == blank
+            assign volgorde = upsell_handle
+          else
+            assign volgorde = volgorde | append: ',' | append: upsell_handle
+          endif
+        endif
+        for p in producten
+          unless p.handle == huidige_handle or p.handle == upsell_handle
+            if volgorde == blank
+              assign volgorde = p.handle
+            else
+              assign volgorde = volgorde | append: ',' | append: p.handle
+            endif
+          endunless
+        endfor
+        assign volgorde_arr = volgorde | split: ','
+        assign huidige_titel = ''
+        for p in producten
+          if p.handle == huidige_handle
+            assign huidige_titel = p.title
+          endif
+        endfor
+      endif
+    endif
+  endif
+-%}
+
+{%- if data_mode or section.blocks.size > 0 -%}
+  {%- liquid
+    if data_mode
+      assign kolommen = section.settings.columns | at_most: producten.size
+      assign kop = instellingen.heading.value | default: section.settings.heading
+    else
+      assign kolommen = section.settings.columns | at_most: section.blocks.size
+      assign kop = section.settings.heading
+    endif
+    # De eigen koptekst van de sectie wint van de kop uit de vergelijkingsdata;
+    # leeg = het bestaande gedrag. De data zelf blijft ongemoeid, die wordt ook
+    # buiten dit theme gelezen.
+    if section.settings.techweise_heading != blank
+      assign kop = section.settings.techweise_heading
+    endif
+  -%}
+
+  {%- assign compare_anker = section.settings.techweise_anker | remove: '#' | strip -%}
+  <div{% if compare_anker != blank %} id="{{ compare_anker | escape }}"{% endif %} class="color-scheme color-scheme--{{ section.settings.color_scheme.id }} tw-compare{% if data_mode %} tw-compare--data{% endif %}" data-tw-compare-current="{{ huidige_handle }}">
+    <div class="tw-compare__inner">
+      {%- if kop != blank -%}
+        <h2 class="tw-compare__heading">{{ kop }}</h2>
+      {%- endif -%}
+      {%- if section.settings.techweise_intro != blank -%}
+        <p class="tw-compare__intro">{{ section.settings.techweise_intro | escape }}</p>
+      {%- endif -%}
+
+      {%- if data_mode -%}
+        {%- comment -%}
+          Mobiel: één kolom met deze tab-pills erboven (eigen model actief).
+          Desktop verbergt de tabs en toont de kolommen met kiezers.
+        {%- endcomment -%}
+        <div class="tw-compare__tabswrap" data-tw-compare-tabswrap>
+          <div class="tw-compare__tabs" data-tw-compare-tabs>
+            {%- for tab_handle in volgorde_arr -%}
+              {%- for p in producten -%}
+                {%- if p.handle == tab_handle -%}
+                  {%- comment -%}
+  De valuta-instelling van de winkel laat het euroteken weg; net als op de
+  productkaarten zetten we het hier zelf, met een toets tegen een dubbel teken.
+{%- endcomment -%}
+{%- assign kort = p.title | remove: ' Handstoomreiniger' | remove: ' Stoomreiniger' -%}
+                  <button type="button"
+                          class="tw-compare__tab{% if forloop.parentloop.index0 == 0 %} is-active{% endif %}"
+                          data-tw-compare-tab="{{ p.handle }}">{{ kort }}</button>
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- endif -%}
+
+      <div class="tw-compare__grid{% if kolommen > 2 %} tw-compare__grid--compact{% endif %}" style="--tw-compare-columns: {{ kolommen }}">
+        {%- for kolom in (1..kolommen) -%}
+          {%- liquid
+            assign kolom_index = forloop.index0
+            assign init_handle = ''
+            if data_mode
+              assign init_handle = volgorde_arr[kolom_index]
+            endif
+          -%}
+          <div class="tw-compare__col" data-tw-compare-col>
+            {%- comment -%}
+              De kiezer bevat de producten van de sectie. Het `selected`-attribuut
+              zet de startwaarde: kolom 1 begint bij het eerste block, kolom 2 bij
+              het tweede, zoals het ontwerp het tekent. Op een productpagina staat
+              kolom 1 vast op het bekeken model, als naamkaart zonder keuzepijl, en
+              ontbreekt dat model in de kiezers van de andere kolommen (feedback
+              klant 04-09: je vergelijkt het bekeken model niet met zichzelf). Op
+              mobiel wisselen de tabs het paneel van kolom 1 nog wel; de naamkaart
+              volgt dan mee via het script.
+            {%- endcomment -%}
+            {%- if data_mode and huidige_handle != blank and kolom_index == 0 -%}
+              <div class="tw-compare__select-wrap">
+                <div class="tw-compare__select tw-compare__select--current tw-compare__select--vast" data-tw-compare-vast>{{ huidige_titel }}</div>
+              </div>
+            {%- else -%}
+            <div class="tw-compare__select-wrap">
+              <select class="tw-compare__select{% if data_mode and init_handle == huidige_handle and huidige_handle != blank %} tw-compare__select--current{% endif %}"
+                      data-tw-compare-select
+                      aria-label="{{ section.settings.select_label | escape }}">
+                {%- if data_mode -%}
+                  {%- for p in producten -%}
+                    {%- unless huidige_handle != blank and p.handle == huidige_handle -%}
+                      <option value="{{ p.handle }}" {% if p.handle == init_handle %}selected{% endif %}>{{ p.title }}</option>
+                    {%- endunless -%}
+                  {%- endfor -%}
+                {%- else -%}
+                  {%- for block in section.blocks -%}
+                    {%- assign label = block.settings.title | default: block.settings.product.title -%}
+                    {%- if label != blank -%}
+                      <option value="{{ block.id }}" {% if forloop.index0 == kolom_index %}selected{% endif %}>{{ label }}</option>
+                    {%- endif -%}
+                  {%- endfor -%}
+                {%- endif -%}
+              </select>
+              <span class="tw-compare__select-icon" aria-hidden="true"></span>
+            </div>
+            {%- endif -%}
+
+            {%- if data_mode -%}
+              {%- for p in producten -%}
+                {%- liquid
+                  assign verborgen = true
+                  if p.handle == init_handle
+                    assign verborgen = false
+                  endif
+                  assign is_featured = false
+                  if featured != blank and p.id == featured.id
+                    assign is_featured = true
+                  endif
+                  assign is_huidige = false
+                  if huidige_handle != blank and p.handle == huidige_handle
+                    assign is_huidige = true
+                  endif
+                  assign klus = p.metafields.compare['klus'].value
+                  # Eerste productlabel (productveld "Productlabels", custom.badges):
+                  # naam en kleuren komen uit het label zelf, net als op de
+                  # productkaarten. Een lijst-.value is niet indexeerbaar en kent
+                  # geen .first, dus een for-loop met break.
+                  assign label_naam = ''
+                  assign label_bg = ''
+                  assign label_tekst = ''
+                  for eigen_label in p.metafields.custom.badges.value
+                    assign label_naam = eigen_label.naam.value
+                    assign label_bg = eigen_label.achtergrondkleur.value
+                    assign label_tekst = eigen_label.tekstkleur.value
+                    break
+                  endfor
+                -%}
+                <div class="tw-compare__panel" data-tw-compare-panel="{{ p.handle }}" data-tw-compare-title="{{ p.title | escape }}" {% if verborgen %}hidden{% endif %}>
+                  <div class="tw-compare__media{% if is_featured %} tw-compare__media--featured{% endif %}">
+                    {%- comment -%}
+                      Stempels per tegel: op de eigen PDP "Dit model", en daaronder
+                      altijd het eerste productlabel van het product (bijvoorbeeld
+                      "Nieuw" op het nieuwste model, feedback merchant 04-09: op
+                      alle pagina's, dus ook op de eigen PDP). Zonder productlabel
+                      en buiten de eigen PDP toont de uitgelichte tegel de badge
+                      uit de vergelijkingsdata; op de eigen PDP vertelt het
+                      award-embleem dat verhaal al. Kleuren van het label lopen
+                      dezelfde keten als op de productkaarten: label, dan de
+                      thema-instelling, dan de tokens.
+                    {%- endcomment -%}
+                    <span class="tw-compare__badges">
+                      {%- if is_huidige -%}
+                        <span class="tw-compare__badge tw-compare__badge--current">{{ 'techweise.this_model' | t }}</span>
+                      {%- endif -%}
+                      {%- if label_naam != blank -%}
+                        <span class="tw-compare__badge tw-compare__badge--label" style="background: {{ label_bg | default: settings.tw_badge_bg | default: 'var(--tw-label-bg)' | escape }}; color: {{ label_tekst | default: settings.tw_badge_text_color | default: 'var(--tw-label-text)' | escape }};">{{ label_naam | escape }}</span>
+                      {%- elsif is_featured and featured_label != blank and is_huidige != true -%}
+                        <span class="tw-compare__badge">{{ featured_label }}</span>
+                      {%- endif -%}
+                    </span>
+                    {%- if is_featured and section.settings.featured_award_asset != blank -%}
+                      <img class="tw-compare__award"
+                           src="{{ section.settings.featured_award_asset | asset_url | append: '&width=160' }}"
+                           width="57" height="80" alt="Product van het Jaar"
+                           loading="lazy" decoding="async">
+                    {%- endif -%}
+                    {%- if p.featured_image != blank -%}
+                      <img class="tw-compare__image"
+                           src="{{ p.featured_image | image_url: width: 800 }}"
+                           width="391" height="345"
+                           alt="{{ p.featured_image.alt | escape }}"
+                           loading="lazy" decoding="async">
+                    {%- else -%}
+                      {{ 'product-1' | placeholder_svg_tag: 'tw-compare__image' }}
+                    {%- endif -%}
+                  </div>
+
+                  <div class="tw-compare__colintro">
+                    {%- if klus != blank -%}
+                      <p class="tw-compare__oneliner">{{ klus }}</p>
+                    {%- endif -%}
+                    <p class="tw-compare__pricebox">
+                      {%- assign tw_pr = p.price | money -%}{%- unless tw_pr contains '€' or cart.currency.iso_code != 'EUR' -%}{%- assign tw_pr = '€ ' | append: tw_pr -%}{%- endunless -%}<span class="tw-compare__price">{{ tw_pr }}</span>
+                      {%- if p.compare_at_price > p.price -%}
+                        {%- assign tw_pw = p.compare_at_price | money -%}{%- unless tw_pw contains '€' or cart.currency.iso_code != 'EUR' -%}{%- assign tw_pw = '€ ' | append: tw_pw -%}{%- endunless -%}<s class="tw-compare__price-was">{{ tw_pw }}</s>
+                      {%- endif -%}
+                    </p>
+                  </div>
+
+                  <dl class="tw-compare__rows">
+                    {%- for veld in velden -%}
+                      {%- liquid
+                        assign sleutel = veld.key.value
+                        # De klus-rij staat als oneliner in de kaartkop, niet in de tabel.
+                        if sleutel == 'klus'
+                          continue
+                        endif
+                        assign sleutel_check = '|' | append: sleutel | append: '|'
+                        assign celwaarde = p.metafields.compare[sleutel].value
+                        # Het aantal accessoires komt bij voorkeur uit het
+                        # keuzeveld "Aantal accessoires", zodat een gewisselde
+                        # batch maar op een plek hoeft te worden aangepast. De
+                        # eenheid uit het specificatieveld blijft behouden.
+                        if sleutel == 'accessoires' and p.metafields.custom.aantal_accessoires.value != blank
+                          assign tw_acc_eenheid = celwaarde | split: ' '
+                          assign celwaarde = p.metafields.custom.aantal_accessoires.value | strip
+                          if tw_acc_eenheid.size > 1
+                            assign celwaarde = celwaarde | append: ' ' | append: tw_acc_eenheid[1]
+                          endif
+                        endif
+                      -%}
+                      {%- if zichtbaar contains sleutel_check -%}
+                        <div class="tw-compare__row">
+                          <dt class="tw-compare__label">{{ veld.label.value }}</dt>
+                          <dd class="tw-compare__value">
+                            {%- if celwaarde != blank -%}
+                              {{ celwaarde }}{% if veld.unit.value != blank %} {{ veld.unit.value }}{% endif %}
+                            {%- else -%}
+                              <span class="tw-compare__value--leeg" aria-label="{{ 'techweise.not_applicable' | t }}">-</span>
+                            {%- endif -%}
+                          </dd>
+                        </div>
+                      {%- endif -%}
+                    {%- endfor -%}
+                  </dl>
+
+                  {%- if is_huidige -%}
+                    <span class="tw-compare__button tw-compare__button--current" aria-current="page">{{ 'techweise.viewing_this_model' | t }}</span>
+                  {%- else -%}
+                    <a class="tw-compare__button tw-compare__button--solid" href="{{ p.url }}">{{ 'techweise.shop_now' | t }}</a>
+                  {%- endif -%}
+                </div>
+              {%- endfor -%}
+            {%- else -%}
+            {%- for block in section.blocks -%}
+              {%- liquid
+                assign product = block.settings.product
+                assign knop_default = 'techweise.shop_now' | t
+                assign knop_label = block.settings.button_label | default: knop_default
+                # Filters mogen niet in een if/unless staan, dus eerst een assign.
+                assign regels = block.settings.rows | newline_to_br | split: '<br />'
+                assign verborgen = true
+                if forloop.index0 == kolom_index
+                  assign verborgen = false
+                endif
+              -%}
+
+              <div class="tw-compare__panel" data-tw-compare-panel="{{ block.id }}" {% if verborgen %}hidden{% endif %} {{ block.shopify_attributes }}>
+                <div class="tw-compare__media">
+                  {%- if block.settings.image != blank -%}
+                    <img class="tw-compare__image"
+                         src="{{ block.settings.image | image_url: width: 800 }}"
+                         width="391" height="345"
+                         alt="{{ block.settings.image.alt | escape }}"
+                         loading="lazy" decoding="async">
+                  {%- elsif product.featured_image != blank -%}
+                    <img class="tw-compare__image"
+                         src="{{ product.featured_image | image_url: width: 800 }}"
+                         width="391" height="345"
+                         alt="{{ product.featured_image.alt | escape }}"
+                         loading="lazy" decoding="async">
+                  {%- else -%}
+                    {{ 'product-1' | placeholder_svg_tag: 'tw-compare__image' }}
+                  {%- endif -%}
+                </div>
+
+                <dl class="tw-compare__rows">
+                  {%- if product != blank -%}
+                    <div class="tw-compare__row">
+                      <dt class="tw-compare__label">{{ section.settings.price_label }}</dt>
+                      <dd class="tw-compare__value">
+                        {%- assign tw_pr2 = product.price | money -%}{%- unless tw_pr2 contains '€' or cart.currency.iso_code != 'EUR' -%}{%- assign tw_pr2 = '€ ' | append: tw_pr2 -%}{%- endunless -%}<span class="tw-compare__price">{{ tw_pr2 }}</span>
+                        {%- if product.compare_at_price > product.price -%}
+                          {%- assign tw_pw2 = product.compare_at_price | money -%}{%- unless tw_pw2 contains '€' or cart.currency.iso_code != 'EUR' -%}{%- assign tw_pw2 = '€ ' | append: tw_pw2 -%}{%- endunless -%}<s class="tw-compare__price-was">{{ tw_pw2 }}</s>
+                        {%- endif -%}
+                      </dd>
+                    </div>
+                  {%- endif -%}
+
+                  {%- for regel in regels -%}
+                    {%- liquid
+                      assign schoon = regel | strip_newlines | strip
+                      assign delen = schoon | split: '|'
+                      assign label = delen[0] | strip
+                      assign waarde = delen[1] | strip
+                    -%}
+                    {%- if label != blank and waarde != blank -%}
+                      <div class="tw-compare__row">
+                        <dt class="tw-compare__label">{{ label }}</dt>
+                        <dd class="tw-compare__value">{{ waarde }}</dd>
+                      </div>
+                    {%- endif -%}
+                  {%- endfor -%}
+                </dl>
+
+                {%- if product != blank -%}
+                  <a class="tw-compare__button" href="{{ product.url }}">{{ knop_label }}</a>
+                {%- elsif block.settings.button_link != blank -%}
+                  <a class="tw-compare__button" href="{{ block.settings.button_link }}">{{ knop_label }}</a>
+                {%- endif -%}
+              </div>
+            {%- endfor -%}
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </div>
+
+    </div>
+  </div>
+{%- endif -%}
+
+{%- endunless -%}
+
+{% javascript %}
+  // Kiezen in een kolom wisselt die kolom ter plekke: alle panelen staan al in
+  // de HTML, alleen het gekozen paneel is zichtbaar. Geen navigatie, geen fetch.
+  (() => {
+    // Zet een kolom op een model: het paneel tonen, de kiezer meezetten en de
+    // donkere "dit model"-stijl volgen.
+    const zetKolom = (sectie, kolom, gekozen) => {
+      kolom.querySelectorAll('[data-tw-compare-panel]').forEach((paneel) => {
+        paneel.hidden = paneel.dataset.twComparePanel !== gekozen;
+      });
+      const huidige = sectie?.dataset.twCompareCurrent;
+      // De vaste naamkaart van kolom 1 op een productpagina (geen kiezer): tekst
+      // en donkere stijl volgen het paneel dat de mobiele tabs tonen.
+      const vast = kolom.querySelector('[data-tw-compare-vast]');
+      if (vast) {
+        const paneel = kolom.querySelector('[data-tw-compare-panel]:not([hidden])');
+        if (paneel && paneel.dataset.twCompareTitle) vast.textContent = paneel.dataset.twCompareTitle;
+        vast.classList.toggle('tw-compare__select--current', !!huidige && gekozen === huidige);
+      }
+      const kiezer = kolom.querySelector('[data-tw-compare-select]');
+      if (!kiezer) return;
+      if (kiezer.value !== gekozen) kiezer.value = gekozen;
+      kiezer.classList.toggle('tw-compare__select--current', !!huidige && gekozen === huidige);
+    };
+
+    // Het model dat een kolom nu toont. Dit is de bron voor een ruil, want bij
+    // een change-event staat de kiezer zelf al op de nieuwe waarde.
+    const huidigModel = (kolom) => kolom.querySelector('[data-tw-compare-panel]:not([hidden])')?.dataset.twComparePanel;
+
+    // Wissel een kolom naar een model. Staat dat model al in een andere kolom,
+    // dan krijgt die kolom het model dat hier vrijkomt: zo staat nooit twee
+    // keer hetzelfde model naast elkaar (feedback merchant 04-09) en blijft
+    // herschikken mogelijk. De badges reizen mee met hun paneel. De mobiele
+    // tabs volgen kolom 1, ook als die door de ruil verandert.
+    const wisselNaar = (sectie, kolom, gekozen) => {
+      if (!sectie) {
+        zetKolom(sectie, kolom, gekozen);
+        return;
+      }
+      const vorige = huidigModel(kolom);
+      if (vorige && vorige !== gekozen) {
+        sectie.querySelectorAll('[data-tw-compare-col]').forEach((andere) => {
+          if (andere !== kolom && huidigModel(andere) === gekozen) zetKolom(sectie, andere, vorige);
+        });
+      }
+      zetKolom(sectie, kolom, gekozen);
+      const eerste = huidigModel(sectie.querySelector('[data-tw-compare-col]'));
+      sectie.querySelectorAll('[data-tw-compare-tab]').forEach((tab) => {
+        tab.classList.toggle('is-active', tab.dataset.twCompareTab === eerste);
+      });
+    };
+
+    const koppel = (kolom) => {
+      if (kolom.dataset.twCompareInit) return;
+      kolom.dataset.twCompareInit = '1';
+
+      const kiezer = kolom.querySelector('[data-tw-compare-select]');
+      if (!kiezer) return;
+
+      kiezer.addEventListener('change', () => {
+        wisselNaar(kolom.closest('.tw-compare'), kolom, kiezer.value);
+      });
+    };
+
+    // De mobiele tabs sturen kolom 1 aan — zelfde wissel als de kiezer daar.
+    const koppelTabs = (sectie) => {
+      if (sectie.dataset.twCompareTabsInit) return;
+      sectie.dataset.twCompareTabsInit = '1';
+      sectie.querySelectorAll('[data-tw-compare-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const kolom = sectie.querySelector('[data-tw-compare-col]');
+          if (!kolom) return;
+          wisselNaar(sectie, kolom, tab.dataset.twCompareTab);
+        });
+      });
+    };
+
+    // De vervaging rechts van de modellenrij verdwijnt zodra je aan het einde
+    // van de rij bent; zo blijft zichtbaar dat er méér modellen staan zolang
+    // dat zo is.
+    const volgScroll = (tabs) => {
+      const wrap = tabs.closest('[data-tw-compare-tabswrap]');
+      if (!wrap) return;
+      const bij = () => {
+        const eind = tabs.scrollLeft + tabs.clientWidth >= tabs.scrollWidth - 4;
+        if (eind) wrap.setAttribute('data-eind', '');
+        else wrap.removeAttribute('data-eind');
+      };
+      tabs.addEventListener('scroll', bij, { passive: true });
+      window.addEventListener('resize', bij);
+      bij();
+    };
+
+    const start = () => {
+      document.querySelectorAll('[data-tw-compare-col]').forEach(koppel);
+      document.querySelectorAll('[data-tw-compare-tabs]').forEach((tabs) => {
+        const sectie = tabs.closest('.tw-compare');
+        if (sectie) koppelTabs(sectie);
+        volgScroll(tabs);
+      });
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+
+    // De theme-editor herlaadt secties zonder paginarefresh.
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}
+
+{% stylesheet %}
+  /* het ontwerp: kop gecentreerd, daaronder twee kolommen van 624 met 32px
+     ertussen (624 * 2 + 32 = 1280 — de contentlijn). */
+  .tw-compare {
+    padding: 80px 0;
+  }
+
+  .tw-compare__inner {
+    padding-inline: var(--tw-gutter);
+  }
+
+  .tw-compare__heading {
+    margin: 0 0 40px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    text-align: center;
+    color: var(--tw-text-headings);
+  }
+
+  /* De intro schuift onder de kop; de 40px marge zit op de kop zelf, dus de
+     intro haalt hem terug omhoog en zet de afstand naar de tabel opnieuw. */
+  .tw-compare__intro {
+    max-width: 640px;
+    margin: -28px auto 40px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: 26px;
+    text-align: center;
+    color: var(--tw-text-muted);
+  }
+
+  .tw-compare__grid {
+    display: grid;
+    grid-template-columns: repeat(var(--tw-compare-columns, 2), minmax(0, 1fr));
+    gap: 32px;
+    align-items: start;
+  }
+
+  /* De kolom is een flex-kolom; `display: contents` laat de onderdelen van het
+     zichtbare paneel meedoen in die volgorde, zodat de kiezer tussen het beeld
+     en de specificaties staat zonder de markup te dupliceren. */
+  .tw-compare__col {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .tw-compare__panel {
+    display: contents;
+  }
+
+  .tw-compare__panel[hidden] {
+    display: none;
+  }
+
+  .tw-compare[id] {
+    scroll-margin-top: 120px;
+  }
+
+  .tw-compare__media {
+    order: 1;
+  }
+
+  .tw-compare__select-wrap {
+    order: 2;
+    position: relative;
+    display: block;
+    margin-block: 24px;
+  }
+
+  .tw-compare__colintro {
+    order: 3;
+  }
+
+  .tw-compare__rows {
+    order: 4;
+  }
+
+  .tw-compare__button {
+    order: 5;
+  }
+
+  /* Beeldvlak 624x664 in Brand/Sand/50. */
+  .tw-compare__media {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 664px;
+    padding: 40px;
+    border-radius: var(--tw-radius-lg);
+    background: var(--tw-sand-50);
+  }
+
+  /* Met 3 of 4 kolommen zijn de kolommen te smal voor het 664-vlak; het beeld
+     schaalt mee. Geen ontwerp-maat (het ontwerp tekent er twee) — afgeleid van de
+     kolombreedte op de contentlijn: (1280 - 3x32) / 4 = 296. */
+  .tw-compare__grid--compact .tw-compare__media {
+    height: 400px;
+    padding: 24px;
+  }
+
+  /* "Meest gekozen" — zelfde pill als op de productkaart (tw-pcard__badge),
+     linksboven op de fototegel. Verhuist mee met het paneel als de bezoeker in
+     een kolom een ander product kiest. */
+  /* De uitgelichte kolom heeft hetzelfde vlak als de rest (merchant 19-08:
+     de afwijkende zandtint viel uit de toon). De badge en het award-embleem
+     markeren hem al genoeg. */
+  .tw-compare__media--featured {
+    background: var(--tw-sand-50);
+  }
+
+  /* z-index: de productfoto komt later in de DOM en heeft mix-blend-mode, dus
+     zonder dit schildert hij over het embleem en de labels heen zodra de foto
+     breed genoeg is om de hoek te raken (drie kolommen). */
+  .tw-compare__award {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 16px;
+    inset-inline-end: 16px;
+    width: 57px;
+    height: 80px;
+    max-width: none;
+    max-height: none;
+  }
+
+  .tw-compare__badges {
+    position: absolute;
+    z-index: 1;
+    inset-block-start: 16px;
+    inset-inline-start: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: calc(100% - 90px);
+  }
+
+  .tw-compare__badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 12px;
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-bird-blue);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 500;
+    color: #fff;
+  }
+
+  /* "Dit model" — het model waarvan je de pagina bekijkt, in de donkere
+     actieve-tab-stijl van het theme. */
+  .tw-compare__badge--current {
+    background: var(--tw-almost-black);
+  }
+
+  /* De winkelfoto's zijn JPG's met een witte achtergrond; multiply laat ze
+     vrijstaand ogen op het zandvlak. Vervalt zodra er transparante PNG's zijn. */
+  .tw-compare__image {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    mix-blend-mode: multiply;
+    object-fit: contain;
+  }
+
+  /* Kiezer: 624x56, rand en chevron uit het ontwerp. */
+  /* Rand op stroke-subtle: sand-100 op wit was vrijwel onzichtbaar, en een
+     kiezer hoort als bedienbaar element herkenbaar te zijn. */
+  .tw-compare__select {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 56px;
+    padding: 0 56px 0 24px;
+    border: 1px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-lg);
+    background: transparent;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-body);
+    appearance: none;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+  }
+
+  .tw-compare__select:hover {
+    border-color: var(--tw-almost-black);
+  }
+
+  .tw-compare__select-icon {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 24px;
+    width: 24px;
+    height: 24px;
+    margin-block-start: -12px;
+    pointer-events: none;
+    background: currentcolor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+
+  /* De kiezer van de kolom die op "jouw" model staat is donker gevuld — de
+     actieve-tab-stijl (actief #232728 + wit) uit het theme. */
+  .tw-compare__select--current {
+    background: var(--tw-almost-black);
+    border-color: var(--tw-almost-black);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .tw-compare__select-wrap:has(.tw-compare__select--current) .tw-compare__select-icon {
+    background: #fff;
+  }
+
+  /* Vaste naamkaart van kolom 1 op een productpagina: zelfde box als de kiezer,
+     zonder pijl, niet bedienbaar. */
+  .tw-compare__select--vast {
+    padding-inline-end: 24px;
+    cursor: default;
+    pointer-events: none;
+  }
+
+  /* Kaartkop: klus-oneliner + prominente prijs, uit de productkaart-taal. */
+  /* Subtitel + prijs in de kolom. Eigen class: dit heette ook
+     `tw-compare__intro`, dezelfde naam als de gecentreerde intro onder de
+     sectiekop — de kolom erfde daardoor stilletjes diens `margin: -28px auto`
+     en plakte tegen de kiezer (klantmelding 14-08-2026), en de sectie-intro
+     verloor omgekeerd zijn 40px naar het raster. */
+  .tw-compare__colintro {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 0 20px;
+  }
+
+  .tw-compare__oneliner {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    color: var(--tw-text-muted);
+  }
+
+  .tw-compare__pricebox {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    font-family: var(--tw-font-body);
+  }
+
+  .tw-compare__pricebox .tw-compare__price {
+    font-size: var(--tw-body-lg);
+    line-height: var(--tw-body-lg-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-compare__pricebox .tw-compare__price-was {
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+
+  /* Specificatierijen: label links gedempt, waarde rechts vet, op één regel —
+     half zo hoog als het oude gestapelde ontwerp, en zand-hairlines in plaats
+     van grijs. Minder muur, meer specsheet. */
+  .tw-compare__rows {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 24px;
+    border-block-start: 1px solid var(--tw-sand-100);
+  }
+
+  .tw-compare__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 13px;
+    border-block-end: 1px solid var(--tw-sand-100);
+  }
+
+  .tw-compare__label {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+
+  .tw-compare__value {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    text-align: end;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-compare__value--leeg {
+    color: var(--tw-text-muted);
+    font-weight: 400;
+  }
+
+  .tw-compare__price-was {
+    font-weight: 400;
+    color: var(--tw-text-muted);
+  }
+
+  /* Knop 624x68, contour zoals in het ontwerp. */
+  .tw-compare__button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 68px;
+    border: 1px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-lg);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 500;
+    color: var(--tw-text-body);
+    text-decoration: none;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+
+  .tw-compare__button:hover {
+    background: var(--tw-sand-50);
+  }
+
+  /* Volle donkere CTA uit de productkaart-taal (radius 16, #232728, wit). */
+  .tw-compare__button--solid {
+    border: 0;
+    border-radius: 16px;
+    background: var(--tw-almost-black);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .tw-compare__button--solid:hover {
+    background: #000;
+  }
+
+  /* Het model dat je nu bekijkt heeft geen knop nodig — een rustige bevestiging. */
+  .tw-compare__button--current {
+    border: 1px solid var(--tw-sand-100);
+    border-radius: 16px;
+    background: var(--tw-sand-50);
+    color: var(--tw-text-muted);
+    font-weight: 500;
+    cursor: default;
+  }
+
+  /* Mobiele model-tabs: op desktop verborgen, onder 999px de wisselaar voor
+     de enige zichtbare kolom. Actief = de donkere tab-stijl van het theme. */
+  .tw-compare__tabs {
+    display: none;
+  }
+
+  .tw-compare__tab {
+    flex: 0 0 auto;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-sand-50);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: rgba(20, 20, 20, 0.45);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .tw-compare__tab.is-active {
+    background: var(--tw-almost-black);
+    color: #fff;
+  }
+
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp: de kolommen blijven op mobiel náást elkaar, 167 breed
+       met 16px ertussen. Stapelen zou de sectie bijna twee keer zo hoog maken
+       en de vergelijking juist onbruikbaar. */
+    /* het ontwerp zet de kop op y=80 en het raster op y=216 binnen een
+       sectie van 1436. Met 40 padding en een kop op h4 begon het raster al op
+       94 en was de sectie 142 te kort. */
+    .tw-compare {
+      padding: 80px 0 40px;
+    }
+
+    /* Op mobiel altijd precies twee kolommen naast elkaar ,
+       ook als er op desktop 3 of 4 staan — met 4 kolommen van ~80px is er niets
+       meer te lezen. De kiezers geven alsnog toegang tot alle producten. */
+    .tw-compare__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .tw-compare__col:nth-child(n + 3) {
+      display: none;
+    }
+
+    .tw-compare__grid--compact .tw-compare__media {
+      height: 220px;
+      padding: 12px;
+    }
+
+    .tw-compare__award {
+      inset-block-start: 8px;
+      inset-inline-end: 8px;
+      width: 34px;
+      height: 48px;
+    }
+
+    /* Datamodus op mobiel: één kolom op volle breedte met de tab-pills als
+       wisselaar. De kiezers zijn overbodig (de tabs doen hetzelfde) en de
+       blocks-terugval zonder tabs houdt zijn twee kolommen met kiezers. */
+    /* De modellenrij scrolt; zonder aanwijzing zag niemand dat er rechts nog
+       een model staat (merchant 19-08). De laatste zichtbare pill loopt nu
+       onder een vervaging door, zodat het doorlopen zichtbaar is. De strook
+       zelf loopt door tot de schermrand en de vervaging verdwijnt zodra je
+       aan het einde bent. */
+    .tw-compare--data .tw-compare__tabswrap {
+      position: relative;
+      margin-block-end: 16px;
+    }
+
+    .tw-compare--data .tw-compare__tabswrap::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      width: 48px;
+      pointer-events: none;
+      background: linear-gradient(to right, rgb(var(--background) / 0) 0%, rgb(var(--background)) 85%);
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+
+    .tw-compare--data .tw-compare__tabswrap[data-eind]::after {
+      opacity: 0;
+    }
+
+    .tw-compare--data .tw-compare__tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin-block-end: 0;
+      scrollbar-width: none;
+      scroll-snap-type: x proximity;
+      /* Ruimte rechts zodat de laatste pill niet onder de vervaging blijft. */
+      padding-inline-end: 40px;
+    }
+
+    .tw-compare--data .tw-compare__tab {
+      scroll-snap-align: start;
+      flex: 0 0 auto;
+    }
+
+    .tw-compare--data .tw-compare__tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tw-compare--data .tw-compare__grid {
+      grid-template-columns: 1fr;
+    }
+
+    .tw-compare--data .tw-compare__col:nth-child(n + 2) {
+      display: none;
+    }
+
+    .tw-compare--data .tw-compare__select-wrap {
+      display: none;
+    }
+
+    .tw-compare--data .tw-compare__media,
+    .tw-compare--data .tw-compare__grid--compact .tw-compare__media {
+      height: 260px;
+      padding: 20px;
+    }
+
+    .tw-compare--data .tw-compare__colintro {
+      margin-block-start: 20px;
+    }
+
+
+    /* het ontwerp: 350 breed, 96 hoog — de h2-schaal van 40/48 over twee
+       regels, niet h4. Daaronder 40 tot het raster. */
+    .tw-compare__heading {
+      margin-block-end: 40px;
+      font-size: 40px;
+      line-height: 48px;
+    }
+
+    /* het ontwerp: het beeldvlak is 220 hoog op mobiel. */
+    .tw-compare__media {
+      height: 220px;
+      padding: 12px;
+    }
+
+    .tw-compare__select-wrap {
+      margin-block: 24px;
+    }
+
+    /* het ontwerp tekent de kiezer op mobiel net zo hoog als op desktop (56),
+       niet 48. */
+    .tw-compare__select {
+      height: 56px;
+      padding: 0 40px 0 12px;
+      font-size: var(--tw-body-xs);
+    }
+
+    .tw-compare__select-icon {
+      inset-inline-end: 12px;
+      width: 16px;
+      height: 16px;
+      margin-block-start: -8px;
+    }
+
+    .tw-compare__row {
+      gap: 8px;
+      padding-block: 11px;
+    }
+
+    .tw-compare__label {
+      font-size: var(--tw-body-xs);
+    }
+
+    .tw-compare__value {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 4px;
+      font-size: var(--tw-body-xs);
+      font-weight: 600;
+    }
+
+    .tw-compare__badges {
+      inset-block-start: 8px;
+      inset-inline-start: 8px;
+      gap: 4px;
+    }
+
+    .tw-compare__badge {
+      padding: 4px 8px;
+      font-size: 10px;
+      line-height: 14px;
+    }
+
+    .tw-compare__pricebox .tw-compare__price {
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+    }
+
+    .tw-compare__intro,
+    .tw-compare__colintro {
+      margin-block-end: 16px;
+    }
+
+    /* Kop en intro links uitlijnen op mobiel: gecentreerde tekst over de volle
+       breedte leest daar onrustig en wijkt af van de rest van de pagina. */
+    .tw-compare__heading,
+    .tw-compare__intro {
+      text-align: left;
+      margin-inline: 0;
+      max-width: none;
+    }
+
+    .tw-compare__button {
+      height: 68px;
+      font-size: var(--tw-body-sm);
+    }
+  }
+{% endstylesheet %}
+{% schema %}
+{
+  "name": "Productvergelijking",
+  "tag": "section",
+  "class": "shopify-section--tw-product-compare",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_products",
+      "label": "Alleen tonen bij deze producten",
+      "info": "Leeg laten om de sectie bij elk product te tonen. Gevuld = op productpagina's alleen bij deze producten, bijvoorbeeld de stoomreinigers; een ander soort product toont de sectie dan niet.",
+      "limit": 12
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Kleurschema",
+      "default": "tw-page"
+    },
+    {
+      "type": "inline_richtext",
+      "id": "heading",
+      "label": "Kop",
+      "default": "Vergelijk onze stoomreinigers"
+    },
+    {
+      "type": "text",
+      "id": "techweise_heading",
+      "label": "Koptekst (leeg = standaard)",
+      "info": "Vervangt de kop die uit de vergelijkingsdata komt."
+    },
+    {
+      "type": "textarea",
+      "id": "techweise_intro",
+      "label": "Intro onder de kop",
+      "info": "Korte toelichting, gecentreerd onder de kop. Leeg = geen intro."
+    },
+    {
+      "type": "text",
+      "id": "featured_award_asset",
+      "label": "Award emblem (asset filename)",
+      "info": "Rechtsboven op de uitgelichte producttegel. Leeg: geen embleem.",
+      "default": "tw-award-2026.png"
+    },
+    {
+      "type": "checkbox",
+      "id": "use_metaobjects",
+      "label": "Use compare data (metaobjects)",
+      "info": "Leest de producten, rijen, badge en het keuzeadvies uit Content → Metaobjects → Compare settings, plus de acht specificatievelden per product. Uit: de handmatige productblokken hieronder.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_weglaten",
+      "label": "Modellen weglaten",
+      "info": "Deze modellen doen op deze plek niet mee in de vergelijking. Leeg = alle modellen uit de vergelijkingsdata.",
+      "limit": 4
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_omkeren",
+      "label": "Volgorde omkeren",
+      "info": "Toont de modellen in omgekeerde volgorde, met het topmodel eerst.",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "techweise_anker",
+      "label": "Anker-id van deze sectie",
+      "info": "Zonder hekje. Een knop elders op de pagina kan hierheen springen. Leeg = geen anker."
+    },
+    {
+      "type": "range",
+      "id": "columns",
+      "label": "Aantal kolommen",
+      "info": "Hoeveel producten er naast elkaar staan. Elke kolom heeft een eigen kiezer met alle producten uit deze sectie.",
+      "min": 2,
+      "max": 4,
+      "step": 1,
+      "default": 2
+    },
+    {
+      "type": "text",
+      "id": "price_label",
+      "label": "Label boven de prijs",
+      "info": "Vertaalsleutels worden hier niet gebruikt: `product.general.price` bestaat niet in locales/nl.json.",
+      "default": "Prijs"
+    },
+    {
+      "type": "text",
+      "id": "select_label",
+      "label": "Toegankelijkheidslabel bij de kiezer",
+      "default": "Kies een product om te vergelijken"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "column",
+      "name": "Product",
+      "settings": [
+        {
+          "type": "product",
+          "id": "product",
+          "label": "Product",
+          "info": "Beeld, naam en prijs komen hieruit. De knop wijst naar de productpagina."
+        },
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Naam in de kiezer",
+          "info": "Leeg = de productnaam."
+        },
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Afbeelding",
+          "info": "Leeg = de hoofdafbeelding van het product."
+        },
+        {
+          "type": "textarea",
+          "id": "rows",
+          "label": "Specificaties",
+          "info": "Eén per regel, in het formaat Label|Waarde. Bijvoorbeeld: Vermogen|1200 W bij 2,6 bar. De prijsrij komt automatisch uit het product.",
+          "default": "Wanneer kiezen?|Voor kleine klussen door het huis.\nVermogen|1200 W bij 2,6 bar\nInhoud waterreservoir|900 ml\nAantal accessoires|15\nContinu hervulbaar|Ja\nOpwarmtijd|10 sec\nGebruikstijd|25 min"
+        },
+        {
+          "type": "text",
+          "id": "button_label",
+          "label": "Knoptekst",
+          "default": "Shop nu"
+        },
+        {
+          "type": "url",
+          "id": "button_link",
+          "label": "Knopbestemming",
+          "info": "Alleen nodig als er geen product gekozen is."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Productvergelijking",
+      "blocks": [
+        { "type": "column" },
+        { "type": "column" }
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,125 @@
+{{ 'rr-product-redesign.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'video-play.js' | asset_url }}" defer="defer"></script>
+{%- liquid
+  assign heading = section.settings.heading
+  assign text = section.settings.text
+
+  assign p_heading = product.metafields.custom.split_heading.value | default: product.metafields.custom.split_heading
+  if p_heading != blank
+    assign heading = p_heading
+  endif
+
+  assign img_d = section.settings.image_desktop
+  assign img_m = section.settings.image_mobile
+  assign video_d = section.settings.video_desktop
+  assign video_m = section.settings.video_mobile
+
+  comment
+    One unrestricted File metafield per breakpoint on the product — it holds either an image
+    or a video, and .sources only exists on the video kind, which is how we tell them apart.
+  endcomment
+  assign p_media_d = product.metafields.custom.split_media_desktop.value | default: product.metafields.custom.split_media_desktop
+  assign p_media_m = product.metafields.custom.split_media_mobile.value | default: product.metafields.custom.split_media_mobile
+
+  if p_media_d != blank
+    if p_media_d.sources
+      assign video_d = p_media_d
+      assign img_d = blank
+    else
+      assign img_d = p_media_d
+      assign video_d = blank
+    endif
+  elsif video_d != blank
+    assign img_d = blank
+  endif
+
+  if p_media_m != blank
+    if p_media_m.sources
+      assign video_m = p_media_m
+      assign img_m = blank
+    else
+      assign img_m = p_media_m
+      assign video_m = blank
+    endif
+  elsif video_m != blank
+    assign img_m = blank
+  endif
+
+  if img_m == blank and video_m == blank
+    assign img_m = img_d
+    assign video_m = video_d
+  endif
+-%}
+{%- capture video_d_url -%}{% render 'rr-best-mp4', video: video_d %}{%- endcapture -%}
+{%- capture video_m_url -%}{% render 'rr-best-mp4', video: video_m %}{%- endcapture -%}
+{% if heading != blank or text != blank or img_d != blank or video_d_url != blank or request.design_mode %}
+<section class="rr-section rr-split" style="--rr-bg:{{ section.settings.bg }};--rr-text:{{ section.settings.text_color }};--rr-pt:{{ section.settings.padding_top }}px;--rr-pb:{{ section.settings.padding_bottom }}px;">
+  <div class="rr-section__inner">
+    {% if heading != blank or text != blank %}
+      <header class="rr-section__header">
+        {% if heading != blank %}<h2 class="rr-section__title">{{ heading }}</h2>{% endif %}
+        {% if text != blank %}<div class="rr-section__copy rte">{{ text }}</div>{% endif %}
+      </header>
+    {% endif %}
+    {% if img_d != blank or video_d_url != blank %}
+      <div class="rr-split__media">
+        {% if video_d_url != blank %}
+          <video class="rr-split__img rr-split__img--desktop" autoplay muted loop playsinline preload="metadata">
+            <source src="{{ video_d_url }}" type="video/mp4">
+          </video>
+        {% else %}
+          {{ img_d | image_url: width: 1600 | image_tag: loading: 'lazy', widths: '750, 1000, 1280, 1600', sizes: '100vw', class: 'rr-split__img rr-split__img--desktop', alt: img_d.alt }}
+        {% endif %}
+
+        {% if video_m_url != blank %}
+          <video class="rr-split__img rr-split__img--mobile" autoplay muted loop playsinline preload="metadata">
+            <source src="{{ video_m_url }}" type="video/mp4">
+          </video>
+        {% elsif img_m != blank %}
+          {{ img_m | image_url: width: 800 | image_tag: loading: 'lazy', widths: '375, 480, 600, 800', sizes: '100vw', class: 'rr-split__img rr-split__img--mobile', alt: img_m.alt }}
+        {% endif %}
+
+        {%- liquid
+          assign popup_video_url = video_d_url
+          if popup_video_url == blank
+            assign popup_video_url = video_m_url
+          endif
+        -%}
+        {% if popup_video_url != blank %}
+          <video-popup>
+            <a href="{{ popup_video_url }}" class="rr-hero-video-play" aria-label="Play video" data-video-play="{% render 'photoswipe-video-html', item_link: popup_video_url, unique: section.id %}">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            </a>
+          </video-popup>
+        {% endif %}
+      </div>
+    {% elsif request.design_mode %}
+      {{ 'image' | placeholder_svg_tag: 'rr-split__img placeholder-svg' }}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% schema %}
+{
+  "name": "RR Split images",
+  "settings": [
+    {"type":"text","id":"heading","label":"Heading","info":"Optional. Leave blank to hide the whole header row. Overridden per product by custom.split_heading when it's filled in."},
+    {"type":"textarea","id":"text","label":"Text","info":"Optional."},
+    {"type":"header","content":"Desktop"},
+    {"type":"video","id":"video_desktop","label":"Desktop video","info":"Takes priority over the image below when set."},
+    {"type":"image_picker","id":"image_desktop","label":"Desktop image (shared default for this line)"},
+    {"type":"header","content":"Mobile"},
+    {"type":"video","id":"video_mobile","label":"Mobile video","info":"Takes priority over the image below when set."},
+    {"type":"image_picker","id":"image_mobile","label":"Mobile image","info":"Optional. Falls back to the desktop media when left empty."},
+    {"type":"paragraph","content":"A product can override this with one field per breakpoint: custom.split_media_desktop and custom.split_media_mobile. Each is an unrestricted file field, so it accepts either an image or a video — whichever is uploaded is what shows. Falls back to the template's own video, then its own image, when a product's field is empty."},
+    {"type":"header","content":"Colors"},
+    {"type":"color","id":"bg","label":"Background","default":"#ffffff"},
+    {"type":"color","id":"text_color","label":"Text","default":"#0b0b0b"},
+    {"type":"range","id":"padding_top","label":"Padding top","min":0,"max":120,"step":4,"unit":"px","default":60},
+    {"type":"range","id":"padding_bottom","label":"Padding bottom","min":0,"max":120,"step":4,"unit":"px","default":60}
+  ],
+  "presets": [{"name":"RR Split images"}],
+  "disabled_on":{"groups":["header","footer"]}
+}
+{% endschema %}

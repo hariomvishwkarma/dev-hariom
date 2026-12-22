@@ -1,3 +1,12 @@
+{%- liquid
+  assign tw_story_verberg = false
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+-%}
+{%- unless tw_story_verberg -%}
 {% comment %}
   Video multi column (image or Shopify-uploaded video, no controls)
   Extra: editor-controls voor BLOCK TITLE (niet de heading) + zij-padding/breedte.
@@ -5,7 +14,7 @@
 
 <section
   id="section-{{ section.id }}"
-  class="multicolumn-media"
+  class="multicolumn-media{% if section.settings.techweise_style %} tw-videorow{% endif %}"
   style="
     --columns: {{ section.settings.columns_desktop }};
     --gap: {{ section.settings.column_gap }}px;
@@ -40,22 +49,40 @@
               {%- if block.settings.poster_image != blank -%}
                 {%- assign poster_url = block.settings.poster_image | image_url: width: 1600 -%}
               {%- endif -%}
+              {%- comment -%}
+                In de Techweise-modus start de video niet vanzelf: het ontwerp
+                tekent een play-knop, dus de bezoeker begint hem zelf. Zonder
+                `autoplay` toont de browser de poster of het eerste frame, en
+                `aria-hidden`/`tabindex` mogen dan weg — het is geen decoratie meer
+                maar bedienbare media.
+              {%- endcomment -%}
               <video
-                class="multicolumn-media__video js-autoplay-video"
-                autoplay
+                class="multicolumn-media__video{% unless section.settings.techweise_style %} js-autoplay-video{% endunless %}"
+                {% unless section.settings.techweise_style %}autoplay muted tabindex="-1" aria-hidden="true"{% endunless %}
                 loop
-                muted
                 playsinline
                 preload="metadata"
-                tabindex="-1"
-                aria-hidden="true"
                 disablepictureinpicture
                 controlslist="nodownload noplaybackrate noremoteplayback nofullscreen"
                 oncontextmenu="return false"
                 {% if poster_url %}poster="{{ poster_url }}"{% endif %}
               >
+                {%- comment -%}
+                  Shopify levert de bronnen met HLS (.m3u8) vooraan. Chrome zegt
+                  daar "maybe" op maar speelt het niet af, dus de video bleef
+                  stil staan bij een klik. Met mp4 eerst kiest elke browser een
+                  bron die hij echt aankan; de HLS blijft als tweede staan voor
+                  browsers die er wél mee overweg kunnen.
+                {%- endcomment -%}
                 {%- for s in block.settings.video.sources -%}
-                  <source src="{{ s.url }}" type="{{ s.mime_type }}">
+                  {%- if s.format == 'mp4' -%}
+                    <source src="{{ s.url }}" type="{{ s.mime_type }}">
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- for s in block.settings.video.sources -%}
+                  {%- unless s.format == 'mp4' -%}
+                    <source src="{{ s.url }}" type="{{ s.mime_type }}">
+                  {%- endunless -%}
                 {%- endfor -%}
                 Je browser ondersteunt het video-element niet.
               </video>
@@ -81,6 +108,21 @@
             {%- else -%}
               <div class="multicolumn-media__placeholder">Voeg een afbeelding of video toe</div>
             {%- endif -%}
+
+            {%- comment -%}
+              Techweise: elke tegel is een video en draagt een
+              play-knop in het midden. De video's spelen zelf al af (autoplay,
+              muted); de knop is de visuele aanduiding uit het ontwerp en zet de
+              video bij een klik op geluid en volledig scherm.
+            {%- endcomment -%}
+            {%- if section.settings.techweise_style -%}
+              <button type="button" class="tw-videorow__play" data-tw-play aria-label="{{ section.settings.techweise_play_label }}">
+                <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">
+                  <circle cx="32" cy="32" r="31" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <path d="M26 21 45 32 26 43z" fill="currentColor"/>
+                </svg>
+              </button>
+            {%- endif -%}
           </div>
 
           {% if block.settings.title != blank or block.settings.text != blank or block.settings.link != blank %}
@@ -99,6 +141,14 @@
         </div>
       {%- endfor -%}
     </div>
+    {%- if section.settings.techweise_style -%}
+      {%- comment -%}
+        Uitloop links en rechts . Buiten de
+        scroll-container, anders schuiven ze mee met de tegels.
+      {%- endcomment -%}
+      <span class="tw-videorow__fade tw-videorow__fade--start" aria-hidden="true"></span>
+      <span class="tw-videorow__fade tw-videorow__fade--end" aria-hidden="true"></span>
+    {%- endif -%}
   </div>
 
   <style>
@@ -114,6 +164,201 @@
 
     /* Section heading (ongewijzigd, alleen spacing) */
     .multicolumn-media__heading { margin: 0 0 1.25rem; line-height: 1.2; }
+
+    /* Techweise — kop gecentreerd op de contentlijn, 40px boven
+       de kaartenrij. Alleen actief met de setting "Techweise style". */
+    /* het ontwerp tekent de kop 96 hoog over twee regels van 48, dus 40/48 —
+       niet --tw-h2 (48/56), waarmee hij 112 werd. Zelfde schaal als de kop van de
+       stappenrij ernaast. */
+    .tw-videorow .multicolumn-media__heading {
+      margin: 0 0 40px;
+      font-family: var(--tw-font-heading);
+      font-size: 40px;
+      line-height: 48px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      text-align: center;
+      color: var(--tw-text-headings);
+    }
+
+    .tw-videorow .multicolumn-media__title {
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 500;
+    }
+
+    /* De strook loopt aan beide kanten uit het beeld (het ontwerp: de eerste
+       tegel begint 120px vóór de contentlijn). Horizontaal scrollbaar met snap,
+       zodat extra video's naast elkaar komen en niet onder elkaar. */
+    .tw-videorow .multicolumn-media__inner {
+      position: relative;
+      max-width: none;
+      padding-left: 0;
+      padding-right: 0;
+      overflow: hidden;
+    }
+
+    /* het ontwerp toont onder de tegels geen tekst. De titels blijven in de sectie
+       staan (niets verwijderd) en komen terug zodra deze vlag uit gaat. */
+    .tw-videorow .multicolumn-media__content {
+      display: none;
+    }
+
+    .tw-videorow .multicolumn-media__heading {
+      padding-inline: var(--tw-gutter);
+    }
+
+    .tw-videorow .multicolumn-media__grid {
+      position: relative;
+      display: flex;
+      gap: 16px;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scroll-snap-type: x proximity;
+      /* De uitloop links zit als padding ín het scrollbereik; max() vangt de
+         negatieve uitkomst op smallere schermen af (padding kan niet negatief).
+         Eerder stond hier een negatieve marge — alles links daarvan lag búiten
+         het scrollbereik, dus de eerste tegel was nooit volledig in beeld te
+         krijgen (klantmelding 08-08-2026). De rij begint nu gewoon bij de
+         eerste tegel; boven de ontwerpbreedte (gutter > 120) zet de padding de
+         ontwerp-inloop er alsnog voor. */
+      margin-inline-start: 0;
+      scroll-padding-inline-start: max(0px, calc(var(--tw-gutter) - 120px));
+      padding-inline: max(0px, calc(var(--tw-gutter) - 120px)) var(--tw-gutter);
+      scrollbar-width: none;
+    }
+
+    .tw-videorow .multicolumn-media__grid::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tw-videorow .multicolumn-media__item {
+      flex: 0 0 auto;
+      width: 240px;
+      scroll-snap-align: start;
+    }
+
+    .tw-videorow .multicolumn-media__media {
+      position: relative;
+      height: 407px;
+      border-radius: 24px;
+      overflow: hidden;
+    }
+
+    .tw-videorow .multicolumn-media__media :is(img, video) {
+      width: 100%;
+      height: 100%;
+      max-width: none;
+      max-height: none;
+      object-fit: cover;
+    }
+
+    /* Play-knop midden op de tegel. */
+    .tw-videorow__play {
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-start: 50%;
+      display: flex;
+      width: 64px;
+      height: 64px;
+      margin: -32px 0 0 -32px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: #fff;
+      cursor: pointer;
+      filter: drop-shadow(0 2px 8px rgb(0 0 0 / 25%));
+    }
+
+    /* Uitloop links en rechts , 320 breed. */
+    /* het ontwerp: de uitloop is 320 breed en begint op de
+       contentlijn, dus over de gutter heen is hij `gutter + 320`. Daardoor
+       vervaagt ook de tegel die links buiten de contentlijn uitsteekt. */
+    .tw-videorow__fade {
+      position: absolute;
+      inset-block-end: 0;
+      height: 407px;
+      width: calc(var(--tw-gutter) + 320px);
+      pointer-events: none;
+      z-index: 1;
+      transition: opacity 0.25s ease;
+    }
+
+    /* Aan de uiteinden verdwijnt de fade aan die kant, zodat de eerste en
+       laatste tegel echt te bekijken zijn; de classes zet het script onderin. */
+    .tw-videorow--at-start .tw-videorow__fade--start,
+    .tw-videorow--at-end .tw-videorow__fade--end {
+      opacity: 0;
+    }
+
+    /* Harde kleur en geen `rgb(var(--background))`: deze sectie is maatwerk van
+       de eerdere ontwikkelaar en heeft géén color-scheme-wrapper, dus die
+       variabele is hier leeg en de uitloop bleef onzichtbaar. De pagina staat
+       op tw-page (#ffffff).
+
+       De stops volgen het ontwerp: het buitenste deel is vol wit en pas in
+       de laatste helft loopt het weg, zodat de tegel eronder echt vervaagt in
+       plaats van er alleen een sluier over te krijgen. */
+    .tw-videorow__fade--start {
+      inset-inline-start: 0;
+      background: linear-gradient(to right, #fff 0%, #fff 35%, rgb(255 255 255 / 0%) 100%);
+    }
+
+    .tw-videorow__fade--end {
+      inset-inline-end: 0;
+      background: linear-gradient(to left, #fff 0%, #fff 35%, rgb(255 255 255 / 0%) 100%);
+    }
+
+    /* het ontwerp: op mobiel zijn de tegels 115 breed en 195 hoog, met
+       dezelfde verhouding als op desktop. De strook begint 190px vóór de
+       contentlijn, zodat er links een halve tegel uitsteekt; de uitloop is
+       daar 120 breed. De kop staat over twee regels op 350. */
+    @media (max-width: 999px) {
+      /* het ontwerp: de kop is 160 hoog op 350 breed — vier regels van 40.
+         De breedte moest er expliciet bij: zonder de gutter liep de kop over de
+         volle 390 en paste hij op drie regels, waarmee de sectie 40px te laag
+         werd. De strook eronder loopt wél bewust uit (zie hieronder). */
+      .tw-videorow .multicolumn-media__heading {
+        margin-block-end: 40px;
+        padding-inline: var(--tw-gutter);
+        /* 32 en niet --tw-h4 (24): op 24px valt dezelfde tekst op drie regels en
+           wordt de sectie 40px te laag. */
+        font-size: 32px;
+        line-height: 40px;
+      }
+
+      .tw-videorow .multicolumn-media__grid {
+        gap: 8px;
+        scroll-padding-inline-start: var(--tw-gutter);
+        padding-inline: max(0px, calc(var(--tw-gutter) - 75px)) var(--tw-gutter);
+      }
+
+      .tw-videorow .multicolumn-media__item {
+        width: 115px;
+      }
+
+      .tw-videorow .multicolumn-media__media {
+        height: 195px;
+        border-radius: 12px;
+      }
+
+      .tw-videorow__play {
+        width: 32px;
+        height: 32px;
+        margin: -16px 0 0 -16px;
+      }
+
+      .tw-videorow__play svg {
+        width: 32px;
+        height: 32px;
+      }
+
+      .tw-videorow__fade {
+        width: 120px;
+        height: 195px;
+      }
+    }
 
     /* BLOCK TITLE controls – dit is de tekst uit je screenshot */
     .multicolumn-media__title {
@@ -162,6 +407,88 @@
     })();
   </script>
 </section>
+{%- endunless -%}
+
+{% javascript %}
+  // Techweise — de tegels tonen een play-knop en starten pas als
+  // de bezoeker erop klikt. Zonder deze vlag houdt de sectie het autoplay-gedrag
+  // van de eerdere ontwikkelaar (`js-autoplay-video`), dus andere pagina's
+  // merken hier niets van.
+  //
+  // Klikken op een tegel start of pauzeert de video; de knop verdwijnt zolang
+  // hij speelt. Er speelt er nooit meer dan één tegelijk.
+  (() => {
+    const koppel = (knop) => {
+      if (knop.dataset.twPlayInit) return;
+      knop.dataset.twPlayInit = '1';
+
+      const kader = knop.closest('.multicolumn-media__media');
+      const video = kader && kader.querySelector('video');
+      if (!video) { knop.hidden = true; return; }
+
+      const toon = () => { knop.hidden = !video.paused; };
+
+      const wissel = () => {
+        if (video.paused) {
+          // Andere tegels stoppen, zodat er niet twee door elkaar spelen.
+          document.querySelectorAll('.tw-videorow video').forEach((v) => {
+            if (v !== video && !v.paused) v.pause();
+          });
+          video.play().catch(() => {
+            // Sommige browsers weigeren een video met geluid, ook na een klik.
+            // Dan alsnog starten zonder geluid in plaats van niets doen.
+            video.muted = true;
+            video.play().catch(() => { /* blijft weigeren; de knop blijft staan */ });
+          });
+        } else {
+          video.pause();
+        }
+      };
+
+      knop.addEventListener('click', wissel);
+      kader.addEventListener('click', (e) => { if (e.target !== knop && !knop.contains(e.target)) wissel(); });
+      video.addEventListener('play', toon);
+      video.addEventListener('pause', toon);
+      video.addEventListener('ended', toon);
+      toon();
+    };
+
+    const start = () => document.querySelectorAll('.tw-videorow [data-tw-play]').forEach(koppel);
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+
+    // De theme-editor herlaadt secties zonder paginarefresh.
+    document.addEventListener('shopify:section:load', start);
+  })();
+
+  // De fades verdwijnen aan het uiteinde waar je staat, anders blijft de eerste
+  // of laatste tegel achter wit schemeren. Een beginscrollpositie zetten voor de
+  // oude peek-look heeft geen zin: scroll-snap trekt hem meteen terug naar het
+  // snappunt van de eerste tegel.
+  (() => {
+    const koppel = (grid) => {
+      if (grid.dataset.twScrollInit) return;
+      grid.dataset.twScrollInit = '1';
+
+      const inner = grid.closest('.multicolumn-media__inner');
+      const bijwerken = () => {
+        inner.classList.toggle('tw-videorow--at-start', grid.scrollLeft <= 4);
+        inner.classList.toggle('tw-videorow--at-end', grid.scrollLeft >= grid.scrollWidth - grid.clientWidth - 4);
+      };
+      grid.addEventListener('scroll', bijwerken, { passive: true });
+      window.addEventListener('resize', bijwerken);
+      bijwerken();
+    };
+
+    const start = () => document.querySelectorAll('.tw-videorow .multicolumn-media__grid').forEach(koppel);
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}
 
 {% schema %}
 {
@@ -169,7 +496,14 @@
   "tag": "section",
   "class": "section",
   "settings": [
-    { "type": "text", "id": "heading", "label": "Heading", "default": "Onze features" },
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    { "type": "text", "id": "heading", "label": "Kop", "default": "Onze features" },
 
     { "type": "select", "id": "width_mode", "label": "Breedte modus", "default": "full_pad", "options": [
       { "value": "contained", "label": "Gecentreerd (max + pad)" },
@@ -181,13 +515,15 @@
     { "type": "range", "id": "side_padding_desktop", "label": "Zij-padding desktop (px)", "min": 0, "max": 120, "step": 2, "default": 30 },
 
     { "type": "select", "id": "columns_desktop", "label": "Kolommen op desktop", "default": "3", "options": [
-      { "value": "2", "label": "2" }, { "value": "3", "label": "3" }, { "value": "4", "label": "4" }
+      { "value": "2", "label": "2" }, { "value": "3", "label": "3" }, { "value": "4", "label": "4" }, { "value": "5", "label": "5" }, { "value": "6", "label": "6" }
     ]},
     { "type": "range", "id": "column_gap", "label": "Kolomafstand (px)", "min": 8, "max": 48, "step": 2, "default": 24 },
     { "type": "range", "id": "media_radius", "label": "Media radius (px)", "min": 0, "max": 32, "step": 1, "default": 12 },
     { "type": "select", "id": "aspect_ratio", "label": "Media aspect ratio", "default": "16/9", "options": [
-      { "value": "16/9", "label": "16:9" }, { "value": "4/3", "label": "4:3" }, { "value": "1/1", "label": "1:1 (vierkant)" }, { "value": "3/4", "label": "3:4 (portret)" }, { "value": "auto", "label": "Auto" }
+      { "value": "16/9", "label": "16:9" }, { "value": "4/3", "label": "4:3" }, { "value": "1/1", "label": "1:1 (vierkant)" }, { "value": "3/4", "label": "3:4 (portret)" }, { "value": "240/407", "label": "240:407 (staand)" }, { "value": "auto", "label": "Auto" }
     ]},
+    { "type": "checkbox", "id": "techweise_style", "label": "Aangepaste opmaak", "info": "Gecentreerde kop boven de videokaarten. Video's starten pas als de bezoeker op de play-knop klikt.", "default": false },
+    { "type": "text", "id": "techweise_play_label", "label": "Toegankelijkheidslabel play-knop", "default": "Video afspelen" },
     { "type": "range", "id": "padding_top", "label": "Witruimte boven (px)", "min": 0, "max": 160, "step": 4, "default": 56 },
     { "type": "range", "id": "padding_bottom", "label": "Witruimte onder (px)", "min": 0, "max": 160, "step": 4, "default": 56 },
 
@@ -209,19 +545,19 @@
       "name": "Kolom",
       "limit": 12,
       "settings": [
-        { "type": "select", "id": "media_type", "label": "Media type", "default": "image", "options": [
+        { "type": "select", "id": "media_type", "label": "Soort media", "default": "image", "options": [
           { "value": "image", "label": "Afbeelding" },
           { "value": "video", "label": "Video (Bestanden)" }
         ]},
         { "type": "image_picker", "id": "image", "label": "Afbeelding" },
         { "type": "video", "id": "video", "label": "Video" },
-        { "type": "image_picker", "id": "poster_image", "label": "Poster/fallback image" },
+        { "type": "image_picker", "id": "poster_image", "label": "Posterafbeelding (terugval)" },
         { "type": "text", "id": "alt", "label": "Alt-tekst" },
 
         { "type": "text", "id": "title", "label": "Titel" },
         { "type": "richtext", "id": "text", "label": "Tekst" },
         { "type": "url", "id": "link", "label": "Link" },
-        { "type": "text", "id": "link_label", "label": "Link label", "default": "Lees meer" }
+        { "type": "text", "id": "link_label", "label": "Linktekst", "default": "Lees meer" }
       ]
     }
   ],

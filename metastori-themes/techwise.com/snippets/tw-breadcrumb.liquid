@@ -1,0 +1,157 @@
+{%- doc -%}
+  Techweise/het ontwerp broodkruimel — 287:11014 (collectie) en 287:11074 (product).
+
+  Links een "Terug"-knop met een pijl, daarnaast het pad. De laatste kruimel is
+  de huidige pagina en is geen link; de kruimels ervoor zijn grijs.
+
+  Let op: dit is de enige plek waar de kruimels worden opgebouwd. De JSON-LD
+  BreadcrumbList die het theme al uitstuurt blijft ongemoeid — die is voor
+  zoekmachines, deze is voor de bezoeker.
+
+  @param {string} [terug_label] - tekst naast de pijl, standaard "Terug"
+{%- enddoc -%}
+
+{%- liquid
+  assign terug_default = 'header.general.navigation_back' | t
+  assign label = terug_label | default: terug_default
+
+  comment
+    Het pad hangt af van het paginatype. Op een product nemen we de eerste
+    echte categorie van het product. `collection` is daar alleen nog gevuld
+    bij een externe link met collectiepad: het theme zelf maakt sinds
+    04-09-2026 geen /collections/x/products/y-links meer (geen `within`).
+  endcomment
+  assign kruimels = ''
+  if request.page_type == 'product'
+    comment
+      `collection` is vrijwel altijd leeg (zie hierboven); dan de eerste échte
+      collectie van het product, waarbij "all" en "alle producten" worden
+      overgeslagen, want die leveren een kruimel op die letterlijk "all"
+      heet in plaats van de categorie die het ontwerp toont.
+    endcomment
+    assign bron = collection
+    if bron == blank
+      comment
+        Eerst de echte winkelcategorieën proberen — een product zit vaak ook
+        in tientallen campagnelijsten (Black Month, besparing, sale) en het
+        patroonfilter hieronder bleek daartegen een wedloop.
+      endcomment
+      assign voorkeur = 'stoomreinigers,schoonmaaksprays,kledingstomers,schoonmaak-accessoires,accessoires' | split: ','
+      for v in voorkeur
+        for kandidaat in product.collections
+          if kandidaat.handle == v
+            assign bron = kandidaat
+            break
+          endif
+        endfor
+        if bron != blank
+          break
+        endif
+      endfor
+    endif
+    if bron == blank
+      comment
+        Terugval: overslaan wat geen categorie is maar een verzamel- of
+        campagnelijst. Zonder filter wordt de kruimel letterlijk "all";
+        het ontwerp toont "Stoomreinigers".
+      endcomment
+      for kandidaat in product.collections
+        assign h = kandidaat.handle
+        assign generiek = false
+        if h == 'all' or h contains 'all-' or h contains 'alles'
+          assign generiek = true
+        elsif h contains 'sale' or h contains 'bestseller' or h contains 'nieuw'
+          assign generiek = true
+        elsif h contains 'cashback' or h contains 'bundel'
+          assign generiek = true
+        elsif h contains 'besparing' or h contains 'korting'
+          assign generiek = true
+        elsif h contains 'black' or h contains '202'
+          assign generiek = true
+        endif
+        unless generiek
+          assign bron = kandidaat
+          break
+        endunless
+      endfor
+    endif
+    if bron != blank
+      assign kruimels = bron.title | append: '|' | append: bron.url
+    endif
+  elsif request.page_type == 'collection'
+    assign kruimels = 'Home|/'
+  endif
+-%}
+
+{%- comment -%}
+  `| default:` vangt een ontbrekende sleutel NIET af: `t` geeft dan de niet-lege
+  string "Translation missing: …" terug, en die stond zo in de aria-label van elke
+  product- en collectiepagina. De sleutel staat nu in `locales/nl.json`; in
+  `locales/en.default.json` past er niets meer bij (Shopify's plafond van 3400
+  sleutels), vandaar deze terugval in plaats van een tweede vertaling.
+{%- endcomment -%}
+{%- assign kruimel_label = 'general.accessibility.breadcrumb' | t -%}
+{%- if kruimel_label contains 'Translation missing' -%}
+  {%- assign kruimel_label = 'Breadcrumb' -%}
+{%- endif -%}
+<nav class="tw-breadcrumb" aria-label="{{ kruimel_label | escape }}">
+  {%- comment -%}
+    `history.back()` met een echte link eronder: zonder JS of bij binnenkomst via
+    een deellink gaat de knop naar de bovenliggende pagina in plaats van nergens.
+  {%- endcomment -%}
+  {%- assign terug_url = '/collections/all' -%}
+  {%- if request.page_type == 'product' and bron != blank -%}
+    {%- assign terug_url = bron.url -%}
+  {%- endif -%}
+  <a class="tw-breadcrumb__back" href="{% render 'tw-localize-url', url: terug_url %}" data-tw-breadcrumb-back>
+    {%- render 'icon' with 'arrow-left', width: 16 -%}
+    <span>{{ label }}</span>
+  </a>
+
+  <ol class="tw-breadcrumb__path">
+    {%- if kruimels != blank -%}
+      {%- assign delen = kruimels | split: '|' -%}
+      <li class="tw-breadcrumb__crumb">
+        <a href="{{ delen[1] }}">{{ delen[0] }}</a>
+        {%- render 'icon' with 'chevron-right', width: 12 -%}
+      </li>
+    {%- endif -%}
+    <li class="tw-breadcrumb__crumb tw-breadcrumb__crumb--current" aria-current="page">
+      {%- if request.page_type == 'product' -%}
+        {{ product.title }}
+      {%- else -%}
+        {%- comment -%}
+          Het collectieveld "Custom collectietitel" wint van de echte
+          Shopify-titel, zelfde weergavetitel als de kop op de pagina.
+        {%- endcomment -%}
+        {%- assign tw_crumb_titel = collection.metafields.custom.custom_titel.value | default: collection.title -%}
+        {%- comment -%}
+          Tijdelijk (Black Month 2026, vraag Jeroen 27-10): op de campagne-
+          collectie blijft de lange titel als kop staan, maar de kruimel wordt
+          kort. Na de campagne deze if weghalen.
+        {%- endcomment -%}
+        {%- if collection.handle == 'black-month-2026' -%}
+          {%- assign tw_crumb_titel = 'Operatie Blacklight' -%}
+        {%- endif -%}
+        {{ tw_crumb_titel }}
+      {%- endif -%}
+    </li>
+  </ol>
+</nav>
+
+<script>
+  // De terugknop volgt de geschiedenis als die er is; anders blijft de href de
+  // bestemming. Zo werkt hij ook bij binnenkomst via een gedeelde link.
+  (function () {
+    document.querySelectorAll('[data-tw-breadcrumb-back]').forEach(function (link) {
+      if (link.dataset.twBreadcrumbInit) return;
+      link.dataset.twBreadcrumbInit = '1';
+      link.addEventListener('click', function (event) {
+        if (document.referrer && document.referrer.indexOf(window.location.origin) === 0) {
+          event.preventDefault();
+          history.back();
+        }
+      });
+    });
+  })();
+</script>

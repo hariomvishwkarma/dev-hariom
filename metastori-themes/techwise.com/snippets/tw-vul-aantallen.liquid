@@ -1,0 +1,69 @@
+{%- comment -%}
+  Vult de aantallen accessoires in een tekst in en geeft de tekst terug.
+
+  Twee schrijfwijzen:
+
+    [aantal]                              het model van deze pagina
+    [aantal:ts2-performance-stoomreiniger] een model dat je met naam noemt
+
+  De tweede is er voor een tekst die twee modellen vergelijkt, bijvoorbeeld
+  "De TS3 heeft [aantal] accessoires en de TS2 wordt geleverd met
+  [aantal:ts2-performance-stoomreiniger] accessoires." Zonder die vorm zou
+  zo'n zin op de ene pagina kloppen en op de andere niet.
+
+  De naam tussen de dubbele punt en de sluithaak is de handle van het product,
+  het laatste stuk van zijn webadres.
+
+  Gebruik:
+
+    {%- capture tekst -%}
+      {%- render 'tw-vul-aantallen', tekst: tekst, product: product -%}
+    {%- endcapture -%}
+
+  Is er geen aantal bekend (een pagina zonder product, of een model waar het
+  veld nog leeg is), dan verdwijnt de placeholder met de spatie erachter,
+  zodat er geen halve zin overblijft.
+
+  @param {string} tekst - de tekst met een of meer placeholders
+  @param {object} [product] - het product van deze pagina, voor de korte vorm
+{%- endcomment -%}
+{%- liquid
+  assign tw_uit = tekst
+
+  # 1. De vorm met een modelnaam: [aantal:handle]. Splitsen op het begin van
+  #    de placeholder; elk deel begint dan met de handle, gevolgd door ] en de
+  #    rest van de zin.
+  if tw_uit contains '[aantal:'
+    assign tw_delen = tw_uit | split: '[aantal:'
+    assign tw_uit = tw_delen[0]
+    for tw_deel in tw_delen offset: 1
+      assign tw_handle = tw_deel | split: ']' | first
+      assign tw_rest = tw_deel | remove_first: tw_handle | remove_first: ']'
+      assign tw_ander = all_products[tw_handle]
+      assign tw_getal = tw_ander.metafields.custom.aantal_accessoires.value | strip
+      if tw_getal == blank
+        assign tw_getal = tw_ander.metafields.compare.accessoires.value | split: ' ' | first | strip
+      endif
+      if tw_getal == blank
+        # Onbekend model of leeg veld: de spatie na de placeholder gaat mee.
+        assign tw_rest = tw_rest | remove_first: ' '
+      endif
+      assign tw_uit = tw_uit | append: tw_getal | append: tw_rest
+    endfor
+  endif
+
+  # 2. De korte vorm: het model van deze pagina.
+  if tw_uit contains '[aantal]'
+    assign tw_eigen = product.metafields.custom.aantal_accessoires.value | strip
+    if tw_eigen == blank
+      assign tw_eigen = product.metafields.compare.accessoires.value | split: ' ' | first | strip
+    endif
+    if tw_eigen == blank
+      assign tw_uit = tw_uit | replace: '[aantal] ', '' | replace: '[aantal]', ''
+    else
+      assign tw_uit = tw_uit | replace: '[aantal]', tw_eigen
+    endif
+  endif
+
+  echo tw_uit
+-%}

@@ -1,0 +1,1430 @@
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- liquid
+  assign tabs = section.blocks | where: 'type', 'tab'
+  assign products = section.blocks | where: 'type', 'product'
+  assign prev_label = section.settings.prev_label | default: 'Vorige'
+  assign next_label = section.settings.next_label | default: 'Volgende'
+
+  for tab_candidate in tabs
+    if tab_candidate.settings.default_active and active_tab == blank
+      assign active_tab = tab_candidate
+    endif
+  endfor
+  if active_tab == blank and tabs.size > 0
+    assign active_tab = tabs.first
+  endif
+-%}
+
+<div class="tw-collection-row color-scheme color-scheme--{{ section.settings.color_scheme.id }}" {{ section.shopify_attributes }}>
+  {%- if section.settings.heading != blank -%}
+    <h2 class="tw-collection-row__heading">{{ section.settings.heading | escape }}</h2>
+  {%- endif -%}
+
+  {%- if tabs.size > 0 or products.size > 0 -%}
+    <div class="tw-collection-row__nav" data-tw-collection-row-controls>
+      <button type="button" class="tw-collection-row__arrow tw-collection-row__arrow--prev" data-tw-collection-row-prev aria-label="{{ prev_label | escape }}" aria-controls="tw-collection-row-track-{{ section.id }}">
+        {{ 'tw-collection-row-chevron-left.svg' | inline_asset_content }}
+      </button>
+      <button type="button" class="tw-collection-row__arrow tw-collection-row__arrow--next" data-tw-collection-row-next aria-label="{{ next_label | escape }}" aria-controls="tw-collection-row-track-{{ section.id }}">
+        {{ 'tw-collection-row-chevron-right.svg' | inline_asset_content }}
+      </button>
+    </div>
+  {%- endif -%}
+
+  {%- if tabs.size > 0 -%}
+    <div class="tw-collection-row__tabs" role="tablist">
+      {%- for block in tabs -%}
+        {%- assign is_active = false -%}
+        {%- if block.id == active_tab.id -%}
+          {%- assign is_active = true -%}
+        {%- endif -%}
+        <button type="button"
+                class="tw-collection-row__tab color-scheme color-scheme--tw-sand-light{% if is_active %} is-active{% endif %}"
+                role="tab"
+                aria-selected="{% if is_active %}true{% else %}false{% endif %}"
+                data-tw-collection-row-tab
+                data-tab-id="{{ block.id }}"
+                {{ block.shopify_attributes }}>
+          {{ block.settings.label | escape }}
+        </button>
+      {%- endfor -%}
+    </div>
+  {%- endif -%}
+
+  {%- if tabs.size > 0 or products.size > 0 -%}
+    <div class="tw-collection-row__track-wrap">
+      <ul class="tw-collection-row__track" id="tw-collection-row-track-{{ section.id }}" data-tw-collection-row-track role="list">
+        {%- if tabs.size > 0 -%}
+          {%- for tab in tabs -%}
+            {%- liquid
+              assign is_active = false
+              if tab.id == active_tab.id
+                assign is_active = true
+              endif
+              assign tab_item_count = 0
+            -%}
+
+            {%- if tab.settings.collection != blank or tab.settings.products.count > 0 -%}
+              {%- liquid
+                assign products_count = tab.settings.products_count | default: 8
+                comment
+                  De handmatige productlijst wint van de collectie: zo kan een
+                  tab gevuld worden zolang de bijbehorende collectie nog niet
+                  bestaat (Schoonmaak sprays, Kledingstomers).
+                  Geen `slice` op collection.products (lui/gepagineerd, levert daar
+                  geen betrouwbare subset). Begrenzen met `limit` op de loop.
+                endcomment
+                if tab.settings.products.count > 0
+                  assign tab_products = tab.settings.products
+                  assign tab_item_count = tab.settings.products.count
+                else
+                  assign tab_products = tab.settings.collection.products
+                  assign tab_item_count = tab_products.size
+                endif
+              -%}
+              {%- for product in tab_products limit: products_count -%}
+                {%- liquid
+                  assign img = product.featured_image
+                  assign on_sale = false
+                  if product.compare_at_price > product.price
+                    assign on_sale = true
+                    assign discount_bedrag = product.compare_at_price | minus: product.price | money_without_trailing_zeros
+                    unless discount_bedrag contains '€' or cart.currency.iso_code != 'EUR'
+                      assign discount_bedrag = '€ ' | append: discount_bedrag
+                    endunless
+                  endif
+
+                  comment
+                    het ontwerp tekent op elke kaart een beoordelingsregel (5 sterren + score).
+                    Echte reviews komen uit de review-metafields die het theme ook in
+                    `snippets/product-rating.liquid` gebruikt; heeft een product die niet,
+                    dan valt de sectie terug op `default_rating`.
+                  endcomment
+                  assign rating_value = section.settings.default_rating
+                  if product.metafields.reviews.rating.value != blank
+                    assign rating_value = product.metafields.reviews.rating.value.rating
+                  endif
+                  assign rating_display = rating_value | round: 1 | append: '' | replace: '.', ','
+                -%}
+                <li class="tw-collection-row__card" data-tw-collection-row-card data-tw-tab="{{ tab.id }}" {% unless is_active %}hidden{% endunless %}>
+                  {%- comment -%}
+                    Het beeld is zelf de link naar de productpagina, net als in
+                    de bestsellersrij. Stond hier eerder een div, dan deed een
+                    klik op de foto niets en moest de bezoeker de knop raken
+                    (merchant-melding 26-08-2026).
+                  {%- endcomment -%}
+                  <a class="tw-collection-row__card-media color-scheme color-scheme--tw-sand-light"
+                     href="{{ product.url }}" aria-label="{{ product.title | escape }}">
+                    <div class="tw-collection-row__card-image-box">
+                      {%- if img != blank -%}
+                        <img class="tw-collection-row__card-img"
+                             src="{{ img | image_url: width: 496 }}"
+                             srcset="{{ img | image_url: width: 248 }} 248w, {{ img | image_url: width: 496 }} 496w"
+                             sizes="248px"
+                             width="{{ img.width }}" height="{{ img.height }}"
+                             alt="{{ img.alt | default: product.title | escape }}"
+                             loading="lazy" decoding="async">
+                      {%- else -%}
+                        <img class="tw-collection-row__card-img" src="{{ 'tw-collection-row-product-1.png' | asset_url }}"
+                             width="600" height="906" alt="{{ product.title | escape }}"
+                             loading="lazy" decoding="async">
+                      {%- endif -%}
+                    </div>
+
+                    {%- comment -%}
+                      Eigen labels (productveld "Productlabels", custom.badges)
+                      staan vóór de Sale-labels, in de labelkleur-instelling
+                      van het theme.
+                    {%- endcomment -%}
+                    {%- assign tw_eigen_labels = product.metafields.custom.badges.value -%}
+                    {%- if on_sale or tw_eigen_labels.size > 0 -%}
+                      <div class="tw-collection-row__badges">
+                        {%- for tw_eigen_label in tw_eigen_labels -%}
+                          <span class="tw-collection-row__badge" style="background: {{ tw_eigen_label.achtergrondkleur.value | default: settings.tw_badge_bg | default: 'var(--tw-label-bg)' }}; color: {{ tw_eigen_label.tekstkleur.value | default: settings.tw_badge_text_color | default: 'var(--tw-label-text)' }};">{{ tw_eigen_label.naam.value | escape }}</span>
+                        {%- endfor -%}
+                        {%- if on_sale -%}
+                          {%- liquid
+                            # Centrale actielabels (thema-instellingen
+                            # "Actielabels") winnen tijdens een actie.
+                            capture tw_actie_geldt
+                              render 'tw-actie-check', product: product
+                            endcapture
+                            # Uitzondering (thema-instelling "Collecties zonder actielabels"):
+                            # geen actie- of Black Month-label, terugval op standaard/sale/geen.
+                            capture tw_uitz
+                              render 'tw-label-uitzondering', product: product
+                            endcapture
+                            assign tw_uitz = tw_uitz | strip
+                            assign tw_label_bm = tw_camp_bm
+                            if tw_uitz != blank
+                              assign tw_label_bm = false
+                              assign tw_actie_geldt = '0'
+                            endif
+                            assign tw_sale_tekst = settings.tw_label_sale
+                            if tw_label_bm and settings.tw_bm_sale_label != blank
+                              assign tw_sale_tekst = settings.tw_bm_sale_label
+                            endif
+                            if tw_sale_tekst == blank
+                              assign tw_sale_tekst = 'product.general.on_sale_badge' | t | default: 'Sale'
+                            endif
+                            assign tw_toon_pct = settings.tw_label_procent_tonen
+                            assign tw_toon_bespaar = settings.tw_label_bespaar_tonen
+                            if tw_uitz == 'sale'
+                              assign tw_toon_pct = false
+                              assign tw_toon_bespaar = false
+                            endif
+                            if tw_actie_geldt == '1'
+                              if settings.tw_actie_naam != blank
+                                assign tw_sale_tekst = settings.tw_actie_naam
+                              endif
+                              assign tw_toon_pct = settings.tw_actie_procent
+                              assign tw_toon_bespaar = settings.tw_actie_bespaar_tonen
+                            endif
+                            comment
+                              Heeft het product een eigen label ("Nieuw"), dan
+                              blijven Sale en Bespaar weg: te veel labels op
+                              één kaart (feedback klant 04-09-2026). Tijdens
+                              een tijdelijke actie horen de actielabels er
+                              juist wél bij te staan.
+                            endcomment
+                            assign tw_toon_korting = true
+                            if tw_uitz == 'geen'
+                              assign tw_toon_korting = false
+                            endif
+                            if tw_eigen_labels.size > 0 and tw_actie_geldt != '1' and tw_label_bm != true
+                              assign tw_toon_korting = false
+                            endif
+                            comment
+                              Kleur van het Sale-, actie- en bespaarlabel uit de thema-instellingen.
+                              Alleen een kleur met dekking telt als gekozen: een leeg veld en de
+                              doorzichtige keuze geven allebei alpha 0. Een toets op leeg volstaat
+                              hier niet, want de doorzichtige keuze is een geldige kleur. Zonder
+                              keuze blijft er geen stijl staan en houdt het stylesheet het label
+                              zoals het was.
+                            endcomment
+                            assign tw_sale_stijl = ''
+                            assign tw_bespaar_stijl = ''
+                            assign tw_sale_bg = settings.tw_label_bg
+                            assign tw_sale_fg = settings.tw_label_tekst
+                            if tw_actie_geldt == '1'
+                              if settings.tw_actie_bg.alpha > 0
+                                assign tw_sale_bg = settings.tw_actie_bg
+                              endif
+                              if settings.tw_actie_tekst.alpha > 0
+                                assign tw_sale_fg = settings.tw_actie_tekst
+                              endif
+                            endif
+                            if tw_sale_bg.alpha > 0
+                              assign tw_sale_stijl = tw_sale_stijl | append: 'background:' | append: tw_sale_bg | append: ';'
+                            endif
+                            if tw_sale_fg.alpha > 0
+                              assign tw_sale_stijl = tw_sale_stijl | append: 'color:' | append: tw_sale_fg | append: ';'
+                            endif
+                            if settings.tw_label_bespaar_bg.alpha > 0
+                              assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'background:' | append: settings.tw_label_bespaar_bg | append: ';'
+                            endif
+                            if settings.tw_label_bespaar_tekst.alpha > 0
+                              assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'color:' | append: settings.tw_label_bespaar_tekst | append: ';'
+                            endif
+
+                            assign tw_bespaar_tekst = ''
+                            if tw_toon_pct
+                              assign tw_pct_delta = product.compare_at_price | minus: product.price | times: 100.0
+                              assign tw_pct = tw_pct_delta | divided_by: product.compare_at_price | round
+                              if tw_pct > 0
+                                assign tw_bespaar_tekst = '-' | append: tw_pct | append: '%'
+                              endif
+                            elsif tw_toon_bespaar
+                              assign tw_bespaar_tekst = 'product.general.discount_badge_html' | t: savings: discount_bedrag
+                            endif
+                          -%}
+                          {%- if tw_toon_korting -%}
+                            {%- if tw_uitz != 'bespaar' -%}<span class="tw-collection-row__badge"{% if tw_sale_stijl != blank %} style="{{ tw_sale_stijl }}"{% endif %}>{{ tw_sale_tekst | escape }}</span>{%- endif -%}
+                            {%- if tw_bespaar_tekst != blank -%}
+                              <span class="tw-collection-row__badge is-dark color-scheme color-scheme--tw-natural-blue"{% if tw_bespaar_stijl != blank %} style="{{ tw_bespaar_stijl }}"{% endif %}>{{ tw_bespaar_tekst | escape }}</span>
+                            {%- endif -%}
+                          {%- endif -%}
+                        {%- endif -%}
+                      </div>
+                    {%- endif -%}
+
+                    {%- comment -%}
+                      Het keurmerk staat alleen op producten die het gewonnen
+                      hebben; het productveld "Keurmerk-kader tonen" bepaalt dat.
+                    {%- endcomment -%}
+                    {%- if product.metafields.custom.award_kader.value -%}
+                      <img class="tw-collection-row__award" src="{{ 'tw-award-2026.png' | asset_url | append: '&width=120' }}"
+                           width="57" height="80" alt="{{ 'techweise.product_of_the_year_alt' | t }}"
+                           loading="lazy" decoding="async">
+                    {%- endif -%}
+                  </a>
+
+                  <div class="tw-collection-row__info">
+                    <div class="tw-collection-row__content">
+                      <div class="tw-collection-row__details">
+                        {%- if section.settings.show_rating -%}
+                          <div class="tw-collection-row__rating">
+                            <span class="tw-collection-row__stars" aria-hidden="true">
+                              {%- for i in (1..5) -%}
+                                <span class="tw-collection-row__star">{{ 'tw-collection-row-star.svg' | inline_asset_content }}</span>
+                              {%- endfor -%}
+                            </span>
+                            <span class="tw-collection-row__rating-value">{{ rating_display }}</span>
+                          </div>
+                        {%- endif -%}
+                        <div class="tw-collection-row__name-group">
+                          <p class="tw-collection-row__name">{{ product.title | escape }}</p>
+                          {%- comment -%}
+                            Dezelfde korte omschrijving als op de andere
+                            productkaarten. De volledige productbeschrijving
+                            stond hier eerder afgekapt met puntjes; dat leest
+                            niemand (merchant 19-08).
+                          {%- endcomment -%}
+                          {%- assign kaart_tekst = product.metafields.custom.short_description.value | default: product.description | strip_html -%}
+                          {%- if kaart_tekst != blank -%}
+                            <p class="tw-collection-row__description">{{ kaart_tekst | truncate: 70 }}</p>
+                          {%- endif -%}
+                        </div>
+                      </div>
+                      {%- comment -%}
+                        Het ontwerp toont het euroteken; de valuta-instelling
+                        van de winkel laat het weg. De toets voorkomt een
+                        dubbel teken als die instelling later wel een symbool
+                        krijgt.
+                      {%- endcomment -%}
+                      {%- liquid
+                        assign rij_prijs_nu = product.price | money
+                        unless rij_prijs_nu contains '€' or cart.currency.iso_code != 'EUR'
+                          assign rij_prijs_nu = '€ ' | append: rij_prijs_nu
+                        endunless
+                        if on_sale
+                          assign rij_prijs_oud = product.compare_at_price | money
+                          unless rij_prijs_oud contains '€' or cart.currency.iso_code != 'EUR'
+                            assign rij_prijs_oud = '€ ' | append: rij_prijs_oud
+                          endunless
+                        endif
+                      -%}
+                      <div class="tw-collection-row__price">
+                        {%- if on_sale -%}
+                          <span class="tw-collection-row__price-compare">{{ rij_prijs_oud }}</span>
+                        {%- endif -%}
+                        <span class="tw-collection-row__price-current">{{ rij_prijs_nu }}</span>
+                      </div>
+                    </div>
+
+                    {%- comment -%}
+                      De knop leidt naar de productpagina, niet naar de
+                      winkelwagen; "Shop nu" dekt dat (merchant 19-08). De
+                      vertaalsleutel voor de winkelwagenknop leverde hier
+                      "In winkelwagen" op en dat beloofde iets anders.
+                    {%- endcomment -%}
+                    <a class="tw-collection-row__button" href="{{ product.url }}">{{ 'techweise.shop_now' | t }}</a>
+                  </div>
+                </li>
+              {%- endfor -%}
+            {%- else -%}
+              {%- for block in products -%}
+                {%- liquid
+                  assign block_matches = false
+                  if tab.settings.category == blank or block.settings.category == tab.settings.category
+                    assign block_matches = true
+                  endif
+                -%}
+                {%- if block_matches -%}
+                {%- liquid
+                  assign tab_item_count = tab_item_count | plus: 1
+                  assign img = block.settings.image
+                  assign fallback = block.settings.image_fallback | default: 'tw-collection-row-product-1.png'
+                  assign rating_display = block.settings.rating | round: 1 | append: '' | replace: '.', ','
+                -%}
+                <li class="tw-collection-row__card" data-tw-collection-row-card data-tw-tab="{{ tab.id }}" {% unless is_active %}hidden{% endunless %} {{ block.shopify_attributes }}>
+                  <{% if block.settings.button_url != blank %}a{% else %}div{% endif %} class="tw-collection-row__card-media color-scheme color-scheme--tw-sand-light"
+                     {% if block.settings.button_url != blank %}href="{% render 'tw-localize-url', url: block.settings.button_url %}" aria-label="{{ block.settings.name | escape }}"{% endif %}>
+                    <div class="tw-collection-row__card-image-box">
+                      {%- if img != blank -%}
+                        <img class="tw-collection-row__card-img"
+                             src="{{ img | image_url: width: 496 }}"
+                             srcset="{{ img | image_url: width: 248 }} 248w, {{ img | image_url: width: 496 }} 496w"
+                             sizes="248px"
+                             width="{{ img.width }}" height="{{ img.height }}"
+                             alt="{{ img.alt | default: block.settings.name | escape }}"
+                             loading="lazy" decoding="async">
+                      {%- else -%}
+                        <img class="tw-collection-row__card-img" src="{{ fallback | asset_url }}"
+                             width="600" height="906" alt="{{ block.settings.name | escape }}"
+                             loading="lazy" decoding="async">
+                      {%- endif -%}
+                    </div>
+
+                    {%- if block.settings.badge_1_label != blank or block.settings.badge_2_label != blank -%}
+                      <div class="tw-collection-row__badges">
+                        {%- if block.settings.badge_1_label != blank -%}
+                          {%- if block.settings.badge_1_style == 'dark' -%}
+                            <span class="tw-collection-row__badge is-dark color-scheme color-scheme--tw-natural-blue">{{ block.settings.badge_1_label | escape }}</span>
+                          {%- else -%}
+                            <span class="tw-collection-row__badge">{{ block.settings.badge_1_label | escape }}</span>
+                          {%- endif -%}
+                        {%- endif -%}
+                        {%- if block.settings.badge_2_label != blank -%}
+                          {%- if block.settings.badge_2_style == 'dark' -%}
+                            <span class="tw-collection-row__badge is-dark color-scheme color-scheme--tw-natural-blue">{{ block.settings.badge_2_label | escape }}</span>
+                          {%- else -%}
+                            <span class="tw-collection-row__badge">{{ block.settings.badge_2_label | escape }}</span>
+                          {%- endif -%}
+                        {%- endif -%}
+                      </div>
+                    {%- endif -%}
+                  </{% if block.settings.button_url != blank %}a{% else %}div{% endif %}>
+
+                  <div class="tw-collection-row__info">
+                    <div class="tw-collection-row__content">
+                      <div class="tw-collection-row__details">
+                        <div class="tw-collection-row__rating">
+                          <span class="tw-collection-row__stars" aria-hidden="true">
+                            {%- for i in (1..5) -%}
+                              <span class="tw-collection-row__star">{{ 'tw-collection-row-star.svg' | inline_asset_content }}</span>
+                            {%- endfor -%}
+                          </span>
+                          <span class="tw-collection-row__rating-value">{{ rating_display }}</span>
+                        </div>
+                        <div class="tw-collection-row__name-group">
+                          {%- if block.settings.name != blank -%}
+                            <p class="tw-collection-row__name">{{ block.settings.name | escape }}</p>
+                          {%- endif -%}
+                          {%- if block.settings.description != blank -%}
+                            <p class="tw-collection-row__description">{{ block.settings.description | escape }}</p>
+                          {%- endif -%}
+                        </div>
+                      </div>
+                      <div class="tw-collection-row__price">
+                        {%- if block.settings.compare_at_price != blank -%}
+                          <span class="tw-collection-row__price-compare">{{ block.settings.compare_at_price | escape }}</span>
+                        {%- endif -%}
+                        <span class="tw-collection-row__price-current">{{ block.settings.price | escape }}</span>
+                      </div>
+                    </div>
+
+                    {%- if block.settings.button_label != blank -%}
+                      <a class="tw-collection-row__button" {% if block.settings.button_url != blank %}href="{% render 'tw-localize-url', url: block.settings.button_url %}"{% else %}href="#" aria-disabled="true"{% endif %}>
+                        {{ block.settings.button_label | escape }}
+                      </a>
+                    {%- endif -%}
+                  </div>
+                </li>
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endif -%}
+
+            {%- if tab_item_count == 0 -%}
+              <li class="tw-collection-row__empty color-scheme color-scheme--tw-sand-light" data-tw-collection-row-card data-tw-tab="{{ tab.id }}" {% unless is_active %}hidden{% endunless %}>
+                <p class="tw-collection-row__empty-text">Voor "{{ tab.settings.label | escape }}" zijn nog geen producten gekoppeld.</p>
+              </li>
+            {%- endif -%}
+          {%- endfor -%}
+        {%- else -%}
+          {%- for block in products -%}
+            {%- liquid
+              assign img = block.settings.image
+              assign fallback = block.settings.image_fallback | default: 'tw-collection-row-product-1.png'
+              assign rating_display = block.settings.rating | round: 1 | append: '' | replace: '.', ','
+            -%}
+            <li class="tw-collection-row__card" data-tw-collection-row-card {{ block.shopify_attributes }}>
+              <{% if block.settings.button_url != blank %}a{% else %}div{% endif %} class="tw-collection-row__card-media color-scheme color-scheme--tw-sand-light"
+                 {% if block.settings.button_url != blank %}href="{% render 'tw-localize-url', url: block.settings.button_url %}" aria-label="{{ block.settings.name | escape }}"{% endif %}>
+                <div class="tw-collection-row__card-image-box">
+                  {%- if img != blank -%}
+                    <img class="tw-collection-row__card-img"
+                         src="{{ img | image_url: width: 496 }}"
+                         srcset="{{ img | image_url: width: 248 }} 248w, {{ img | image_url: width: 496 }} 496w"
+                         sizes="248px"
+                         width="{{ img.width }}" height="{{ img.height }}"
+                         alt="{{ img.alt | default: block.settings.name | escape }}"
+                         loading="lazy" decoding="async">
+                  {%- else -%}
+                    <img class="tw-collection-row__card-img" src="{{ fallback | asset_url }}"
+                         width="600" height="906" alt="{{ block.settings.name | escape }}"
+                         loading="lazy" decoding="async">
+                  {%- endif -%}
+                </div>
+
+                {%- if block.settings.badge_1_label != blank or block.settings.badge_2_label != blank -%}
+                  <div class="tw-collection-row__badges">
+                    {%- if block.settings.badge_1_label != blank -%}
+                      {%- if block.settings.badge_1_style == 'dark' -%}
+                        <span class="tw-collection-row__badge is-dark color-scheme color-scheme--tw-natural-blue">{{ block.settings.badge_1_label | escape }}</span>
+                      {%- else -%}
+                        <span class="tw-collection-row__badge">{{ block.settings.badge_1_label | escape }}</span>
+                      {%- endif -%}
+                    {%- endif -%}
+                    {%- if block.settings.badge_2_label != blank -%}
+                      {%- if block.settings.badge_2_style == 'dark' -%}
+                        <span class="tw-collection-row__badge is-dark color-scheme color-scheme--tw-natural-blue">{{ block.settings.badge_2_label | escape }}</span>
+                      {%- else -%}
+                        <span class="tw-collection-row__badge">{{ block.settings.badge_2_label | escape }}</span>
+                      {%- endif -%}
+                    {%- endif -%}
+                  </div>
+                {%- endif -%}
+              </{% if block.settings.button_url != blank %}a{% else %}div{% endif %}>
+
+              <div class="tw-collection-row__info">
+                <div class="tw-collection-row__content">
+                  <div class="tw-collection-row__details">
+                    <div class="tw-collection-row__rating">
+                      <span class="tw-collection-row__stars" aria-hidden="true">
+                        {%- for i in (1..5) -%}
+                          <span class="tw-collection-row__star">{{ 'tw-collection-row-star.svg' | inline_asset_content }}</span>
+                        {%- endfor -%}
+                      </span>
+                      <span class="tw-collection-row__rating-value">{{ rating_display }}</span>
+                    </div>
+                    <div class="tw-collection-row__name-group">
+                      {%- if block.settings.name != blank -%}
+                        <p class="tw-collection-row__name">{{ block.settings.name | escape }}</p>
+                      {%- endif -%}
+                      {%- if block.settings.description != blank -%}
+                        <p class="tw-collection-row__description">{{ block.settings.description | escape }}</p>
+                      {%- endif -%}
+                    </div>
+                  </div>
+                  <div class="tw-collection-row__price">
+                    {%- if block.settings.compare_at_price != blank -%}
+                      <span class="tw-collection-row__price-compare">{{ block.settings.compare_at_price | escape }}</span>
+                    {%- endif -%}
+                    <span class="tw-collection-row__price-current">{{ block.settings.price | escape }}</span>
+                  </div>
+                </div>
+
+                {%- if block.settings.button_label != blank -%}
+                  <a class="tw-collection-row__button" {% if block.settings.button_url != blank %}href="{% render 'tw-localize-url', url: block.settings.button_url %}"{% else %}href="#" aria-disabled="true"{% endif %}>
+                    {{ block.settings.button_label | escape }}
+                  </a>
+                {%- endif -%}
+              </div>
+            </li>
+          {%- endfor -%}
+        {%- endif -%}
+      </ul>
+    </div>
+  {%- endif -%}
+</div>
+
+{% stylesheet %}
+  /* Geen horizontale padding op de sectie zelf: kop, knoppen, tabs en de
+     scroll-track hangen elk zelf aan --tw-gutter (padding-inline-start/end),
+     zodat de track als enige rechts geen cap krijgt en doorloopt tot de
+     sectierand (zie .tw-collection-row__track hieronder). Met de padding op
+     de sectie zelf zou --tw-gutter opnieuw resolven tegen de al-gefixeerde
+     1280px content-box in plaats van de echte sectiebreedte. */
+  .tw-collection-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 40px;
+    padding-block: 40px;
+  }
+
+  .tw-collection-row__heading {
+    order: 1;
+    flex: 1 1 auto;
+    margin: 0;
+    padding-inline-start: var(--tw-gutter);
+    font-family: var(--tw-font-heading) !important; /* fonts.css zet Delight op .shopify-section h2 (0,1,1) en laadt later */
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+    letter-spacing: 0.48px;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-collection-row__nav {
+    order: 2;
+    flex: 0 0 auto;
+    padding-inline-end: var(--tw-gutter);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tw-collection-row__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0.857px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-surface-inverse);
+    color: var(--tw-almost-black);
+    cursor: pointer;
+    transition: opacity 0.2s ease, filter 0.2s ease;
+  }
+
+  .tw-collection-row__arrow svg {
+    display: block;
+    width: 10px;
+    height: auto;
+  }
+
+  .tw-collection-row__arrow:hover:not(:disabled) {
+    filter: brightness(0.96);
+  }
+
+  .tw-collection-row__arrow:focus-visible {
+    outline: 2px solid var(--tw-bird-blue);
+    outline-offset: 2px;
+  }
+
+  .tw-collection-row__arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .tw-collection-row__tabs {
+    order: 3;
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline-start: var(--tw-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  /* Aan het einde van de scroll eindigt de laatste tab op de contentlijn en
+     plakt hij niet tegen de schermrand. Als marge op het laatste kind en niet
+     als padding op de strook: dat laatste neemt de peek weg. */
+  .tw-collection-row__tabs > *:last-child {
+    margin-inline-end: var(--tw-gutter);
+  }
+
+  .tw-collection-row__tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tw-collection-row__tab {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 24px;
+    border: 0;
+    border-radius: var(--tw-radius-round);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 400;
+    white-space: nowrap;
+    cursor: pointer;
+    backdrop-filter: blur(20px);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  /* :not(.is-active) geeft deze regel twee klassen specificiteit, zodat hij
+     betrouwbaar wint van de kleur uit de color-scheme klasse (#141414). */
+  .tw-collection-row__tab:not(.is-active) {
+    /* het ontwerp: Black Alpha/35 — geen tegenhanger in tw-tokens.liquid. */
+    color: rgba(18, 18, 18, 0.35);
+  }
+
+  .tw-collection-row__tab:hover:not(.is-active) {
+    color: var(--tw-almost-black);
+  }
+
+  .tw-collection-row__tab:focus-visible {
+    outline: 2px solid var(--tw-bird-blue);
+    outline-offset: 2px;
+  }
+
+  .tw-collection-row__tab.is-active {
+    background: var(--tw-almost-black);
+    color: var(--tw-text-inverse);
+    font-weight: 500;
+  }
+
+  .tw-collection-row__track-wrap {
+    order: 4;
+    flex: 0 0 100%;
+    min-width: 0;
+    /* Geen horizontale padding meer op de sectie: dit element vult de volle
+       sectiebreedte, en de track eronder zet zelf padding-inline-start op
+       --tw-gutter en heeft rechts geen cap (zie hieronder). */
+    width: 100%;
+  }
+
+  /* Compound selector (i.p.v. alleen .tw-collection-row__track): theme.css
+     zet op elke <ul> via ":where(ol, ul):not(.unstyled-list)" een
+     margin-inline-start van 1em. ":not(.unstyled-list)" telt wel mee voor
+     specificiteit (0,1,0), gelijk aan een enkele class hier, dus won die
+     regel bij gelijke specificiteit de cascade en schoof de kaartenrij
+     15px naar rechts. Deze compound-selector (0,2,0) wint gegarandeerd. */
+  .tw-collection-row .tw-collection-row__track {
+    display: flex;
+    gap: 16px;
+    margin: 0;
+    /* Geen padding: rechts zou dat de peek wegnemen (de track loopt door tot de
+       sectierand en snijdt daar de laatste kaart af), en links verkleint het de
+       content-box, waardoor de `100%` in --tw-gutter voor elk kind tegen die
+       kleinere box resolveert — de spacer aan het einde werd zo half zo breed
+       als de inspring en de kaarten groeiden buiten de contentlijn. De inspring
+       staat daarom als spacer in de flex-flow, net als aan het einde. */
+    padding: 0;
+    /* Zonder dit is scrollLeft:0 geen geldig snap-punt (het eerste snap-align:
+       start-kaart zit op x = --tw-gutter door de padding hierboven), en
+       corrigeert de browser bij het laden ongevraagd naar scrollLeft =
+       --tw-gutter — dat "eet" de linker kop-uitlijning meteen op. */
+    scroll-padding-inline-start: var(--tw-gutter);
+    list-style: none;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  /* Idem voor de productstrook, maar hier kan het eerste of laatste DOM-kind een
+     kaart van een ándere tab zijn (die staat op hidden, dus display: none — wel
+     :first-child, geen flex-item). Een marge op die kaart raakt dan een
+     onzichtbaar element; spacers aan weerszijden van de flex-strook werken
+     ongeacht welke kaarten zichtbaar zijn. De gap telt mee, vandaar de aftrek. */
+  .tw-collection-row .tw-collection-row__track::before,
+  .tw-collection-row .tw-collection-row__track::after {
+    content: "";
+    flex: 0 0 calc(var(--tw-gutter) - 16px);
+  }
+
+  .tw-collection-row__track::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Compound selector: theme.css zet op elke <li> in een <ul>/<ol> via
+     ":where(ol, ul):not(.unstyled-list) li" een padding-inline-start van 1ch
+     (specificiteit 0,1,1, hoger dan een enkele class hier), waardoor elke
+     kaart ~8px naar rechts inschoof. (0,2,0) wint gegarandeerd. */
+  /* Vaste kaartmaat, geen flex-grow (klantverzoek 06-08-2026): er staan er
+     op desktop altijd precies vier in beeld, ongeacht hoeveel producten de tab
+     heeft, en de rest bereik je met de pijlen. Met flex-grow hing het aantal
+     zichtbare kaarten af van de tabinhoud — vier brede bij Stoomreinigers (vier
+     producten, dus groeien tot de contentlijn) tegenover zes-en-een-half smalle
+     bij Accessoires (zeven producten, dus overloop en geen groei).
+     Het beeld staat in een gecentreerde box van 248x248, dus een bredere kaart
+     geeft meer lucht, geen vervorming. */
+  .tw-collection-row .tw-collection-row__card {
+    flex: 0 0 318px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 32px;
+    scroll-snap-align: start;
+  }
+
+  /* Een kwart van de contentlijn, de drie gaps van 16 eraf. De 100% resolvet
+     tegen de track (viewportbreed), net als de gutter-spacers — vandaar dat de
+     gutter er twee keer af moet. De ondergrens van 318 houdt de ontwerp-maat op
+     de ontwerpbreedte: daar is een kwart 308, en daar hóórt de rij te scrollen
+     met een peek (4x318 + 3x16 = 1320 in een contentlijn van 1280). */
+  @media screen and (min-width: 1000px) {
+    .tw-collection-row .tw-collection-row__card {
+      flex-basis: max(318px, calc((100% - 2 * var(--tw-gutter) - 48px) / 4));
+    }
+  }
+
+  .tw-collection-row__card[hidden] {
+    display: none;
+  }
+
+  .tw-collection-row__card-media {
+    position: relative;
+    /* Het mediablok is een link; zonder deze twee regels erft hij de
+       onderstreping en de linkkleur van het theme. */
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 416px;
+    border-radius: var(--tw-radius-lg);
+    overflow: hidden;
+  }
+
+  .tw-collection-row__card-image-box {
+    position: relative;
+    width: 248px;
+    height: 248px;
+  }
+
+  /* Het theme zet globaal img{max-width:100%;max-height:100%}; hier expliciet
+     opgeheven zodat de foto zijn eigen maat mag houden.
+     `contain` en niet `cover`: de winkelfoto's zijn liggend en werden in dit
+     vierkante vlak boven en onder afgesneden — bij de sledemodellen viel de
+     steel weg. De witte achtergrond van de foto valt door multiply samen met
+     het vlak, dus de vrije ruimte naast de foto is niet zichtbaar. */
+  .tw-collection-row__card-img {
+    position: absolute;
+    /* Lucht rondom: de productfoto's zijn zelf vierkant met het apparaat tot
+       aan de rand, dus zonder deze inspringing raakte de steel de bovenkant
+       van de kaart en oogde het beeld afgesneden. Dezelfde verhouding als op
+       de productrij, waar de foto ook ruim binnen zijn vlak staat. */
+    inset: 20px;
+    width: calc(100% - 40px);
+    height: calc(100% - 40px);
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    pointer-events: none;
+    /* Zie tw-product-row: winkelfoto's hebben een witte achtergrond, het ontwerp
+       tekent ze vrijstaand. multiply laat dat wit opgaan in het zandvlak. */
+    mix-blend-mode: multiply;
+  }
+
+  /* Keurmerk rechtsonder op de fototegel, tegenover de aanbiedingsbadges. */
+  .tw-collection-row__award {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    width: 57px;
+    height: 80px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .tw-collection-row__badges {
+    position: absolute;
+    left: 24px;
+    top: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tw-collection-row__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 12px;
+    border-radius: var(--tw-radius-round);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  /* :not(.is-dark) geeft deze regel twee klassen specificiteit, zodat hij
+     betrouwbaar wint; .is-dark krijgt zijn kleuren via de color-scheme
+     klasse op het element zelf (tw-natural-blue), geen eigen regel nodig. */
+  .tw-collection-row__badge:not(.is-dark) {
+    background: var(--tw-bird-blue);
+    color: var(--tw-text-inverse);
+  }
+
+  .tw-collection-row__info {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+    width: 100%;
+  }
+
+  .tw-collection-row__content {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    width: 100%;
+  }
+
+  .tw-collection-row__details {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .tw-collection-row__rating {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .tw-collection-row__stars {
+    display: flex;
+    align-items: center;
+  }
+
+  .tw-collection-row__star {
+    display: block;
+    width: 16px;
+    height: 16px;
+    margin-right: -2px;
+  }
+
+  .tw-collection-row__star:last-child {
+    margin-right: 0;
+  }
+
+  .tw-collection-row__star svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .tw-collection-row__rating-value {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 600;
+    color: var(--tw-text-body);
+    white-space: nowrap;
+  }
+
+  .tw-collection-row__name-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+  }
+
+  .tw-collection-row__name {
+    margin: 0;
+    width: 100%;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h6);
+    line-height: var(--tw-h6-lh);
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--tw-text-body);
+    overflow: hidden;
+    display: -webkit-box;
+    /* Twee regels: productnamen als "TS2 Performance Stoomreiniger" pasten
+       niet op één regel en werden overal afgekapt (merchant 19-08). De
+       gereserveerde hoogte houdt prijs en knop op één lijn tussen kaarten. */
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    min-height: calc(2 * var(--tw-h6-lh));
+  }
+
+  .tw-collection-row__description {
+    margin: 0;
+    width: 100%;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    /* het ontwerp: hardcoded #6b6b6b, wijkt af van --tw-text-muted (#707070). */
+    color: #6b6b6b;
+    overflow: hidden;
+    display: -webkit-box;
+    /* Twee regels, zodat de korte omschrijving volledig te lezen is in plaats
+       van halverwege af te breken. */
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    min-height: calc(2 * var(--tw-body-sm-lh));
+  }
+
+  .tw-collection-row__price {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  /* Doorgestreept op klantverzoek (21-08-2026); het ontwerp tekende de oude
+     prijs zonder streep. */
+  .tw-collection-row__price-compare {
+    font-family: var(--tw-font-body);
+    font-size: 13px;
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 400;
+    color: var(--tw-text-muted);
+    text-decoration: line-through;
+  }
+
+  .tw-collection-row__price-current {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: var(--tw-text-body);
+  }
+
+  .tw-collection-row__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 24px;
+    /* het ontwerp: 16px afronding, geen token-tegenhanger (--tw-radius-lg is 8px). */
+    border-radius: 16px;
+    background: var(--tw-almost-black);
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: filter 0.2s ease;
+  }
+
+  .tw-collection-row__button:hover {
+    filter: brightness(1.3);
+  }
+
+  .tw-collection-row__button:focus-visible {
+    outline: 2px solid var(--tw-bird-blue);
+    outline-offset: 3px;
+  }
+
+  .tw-collection-row__empty {
+    flex: 0 0 auto;
+    width: 480px;
+    max-width: calc(100% - 1px);
+    min-height: 416px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 32px;
+    border-radius: var(--tw-radius-lg);
+  }
+
+  .tw-collection-row__empty-text {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    color: var(--tw-text-muted);
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-collection-row {
+      row-gap: 40px;
+    }
+
+    .tw-collection-row__heading {
+      flex: 0 0 100%;
+      /* Volgt de gedeelde mobiele kop-token (merchant-besluit 19-08: mobiel
+         compacter, de vaste 40/48 uit het ontwerp is losgelaten). */
+      font-size: var(--tw-h2);
+      line-height: var(--tw-h2-lh);
+      letter-spacing: 0.4px;
+    }
+
+    .tw-collection-row__tabs {
+      order: 2;
+      justify-content: flex-start;
+    }
+
+    .tw-collection-row__track-wrap {
+      order: 3;
+    }
+
+    /* Zelfde eindstand als de productrij en de subcategoriestrook: er past maar
+       één kaart in beeld, dus de scroll moet stoppen met de laatste kaart op de
+       contentlijn (x = gutter) en niet met een strook van de vorige ernaast.
+       De spacer is daarom de hele resterende breedte; de gap van 16 telt mee. */
+    .tw-collection-row .tw-collection-row__track::after {
+      flex-basis: calc(100% - var(--tw-gutter) - 318px - 16px);
+    }
+
+    /* het ontwerp zet de pijlen op mobiel linksonder (x=20/76), niet
+       gecentreerd — net als de subcategoriestrook en de upsell. */
+    .tw-collection-row__nav {
+      order: 4;
+      flex: 0 0 100%;
+      justify-content: flex-start;
+      padding-inline: var(--tw-gutter);
+    }
+
+    /* ontwerp-mobiel: Name-frame is 233x40 (h6 20px/20px + description 20px),
+       tegenover 233x48 op desktop (h6 20px/28px). Alleen hier lokaal
+       vastgezet, --tw-h6-lh blijft ongemoeid. */
+    .tw-collection-row__name {
+      line-height: 20px;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (function () {
+    function initCollectionRow(root) {
+      var track = root.querySelector('[data-tw-collection-row-track]');
+      var prevBtn = root.querySelector('[data-tw-collection-row-prev]');
+      var nextBtn = root.querySelector('[data-tw-collection-row-next]');
+      var tabs = root.querySelectorAll('[data-tw-collection-row-tab]');
+      var cards = root.querySelectorAll('[data-tw-collection-row-card]');
+
+      function visibleCards() {
+        var result = [];
+        cards.forEach(function (card) {
+          if (!card.hasAttribute('hidden')) result.push(card);
+        });
+        return result;
+      }
+
+      function step() {
+        var visible = visibleCards();
+        var card = visible[0];
+        if (!track || !card) return track ? track.clientWidth : 0;
+        var style = window.getComputedStyle(track);
+        var gap = parseFloat(style.columnGap || style.gap || '16') || 16;
+        return card.getBoundingClientRect().width + gap;
+      }
+
+      function updateButtons() {
+        if (!track || !prevBtn || !nextBtn) return;
+        var max = track.scrollWidth - track.clientWidth;
+        prevBtn.disabled = track.scrollLeft <= 1;
+        nextBtn.disabled = max <= 1 || track.scrollLeft >= max - 1;
+      }
+
+      function applyFilter(tabId) {
+        cards.forEach(function (card) {
+          var cardTab = card.getAttribute('data-tw-tab');
+          var matches = cardTab === null || cardTab === tabId;
+          if (matches) {
+            card.removeAttribute('hidden');
+          } else {
+            card.setAttribute('hidden', '');
+          }
+        });
+        if (track) track.scrollTo({ left: 0 });
+        updateButtons();
+      }
+
+      if (prevBtn && track) {
+        prevBtn.addEventListener('click', function () {
+          track.scrollBy({ left: -step(), behavior: 'smooth' });
+        });
+      }
+
+      if (nextBtn && track) {
+        nextBtn.addEventListener('click', function () {
+          track.scrollBy({ left: step(), behavior: 'smooth' });
+        });
+      }
+
+      if (track) {
+        track.addEventListener('scroll', updateButtons, { passive: true });
+        window.addEventListener('resize', updateButtons);
+      }
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          tabs.forEach(function (t) {
+            t.classList.remove('is-active');
+            t.setAttribute('aria-selected', 'false');
+          });
+          tab.classList.add('is-active');
+          tab.setAttribute('aria-selected', 'true');
+          applyFilter(tab.getAttribute('data-tab-id'));
+        });
+      });
+
+      updateButtons();
+    }
+
+    document.querySelectorAll('.tw-collection-row').forEach(initCollectionRow);
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Collection row",
+  "tag": "section",
+  "class": "shopify-section--tw-collection-row",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Kleurenschema",
+      "default": "tw-page"
+    },
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Kop",
+      "default": "Shop onze collectie"
+    },
+    {
+      "type": "header",
+      "content": "Product rating"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_rating",
+      "label": "Sterren op de productkaarten tonen",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "default_rating",
+      "label": "Fallback rating",
+      "info": "Gebruikt zolang een product nog geen Loox-reviews heeft.",
+      "min": 0,
+      "max": 5,
+      "step": 0.1,
+      "default": 4.6
+    },
+    {
+      "type": "header",
+      "content": "Carousel"
+    },
+    {
+      "type": "text",
+      "id": "prev_label",
+      "label": "Label vorige-knop (voorlezers)",
+      "default": "Vorige"
+    },
+    {
+      "type": "text",
+      "id": "next_label",
+      "label": "Label volgende-knop (voorlezers)",
+      "default": "Volgende"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "tab",
+      "name": "Filter tab",
+      "settings": [
+        {
+          "type": "text",
+          "id": "label",
+          "label": "Label",
+          "default": "Categorie"
+        },
+        {
+          "type": "collection",
+          "id": "collection",
+          "label": "Collection",
+          "info": "Toont producten uit deze collectie. Leeg: de Productkaart-blokken hieronder."
+        },
+        {
+          "type": "product_list",
+          "id": "products",
+          "label": "Products",
+          "limit": 12,
+          "info": "Wint van de collectie. Handig zolang de bijbehorende collectie nog niet bestaat."
+        },
+        {
+          "type": "range",
+          "id": "products_count",
+          "label": "Aantal producten",
+          "min": 2,
+          "max": 16,
+          "step": 1,
+          "default": 8,
+          "info": "Alleen gebruikt met een gekozen collectie."
+        },
+        {
+          "type": "text",
+          "id": "category",
+          "label": "Category value",
+          "info": "Alleen zonder gekozen collectie. Moet gelijk zijn aan de categorie op de Productkaart-blokken die deze tab toont. Leeg: alle blokken."
+        },
+        {
+          "type": "checkbox",
+          "id": "default_active",
+          "label": "Active by default",
+          "default": false
+        }
+      ]
+    },
+    {
+      "type": "product",
+      "name": "Product card",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Afbeelding"
+        },
+        {
+          "type": "text",
+          "id": "image_fallback",
+          "label": "Fallback asset",
+          "info": "Bestandsnaam in de theme-bestanden; alleen gebruikt zolang er geen afbeelding is gekozen.",
+          "default": "tw-collection-row-product-1.png"
+        },
+        {
+          "type": "text",
+          "id": "category",
+          "label": "Category value",
+          "info": "Moet gelijk zijn aan de categorie van een tab. Alleen voor tabs zonder collectie."
+        },
+        {
+          "type": "header",
+          "content": "Content"
+        },
+        {
+          "type": "text",
+          "id": "name",
+          "label": "Productnaam",
+          "default": "{Product Name}"
+        },
+        {
+          "type": "textarea",
+          "id": "description",
+          "label": "Short description",
+          "default": "{Short product marketing description}"
+        },
+        {
+          "type": "range",
+          "id": "rating",
+          "label": "Rating",
+          "min": 0,
+          "max": 5,
+          "step": 0.1,
+          "default": 4.6
+        },
+        {
+          "type": "header",
+          "content": "Price"
+        },
+        {
+          "type": "text",
+          "id": "price",
+          "label": "Price",
+          "default": "€ 109,95"
+        },
+        {
+          "type": "text",
+          "id": "compare_at_price",
+          "label": "Compare-at price",
+          "info": "Leeg: geen doorgestreepte prijs."
+        },
+        {
+          "type": "header",
+          "content": "Badges"
+        },
+        {
+          "type": "text",
+          "id": "badge_1_label",
+          "label": "Label 1",
+          "default": "Bestseller"
+        },
+        {
+          "type": "select",
+          "id": "badge_1_style",
+          "label": "Stijl label 1",
+          "options": [
+            { "value": "default", "label": "Default (blue)" },
+            { "value": "dark", "label": "Dark (natural blue)" }
+          ],
+          "default": "default"
+        },
+        {
+          "type": "text",
+          "id": "badge_2_label",
+          "label": "Label 2",
+          "info": "Optioneel, bijvoorbeeld een kortingspercentage."
+        },
+        {
+          "type": "select",
+          "id": "badge_2_style",
+          "label": "Stijl label 2",
+          "options": [
+            { "value": "default", "label": "Default (blue)" },
+            { "value": "dark", "label": "Dark (natural blue)" }
+          ],
+          "default": "dark"
+        },
+        {
+          "type": "header",
+          "content": "Knop"
+        },
+        {
+          "type": "text",
+          "id": "button_label",
+          "label": "Knoptekst",
+          "default": "Shop nu"
+        },
+        {
+          "type": "url",
+          "id": "button_url",
+          "label": "Knoplink"
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Collection row",
+      "blocks": [
+        { "type": "tab", "settings": { "label": "Stoomreinigers", "collection": "stoomreinigers", "category": "stoomreinigers" } },
+        { "type": "tab", "settings": { "label": "Schoonmaak sprays", "category": "schoonmaak-sprays", "default_active": true } },
+        { "type": "tab", "settings": { "label": "Accessoires", "collection": "accessoires", "category": "accessoires" } },
+        { "type": "tab", "settings": { "label": "Kledingstomers", "category": "kledingstomers" } },
+        {
+          "type": "product",
+          "settings": {
+            "image_fallback": "tw-collection-row-product-1.png",
+            "category": "schoonmaak-sprays",
+            "name": "{Product Name}",
+            "description": "{Short product marketing description}",
+            "rating": 4.6,
+            "price": "€ 109,95",
+            "badge_1_label": "Bestseller",
+            "badge_1_style": "default"
+          }
+        },
+        {
+          "type": "product",
+          "settings": {
+            "image_fallback": "tw-collection-row-product-2.png",
+            "category": "schoonmaak-sprays",
+            "name": "{Product Name}",
+            "description": "{Short product marketing description}",
+            "rating": 4.6,
+            "price": "€ 109,95",
+            "compare_at_price": "€ 130,95",
+            "badge_1_label": "Sale",
+            "badge_1_style": "default",
+            "badge_2_label": "-30%",
+            "badge_2_style": "dark"
+          }
+        },
+        {
+          "type": "product",
+          "settings": {
+            "image_fallback": "tw-collection-row-product-3.png",
+            "category": "schoonmaak-sprays",
+            "name": "{Product Name}",
+            "description": "{Short product marketing description}",
+            "rating": 4.6,
+            "price": "€ 109,95",
+            "badge_1_label": "Bestseller",
+            "badge_1_style": "default"
+          }
+        },
+        {
+          "type": "product",
+          "settings": {
+            "image_fallback": "tw-collection-row-product-4.png",
+            "category": "schoonmaak-sprays",
+            "name": "{Product Name}",
+            "description": "{Short product marketing description}",
+            "rating": 4.6,
+            "price": "€ 109,95",
+            "badge_1_label": "Bestseller",
+            "badge_1_style": "default"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

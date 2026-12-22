@@ -1,0 +1,650 @@
+{%- liquid
+  assign logo = section.settings.logo
+  assign fb_logo = section.settings.logo_fallback | default: 'tw-footer-brand-logo.svg'
+  assign newsletter_form_id = 'tw-footer-newsletter-' | append: section.id
+-%}
+
+<footer class="tw-footer color-scheme color-scheme--{{ section.settings.color_scheme.id }}" {{ section.shopify_attributes }}>
+  <div class="tw-footer__top">
+    <div class="tw-footer__brand">
+      {%- if section.settings.tagline != blank -%}
+        <p class="tw-footer__tagline">{{ section.settings.tagline | escape | newline_to_br }}</p>
+      {%- endif -%}
+
+      {%- if section.settings.show_socials -%}
+        {%- render 'social-media' -%}
+      {%- endif -%}
+    </div>
+
+    {%- if section.settings.show_newsletter -%}
+      <div class="tw-footer__newsletter">
+        {%- if section.settings.newsletter_heading != blank -%}
+          <p class="tw-footer__newsletter-heading">{{ section.settings.newsletter_heading }}</p>
+        {%- endif -%}
+
+        {%- form 'customer', id: newsletter_form_id, class: 'tw-footer__newsletter-form' -%}
+          {%- if form.posted_successfully? -%}
+            {%- assign success_message = 'general.newsletter.subscribed_successfully' | t -%}
+            {%- render 'banner', content: success_message, status: 'success', text_alignment: 'center' -%}
+          {%- else -%}
+            {%- if form.errors -%}
+              {%- capture error_message -%}{{ form.errors.translated_fields['email'] }} {{ form.errors.messages['email'] }}{%- endcapture -%}
+              {%- render 'banner', content: error_message, status: 'error', text_alignment: 'center' -%}
+            {%- endif -%}
+
+            <input type="hidden" name="contact[tags]" value="newsletter">
+            <input class="tw-footer__newsletter-input"
+                   type="email"
+                   name="contact[email]"
+                   autocomplete="email"
+                   enterkeyhint="send"
+                   required
+                   aria-label="{{ section.settings.newsletter_placeholder | escape }}"
+                   placeholder="{{ section.settings.newsletter_placeholder | escape }}">
+            <button type="submit" class="tw-footer__newsletter-submit">
+              {{ section.settings.newsletter_button_label }}
+            </button>
+          {%- endif -%}
+        {%- endform -%}
+      </div>
+    {%- endif -%}
+  </div>
+
+  <div class="tw-footer__sitemap">
+    {%- if section.blocks.size > 0 -%}
+      <div class="tw-footer__lists">
+        {%- for block in section.blocks -%}
+          {%- liquid
+            assign menu = block.settings.menu
+            assign has_menu = false
+            if menu != blank and menu.links.size > 0
+              assign has_menu = true
+            endif
+          -%}
+
+          <div class="tw-footer__list" {{ block.shopify_attributes }}>
+            {%- if block.settings.title != blank -%}
+              <p class="tw-footer__list-title">{{ block.settings.title }}</p>
+            {%- endif -%}
+
+            {%- if has_menu -%}
+              <ul class="tw-footer__list-links unstyled-list" role="list">
+                {%- for link in menu.links -%}
+                  <li><a href="{{ link.url }}" class="tw-footer__list-link">{{ link.title }}</a></li>
+                {%- endfor -%}
+              </ul>
+            {%- elsif block.settings.fallback_links != blank -%}
+              <ul class="tw-footer__list-links unstyled-list" role="list">
+                {%- assign fallback_lines = block.settings.fallback_links | newline_to_br | strip_newlines | split: '<br />' -%}
+                {%- for line in fallback_lines -%}
+                  {%- assign line = line | strip -%}
+                  {%- if line != blank -%}
+                    {%- assign is_new = false -%}
+                    {%- assign last_char = line | slice: -1, 1 -%}
+                    {%- if last_char == '*' -%}
+                      {%- assign is_new = true -%}
+                      {%- assign trimmed_length = line.size | minus: 1 -%}
+                      {%- assign line = line | slice: 0, trimmed_length | strip -%}
+                    {%- endif -%}
+                    <li class="tw-footer__list-item">
+                      <span class="tw-footer__list-link">{{ line }}</span>
+                      {%- if is_new -%}
+                        <span class="tw-footer__badge">New</span>
+                      {%- endif -%}
+                    </li>
+                  {%- endif -%}
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+          </div>
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+
+    {%- if section.settings.show_language_selector -%}
+      <div class="tw-footer__language">
+        {%- render 'localization-selector', type: 'country', show_country_flag: true, id_prefix: 'tw-footer' -%}
+      </div>
+    {%- endif -%}
+  </div>
+
+  <div class="tw-footer__bottom">
+    {%- if section.settings.show_payment_icons and shop.enabled_payment_types.size > 0 -%}
+      <ul class="tw-footer__payments unstyled-list" role="list">
+        {%- for type in shop.enabled_payment_types -%}
+          <li>{{- type | payment_type_svg_tag -}}</li>
+        {%- endfor -%}
+      </ul>
+    {%- endif -%}
+
+    <div class="tw-footer__logo">
+      {%- if logo != blank -%}
+        <img src="{{ logo | image_url: width: 400 }}" width="{{ logo.width }}" height="{{ logo.height }}"
+             alt="{{ shop.name | escape }}" loading="lazy" decoding="async">
+      {%- else -%}
+        <img src="{{ fb_logo | asset_url }}" width="179" height="15" alt="{{ shop.name | escape }}" loading="lazy" decoding="async">
+      {%- endif -%}
+    </div>
+  </div>
+</footer>
+
+{% stylesheet %}
+  /* ontwerp-achtergrond is Brand/Almost-Black (#232728), zonder scheme-tegenhanger.
+     --tw-almost-black is al beschikbaar als accent-variabele in tw-tokens.liquid. */
+  .tw-footer {
+    background: var(--tw-almost-black);
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    /* het ontwerp geeft de hele sectie (naast de eigen pb van .tw-footer__bottom)
+       nog een extra onderrand mee. */
+    padding-bottom: 40px;
+  }
+
+  .tw-footer a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .tw-footer ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* ---------------------------------------------------------------- Top */
+  .tw-footer__top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 40px;
+    padding: 120px var(--tw-gutter) 40px;
+  }
+
+  .tw-footer__brand {
+    grid-column: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 40px;
+  }
+
+  .tw-footer__tagline {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-weight: 600;
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    letter-spacing: 0.4px;
+  }
+
+  .tw-footer__brand .social-media {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .tw-footer__newsletter {
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 24px;
+  }
+
+  .tw-footer__newsletter-heading {
+    margin: 0;
+    width: 100%;
+    font-family: var(--tw-font-heading);
+    font-weight: 600;
+    font-size: var(--tw-h5);
+    line-height: var(--tw-h5-lh);
+    letter-spacing: 0.24px;
+  }
+
+  .tw-footer__newsletter-form {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    height: 64px;
+    padding: 16px 16px 16px 24px;
+    /* Alpha-overlay specifiek voor deze donkere footer, geen tegenhanger in tokens. */
+    background: rgba(255, 255, 255, 0.1);
+    /* het ontwerp toont hier 4px, afwijkend van --tw-radius-lg (8px). */
+    border-radius: 4px;
+  }
+
+  .tw-footer__newsletter-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+  }
+
+  .tw-footer__newsletter-input::placeholder {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .tw-footer__newsletter-input:focus-visible {
+    outline: none;
+  }
+
+  .tw-footer__newsletter-submit {
+    flex: 0 0 auto;
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .tw-footer__newsletter-submit:focus-visible {
+    outline: 2px solid var(--tw-text-inverse);
+    outline-offset: 3px;
+  }
+
+  /* ------------------------------------------------------------- Sitemap */
+  .tw-footer__sitemap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 40px;
+    padding: 0 var(--tw-gutter);
+  }
+
+  .tw-footer__lists {
+    grid-column: 2;
+    /* Expliciet dezelfde grid-row als .tw-footer__language: zonder dit plaatst
+       de auto-placement de kolommen op twee rijen omdat kolom 2 (dit element)
+       vóór kolom 1 in de DOM-volgorde staat. */
+    grid-row: 1;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 40px;
+    width: 100%;
+    padding-top: 40px;
+    padding-bottom: 40px;
+    /* Alpha-overlay specifiek voor deze donkere footer, geen tegenhanger in tokens. */
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .tw-footer__list {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .tw-footer__list-title {
+    margin: 0;
+    color: var(--tw-text-muted);
+    font-family: var(--tw-font-body);
+    font-weight: 500;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    white-space: nowrap;
+  }
+
+  .tw-footer__list-links {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .tw-footer__list-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tw-footer__list-link {
+    font-family: var(--tw-font-body);
+    font-weight: 500;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    white-space: nowrap;
+  }
+
+  .tw-footer__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+    background: var(--tw-bird-blue);
+    /* het ontwerp toont hier 4px, afwijkend van --tw-radius-lg (8px). */
+    border-radius: 4px;
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-weight: 400;
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    white-space: nowrap;
+  }
+
+  .tw-footer__language {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: flex-start;
+    padding-top: 40px;
+    /* Alpha-overlay specifiek voor deze donkere footer, geen tegenhanger in tokens. */
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  /* De localization-selector snippet levert knop + popover; hier alleen de
+     knop een pil-vorm geven zoals in het ontwerp (rand + ronde hoeken). */
+  .tw-footer__language :where(button) {
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: var(--tw-radius-round);
+    padding: 16px 24px;
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+  }
+
+  .tw-footer__language .country-flag {
+    width: 20px;
+    height: 15px;
+    border-radius: 2px;
+  }
+
+  /* ------------------------------------------------------------- Bottom */
+  .tw-footer__bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 40px;
+    padding: 0 var(--tw-gutter) 40px;
+  }
+
+  .tw-footer__payments {
+    grid-column: 2;
+    /* Zie toelichting bij .tw-footer__lists: voorkomt dat deze kolom op een
+       eigen rij onder .tw-footer__logo terechtkomt. */
+    grid-row: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
+    padding-top: 40px;
+    /* Alpha-overlay specifiek voor deze donkere footer, geen tegenhanger in tokens. */
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .tw-footer__payments svg {
+    display: block;
+    height: 24px;
+    width: auto;
+  }
+
+  .tw-footer__logo {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    padding-top: 40px;
+    /* Alpha-overlay specifiek voor deze donkere footer, geen tegenhanger in tokens. */
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .tw-footer__logo img {
+    display: block;
+    width: auto;
+    height: 24px;
+    max-width: none;
+    max-height: none;
+    /* Theme zet globaal object-fit:cover op img; bij een breder logo dan de
+       geforceerde box knipt dat links/rechts tekst weg. Contain voorkomt dat. */
+    object-fit: contain;
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-footer {
+      padding-bottom: 48px;
+    }
+
+    .tw-footer__top {
+      grid-template-columns: 1fr;
+      padding: 80px var(--tw-gutter) 40px;
+      gap: 40px;
+    }
+
+    .tw-footer__brand,
+    .tw-footer__newsletter {
+      grid-column: 1;
+    }
+
+    /* het ontwerp toont hier 32px/40px, specifiek voor de footer op mobiel —
+       afwijkend van de globale --tw-h3 mobiele override (28px/36px). */
+    .tw-footer__tagline {
+      font-size: 32px;
+      line-height: 40px;
+      letter-spacing: 0.32px;
+    }
+
+    /* Schema-info: "Line breaks are kept on desktop and removed on mobile."
+       De br's blijven in de markup (voor desktop) maar worden hier verborgen
+       zodat de tagline op mobiel als één regel loopt, zoals in het ontwerp. */
+    .tw-footer__tagline br {
+      display: none;
+    }
+
+    /* het ontwerp toont hier line-height 24px, afwijkend van de desktop h5-token
+       (28px) — specifiek voor de newsletter-heading in deze footer op mobiel. */
+    .tw-footer__newsletter-heading {
+      line-height: 24px;
+    }
+
+    .tw-footer__sitemap {
+      grid-template-columns: 1fr;
+      gap: 48px;
+    }
+
+    .tw-footer__lists {
+      grid-column: 1;
+      /* Op één kolom moeten Lists en Language weer normaal onder elkaar
+         auto-plaatsen (op desktop dwingt grid-row:1 ze naast elkaar). */
+      grid-row: auto;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 48px;
+      /* Op mobiel komt de ruimte naar Language uit de flex-gap van
+         .tw-footer__sitemap, niet uit een eigen onderrand hier. */
+      padding-bottom: 0;
+    }
+
+    .tw-footer__language {
+      grid-column: 1;
+      grid-row: auto;
+      /* Als eigen rij (i.p.v. gestretcht naast Lists) heeft dit blok zijn
+         eigen onderrand nodig om op de ontwerp-maat (132px) uit te komen. */
+      padding-bottom: 40px;
+    }
+
+    .tw-footer__bottom {
+      grid-template-columns: 1fr;
+      gap: 48px;
+      /* Op mobiel sluit de laatste rij gelijk af met de sectie; de ruimte
+         eronder komt uit .tw-footer's eigen padding-bottom. */
+      padding-bottom: 0;
+    }
+
+    .tw-footer__payments,
+    .tw-footer__logo {
+      grid-column: 1;
+      grid-row: auto;
+      justify-content: center;
+      width: 100%;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Footer",
+  "tag": "footer",
+  "class": "shopify-section--tw-footer shopify-section--footer",
+  "enabled_on": {
+    "groups": ["footer"]
+  },
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "tw-tech-blue"
+    },
+    {
+      "type": "header",
+      "content": "Brand"
+    },
+    {
+      "type": "textarea",
+      "id": "tagline",
+      "label": "Tagline",
+      "info": "Line breaks are kept on desktop and removed on mobile.",
+      "default": "We inspire you \nto clean"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_socials",
+      "label": "Show social media icons",
+      "info": "Uses the accounts configured under Theme settings > Social media.",
+      "default": true
+    },
+    {
+      "type": "image_picker",
+      "id": "logo",
+      "label": "Logo"
+    },
+    {
+      "type": "text",
+      "id": "logo_fallback",
+      "label": "Logo fallback asset",
+      "info": "Filename in assets/ used when no image is picked.",
+      "default": "tw-footer-brand-logo.svg"
+    },
+    {
+      "type": "header",
+      "content": "Newsletter"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_newsletter",
+      "label": "Show newsletter signup",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "newsletter_heading",
+      "label": "Newsletter heading",
+      "default": "Schrijf je in en ontvang 5% korting op je eerste bestelling!"
+    },
+    {
+      "type": "text",
+      "id": "newsletter_placeholder",
+      "label": "Email field placeholder",
+      "default": "Vul je e-mailadres in"
+    },
+    {
+      "type": "text",
+      "id": "newsletter_button_label",
+      "label": "Submit button label",
+      "default": "Abonneren"
+    },
+    {
+      "type": "header",
+      "content": "Localization"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_language_selector",
+      "label": "Show country/currency selector",
+      "info": "Uses the store's configured markets. Only shows when more than one is available.",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Payment methods"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_payment_icons",
+      "label": "Show payment icons",
+      "default": true
+    }
+  ],
+  "blocks": [
+    {
+      "type": "menu_column",
+      "name": "Link list column",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Column title",
+          "default": "Column title"
+        },
+        {
+          "type": "link_list",
+          "id": "menu",
+          "label": "Menu",
+          "info": "When set, this replaces the fallback links below."
+        },
+        {
+          "type": "textarea",
+          "id": "fallback_links",
+          "label": "Fallback links",
+          "info": "One label per line, used when no menu is selected. End a line with * to show a \"New\" badge."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Footer",
+      "blocks": [
+        {
+          "type": "menu_column",
+          "settings": {
+            "title": "Producten",
+            "fallback_links": "TS Compact handstoomreiniger\nTS1 Stoomreiniger*\nTS2 Performance Stoomreiniger\nAccessoires\nBundels & Bespaar"
+          }
+        },
+        {
+          "type": "menu_column",
+          "settings": {
+            "title": "Shop op activiteit",
+            "fallback_links": "Badkamer\nToilet\nSlaapkamer\nKeuken\nMeubels\nKleding\nWoonkamer"
+          }
+        },
+        {
+          "type": "menu_column",
+          "settings": {
+            "title": "Klantenservice",
+            "fallback_links": "Verzending & Levering\nRetouren & Ruilen\nVeel gestelde vragen\nAlgemene voorwaarden\nPrivacy verklaring"
+          }
+        },
+        {
+          "type": "menu_column",
+          "settings": {
+            "title": "Over ons",
+            "fallback_links": "Ons verhaal\nDuurzaamheid\nVacatures"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

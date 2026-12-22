@@ -1041,7 +1041,9 @@ var ScrollCarousel = class extends HTMLElement {
     return this.hasAttribute("adaptive-height");
   }
   get isScrollable() {
-    return this.scrollWidth !== this.clientWidth || this.scrollHeight !== this.clientHeight;
+    const differenceWidth = this.scrollWidth - this.clientWidth;
+    const differenceHeight = this.scrollHeight - this.clientHeight;
+    return differenceWidth > 1 || differenceHeight > 1;
   }
   /**
    * -------------------------------------------------------------------------------------------------------------------
@@ -2147,7 +2149,7 @@ if (!window.customElements.get("collection-layout-selector-button")) {
 // js/common/overlay/dialog-element.js
 import { animate as animate4, FocusTrap, Delegate as Delegate2 } from "vendor";
 var lockLayerCount = 0;
-var _isLocked, _delegate2, _focusLeaveDelegate, _abortController6, _focusTrap, _isTransitioningToState, _originalParentBeforeAppend, _DialogElement_instances, allowOutsideClick_fn, allowOutsideClickTouch_fn, allowOutsideClickMouse_fn, onActivatorClicked_fn, onActivatorPointerEnter_fn, updateSlotVisibility_fn;
+var _isLocked, _delegate2, _focusLeaveDelegate, _abortController6, _focusTrap, _isTransitioningToState, _originalParentBeforeAppend, _pendingAnimationControls, _DialogElement_instances, allowOutsideClick_fn, allowOutsideClickTouch_fn, allowOutsideClickMouse_fn, onActivatorClicked_fn, onActivatorPointerEnter_fn, updateSlotVisibility_fn;
 var DialogElement = class extends HTMLElement {
   constructor() {
     super();
@@ -2159,6 +2161,7 @@ var DialogElement = class extends HTMLElement {
     __privateAdd(this, _focusTrap);
     __privateAdd(this, _isTransitioningToState);
     __privateAdd(this, _originalParentBeforeAppend);
+    __privateAdd(this, _pendingAnimationControls);
     this.setAttribute("role", "dialog");
     if (this.shadowDomTemplate) {
       this.attachShadow({ mode: "open" }).appendChild(this.shadowDomTemplate.content.cloneNode(true));
@@ -2217,6 +2220,7 @@ var DialogElement = class extends HTMLElement {
       return Promise.resolve();
     }
     __privateSet(this, _isTransitioningToState, "open");
+    __privateGet(this, _pendingAnimationControls)?.cancel();
     this.controls.forEach((activator2) => activator2.setAttribute("aria-expanded", "true"));
     this.setAttribute("open", "");
     if (conditionToFulfill) {
@@ -2231,10 +2235,12 @@ var DialogElement = class extends HTMLElement {
       document.body.append(this);
     }
     const animationControls = this.createEnterAnimationControls();
+    __privateSet(this, _pendingAnimationControls, animationControls);
     if (!animate25) {
       animationControls.complete();
     }
     animationControls.then(() => {
+      __privateSet(this, _pendingAnimationControls, null);
       this.dispatchEvent(new CustomEvent("dialog:after-show", { detail: { activator } }));
       __privateSet(this, _isTransitioningToState, null);
     });
@@ -2258,11 +2264,14 @@ var DialogElement = class extends HTMLElement {
       return Promise.resolve();
     }
     __privateSet(this, _isTransitioningToState, "close");
+    __privateGet(this, _pendingAnimationControls)?.cancel();
     this.controls.forEach((activator) => activator.setAttribute("aria-expanded", "false"));
     this.removeAttribute("open");
     this.dispatchEvent(new CustomEvent("dialog:before-hide"));
     const hideTransitionPromise = this.createLeaveAnimationControls();
+    __privateSet(this, _pendingAnimationControls, hideTransitionPromise);
     hideTransitionPromise.then(() => {
+      __privateSet(this, _pendingAnimationControls, null);
       if (this.parentElement === document.body && __privateGet(this, _originalParentBeforeAppend)) {
         if (document.getElementById(this.id) !== this) {
           return this.remove();
@@ -2451,6 +2460,7 @@ _abortController6 = new WeakMap();
 _focusTrap = new WeakMap();
 _isTransitioningToState = new WeakMap();
 _originalParentBeforeAppend = new WeakMap();
+_pendingAnimationControls = new WeakMap();
 _DialogElement_instances = new WeakSet();
 /**
  * If "clickOutsideDeactivates" is true, then this listener will be called on every click outside the element. This
@@ -2861,6 +2871,16 @@ document.addEventListener("facet:update", async (event) => {
   } catch (e) {
   }
 });
+
+// js/common/facets/sort-by-popover.js
+var SortByPopover = class extends Popover {
+  get shouldAppendToBody() {
+    return false;
+  }
+};
+if (!window.customElements.get("sort-by-popover")) {
+  window.customElements.define("sort-by-popover", SortByPopover);
+}
 
 // js/common/feedback/progress-bar.js
 import { inView as inView5, scroll } from "vendor";
@@ -4587,24 +4607,33 @@ if (!window.customElements.get("predictive-search")) {
 
 // js/common/typography/button.js
 import { animate as animate9, animateSequence as animateSequence7 } from "vendor";
-var _isLoading, _ButtonContent_instances, startHoverEffect_fn, finishHoverEffect_fn, onObserveAttributes_fn, onLoadingChanged_fn;
+var _isLoading, _mutationObserver2, _abortController11, _ButtonContent_instances, startHoverEffect_fn, finishHoverEffect_fn, onObserveAttributes_fn, onLoadingChanged_fn;
 var ButtonContent = class extends HTMLElement {
   constructor() {
     super();
     __privateAdd(this, _ButtonContent_instances);
     __privateAdd(this, _isLoading, false);
-    const mutationObserver = new MutationObserver(__privateMethod(this, _ButtonContent_instances, onObserveAttributes_fn).bind(this));
-    mutationObserver.observe(this.parentElement, { attributes: true, attributeFilter: ["aria-busy"], attributeOldValue: true });
-    if (this.hasAttribute("rotated-text") && matchesMediaQuery("supports-hover") && matchesMediaQuery("motion-safe")) {
-      this.parentElement.addEventListener("mouseenter", __privateMethod(this, _ButtonContent_instances, startHoverEffect_fn).bind(this));
-      this.parentElement.addEventListener("mouseleave", __privateMethod(this, _ButtonContent_instances, finishHoverEffect_fn).bind(this));
-    }
+    __privateAdd(this, _mutationObserver2);
+    __privateAdd(this, _abortController11);
+    __privateSet(this, _mutationObserver2, new MutationObserver(__privateMethod(this, _ButtonContent_instances, onObserveAttributes_fn).bind(this)));
   }
   connectedCallback() {
     this.style.transform = "";
+    __privateGet(this, _mutationObserver2).observe(this.parentElement, { attributes: true, attributeFilter: ["aria-busy"], attributeOldValue: true });
+    __privateSet(this, _abortController11, new AbortController());
+    if (this.hasAttribute("rotated-text") && matchesMediaQuery("supports-hover") && matchesMediaQuery("motion-safe")) {
+      this.parentElement.addEventListener("mouseenter", __privateMethod(this, _ButtonContent_instances, startHoverEffect_fn).bind(this), { signal: __privateGet(this, _abortController11).signal });
+      this.parentElement.addEventListener("mouseleave", __privateMethod(this, _ButtonContent_instances, finishHoverEffect_fn).bind(this), { signal: __privateGet(this, _abortController11).signal });
+    }
+  }
+  disconnectedCallback() {
+    __privateGet(this, _mutationObserver2).disconnect();
+    __privateGet(this, _abortController11).abort();
   }
 };
 _isLoading = new WeakMap();
+_mutationObserver2 = new WeakMap();
+_abortController11 = new WeakMap();
 _ButtonContent_instances = new WeakSet();
 startHoverEffect_fn = function() {
   if (__privateGet(this, _isLoading)) {
@@ -5349,32 +5378,32 @@ if (!window.customElements.get("featured-collections-tabs")) {
 
 // js/sections/header.js
 import { animate as animate15, animateSequence as animateSequence8, stagger as stagger3, frame, Delegate as Delegate9 } from "vendor";
-var _headerTrackerIntersectionObserver, _abortController11, _scrollYTrackingPosition, _isVisible2, _Header_instances, onHeaderTrackerIntersection_fn, detectMousePosition_fn, detectScrollDirection_fn, setVisibility_fn;
+var _headerTrackerIntersectionObserver, _abortController12, _scrollYTrackingPosition, _isVisible2, _Header_instances, onHeaderTrackerIntersection_fn, detectMousePosition_fn, detectScrollDirection_fn, setVisibility_fn;
 var Header = class extends HTMLElement {
   constructor() {
     super(...arguments);
     __privateAdd(this, _Header_instances);
     __privateAdd(this, _headerTrackerIntersectionObserver, new IntersectionObserver(__privateMethod(this, _Header_instances, onHeaderTrackerIntersection_fn).bind(this)));
-    __privateAdd(this, _abortController11);
+    __privateAdd(this, _abortController12);
     __privateAdd(this, _scrollYTrackingPosition, 0);
     __privateAdd(this, _isVisible2, true);
   }
   connectedCallback() {
-    __privateSet(this, _abortController11, new AbortController());
+    __privateSet(this, _abortController12, new AbortController());
     __privateGet(this, _headerTrackerIntersectionObserver).observe(document.getElementById("header-scroll-tracker"));
     if (this.hasAttribute("hide-on-scroll")) {
-      window.addEventListener("scroll", throttle(__privateMethod(this, _Header_instances, detectScrollDirection_fn).bind(this)), { signal: __privateGet(this, _abortController11).signal, passive: true });
-      window.addEventListener("pointermove", __privateMethod(this, _Header_instances, detectMousePosition_fn).bind(this), { signal: __privateGet(this, _abortController11).signal });
+      window.addEventListener("scroll", throttle(__privateMethod(this, _Header_instances, detectScrollDirection_fn).bind(this)), { signal: __privateGet(this, _abortController12).signal, passive: true });
+      window.addEventListener("pointermove", __privateMethod(this, _Header_instances, detectMousePosition_fn).bind(this), { signal: __privateGet(this, _abortController12).signal });
     }
-    document.addEventListener("header:allow-transparent-header", () => this.classList.remove("is-solid"), { signal: __privateGet(this, _abortController11).signal });
-    document.addEventListener("header:disable-transparent-header", () => this.classList.add("is-solid"), { signal: __privateGet(this, _abortController11).signal });
+    document.addEventListener("header:allow-transparent-header", () => this.classList.remove("is-solid"), { signal: __privateGet(this, _abortController12).signal });
+    document.addEventListener("header:disable-transparent-header", () => this.classList.add("is-solid"), { signal: __privateGet(this, _abortController12).signal });
   }
   disconnectedCallback() {
-    __privateGet(this, _abortController11).abort();
+    __privateGet(this, _abortController12).abort();
   }
 };
 _headerTrackerIntersectionObserver = new WeakMap();
-_abortController11 = new WeakMap();
+_abortController12 = new WeakMap();
 _scrollYTrackingPosition = new WeakMap();
 _isVisible2 = new WeakMap();
 _Header_instances = new WeakSet();
@@ -6704,6 +6733,7 @@ export {
   ShareButton,
   ShippingEstimator,
   Slideshow,
+  SortByPopover,
   SplitLines,
   Tabs,
   TestimonialsCarousel,

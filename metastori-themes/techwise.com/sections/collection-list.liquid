@@ -20,18 +20,518 @@
     }
   </style>
 
-  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }} {% if section.settings.techweise_style != 'off' %}tw-collist-section--{{ section.settings.techweise_style }}{% endif %}">
     <div class="{% if section.settings.add_horizontal_spacing %}container{% endif %} section-spacing">
-      <div class="section-stack">
-        {% content_for 'block', type: '_section-header', id: 'section-header' %}
+      <div class="section-stack {% if section.settings.techweise_style == 'subcat' %}tw-collist--subcat-wrap{% endif %}">
+        {%- comment -%}
+          Bij de Techweise-stijlen komt de kop uit `techweise_heading`; het
+          static block zou hier anders met zijn eigen defaults renderen
+          ("Header / Use this content to share information...").
+        {%- endcomment -%}
+        {%- if section.settings.techweise_style == 'off' -%}
+          {% content_for 'block', type: '_section-header', id: 'section-header' %}
+        {%- endif -%}
 
-        <div class="collection-list {% unless section.settings.stack_on_mobile %}scroll-area snap-x bleed{% endunless %}">
+        {%- liquid
+          assign tw_kop_stijl = false
+          if section.settings.techweise_style == 'subcat' or section.settings.techweise_style == 'intent'
+            assign tw_kop_stijl = true
+          endif
+        -%}
+        {%- if tw_kop_stijl and section.settings.techweise_heading != blank -%}
+          {%- comment -%}
+            Eigen kop in plaats van het _section-header-block: Shopify weigert
+            dat static block in de template-JSON zodra de sectie een expliciete
+            blocks-lijst heeft.
+          {%- endcomment -%}
+          <h2 class="tw-collist__heading">{{ section.settings.techweise_heading | escape }}</h2>
+        {%- endif -%}
+
+        {%- if tw_kop_stijl and section.blocks.size > 1 -%}
+          {%- comment -%}
+            het ontwerp zet pijlen rechtsboven bij de kop. carousel-prev-button en
+            carousel-next-button zijn theme-componenten; ze sturen de
+            scroll-area hieronder aan via aria-controls.
+          {%- endcomment -%}
+          {%- assign carousel_id = 'collist-' | append: section.id -%}
+          <div class="tw-collist__nav">
+            {%- comment -%}
+              `disabled` staat hier in de markup omdat het theme de staat pas
+              bijwerkt op het eerste scroll-event van de carousel: zonder dit
+              begint de linkerpijl vol terwijl je al helemaal links staat.
+              Daarna neemt het theme het over.
+            {%- endcomment -%}
+            {%- comment -%}
+              Zelfde chevron-assets als de testimonials-pijlen: het ontwerp
+              gebruikt overal dezelfde ronde carouselknop met chevron, niet de
+              theme-pijl met staart.
+            {%- endcomment -%}
+            <carousel-prev-button aria-controls="{{ carousel_id }}">
+              <button type="button" disabled class="tw-collist__arrow" aria-label="{{ 'general.accessibility.previous' | t }}">
+                <img src="{{ 'tw-testimonials-chevron-left.svg' | asset_url }}" alt="" width="8" height="14" loading="lazy">
+              </button>
+            </carousel-prev-button>
+            <carousel-next-button aria-controls="{{ carousel_id }}">
+              <button type="button" class="tw-collist__arrow" aria-label="{{ 'general.accessibility.next' | t }}">
+                <img src="{{ 'tw-testimonials-chevron-right.svg' | asset_url }}" alt="" width="8" height="14" loading="lazy">
+              </button>
+            </carousel-next-button>
+          </div>
+        {%- endif -%}
+
+        {%- comment -%}
+          Bij de subcategoriestrook is dit een <scroll-carousel> en geen <div>.
+          De pijlen hierboven zijn theme-componenten die `carousel.previous()` en
+          `.next()` aanroepen op het element uit hun aria-controls, en ze zetten
+          hun disabled-staat op de edge-events van dat element. Een gewone div
+          heeft die API niet: klikken deed daardoor niets en de knoppen bleven
+          allebei altijd vol. Alleen in deze modus; elders blijft het een div.
+        {%- endcomment -%}
+        {%- comment -%}
+          De tagnaam staat in een variabele omdat `content_for "blocks"` maar één
+          keer in een sectie mag voorkomen: een if/else met twee keer hetzelfde
+          blok geeft "Duplicate entries for content_for blocks".
+        {%- endcomment -%}
+        {%- assign lijst_tag = 'div' -%}
+        {%- if tw_kop_stijl -%}
+          {%- assign lijst_tag = 'scroll-carousel' -%}
+        {%- endif -%}
+        <{{ lijst_tag }} {% if tw_kop_stijl %}id="collist-{{ section.id }}"{% endif %} class="collection-list {% if section.settings.techweise_style != 'off' %}tw-collist tw-collist--{{ section.settings.techweise_style }}{% endif %} {% unless section.settings.stack_on_mobile %}scroll-area snap-x bleed{% endunless %}">
           {%- content_for 'blocks' -%}
-        </div>
+        </{{ lijst_tag }}>
+
+        {%- if section.settings.techweise_style == 'intent' and section.blocks.size > 6 -%}
+          {%- comment -%}
+            het ontwerp: op mobiel staan er zes kaarten in een raster van 2x3
+            met daaronder "Laad meer". Op desktop passen alle kaarten op een rij,
+            dus daar is de knop verborgen (CSS). Het is echt inklappen, geen
+            link: de zevende kaart en verder staan er wel, maar display:none.
+          {%- endcomment -%}
+          <button type="button" class="tw-collist__more" aria-expanded="false">
+            <span>{{ section.settings.techweise_more_label | default: 'Laad meer' | escape }}</span>
+            {%- render 'icon' with 'chevron-down', width: 24 -%}
+          </button>
+        {%- endif -%}
       </div>
     </div>
   </div>
 {%- endif -%}
+
+{% stylesheet %}
+  /* Intent-rij: vijf staande fotokaarten met het label in het beeld en een
+     donkerloop onderin. Vervangt de eerdere icoontegels; alleen actief met de
+     setting "Techweise style". */
+  .collection-list.tw-collist--intent {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Geen zichtbare scrollbalk onder de stroken. Elke andere kaartenrij in de
+     winkel verbergt hem al; deze twee niet, waardoor er op mobiel een grijze
+     balk onder de kaarten stond (gemeld 19-08). */
+  .collection-list.tw-collist--intent,
+  .collection-list.tw-collist--subcat {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .collection-list.tw-collist--intent::-webkit-scrollbar,
+  .collection-list.tw-collist--subcat::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Restant van de icoontegel-variant: rendert alleen bij meer dan zes
+     blocks en blijft daar buiten beeld. */
+  .tw-collist__more {
+    display: none;
+  }
+
+  .collection-list.tw-collist--intent .collection-list__item {
+    display: block;
+    min-width: 0;
+    list-style: none;
+  }
+
+  .collection-list.tw-collist--intent .collection-list__item .content-box {
+    position: relative;
+    display: grid;
+    height: 300px;
+    min-height: 300px;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .collection-list.tw-collist--intent .collection-list__item .content-box__background-media,
+  .collection-list.tw-collist--intent .collection-list__item .content-box img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  /* Donkerloop onderin zodat het witte label leesbaar blijft. */
+  .collection-list.tw-collist--intent .collection-list__item .content-box::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0) 12.6%, rgba(0, 0, 0, 0.4) 81.6%);
+    pointer-events: none;
+  }
+
+  .collection-list.tw-collist--intent .prose {
+    position: relative;
+    z-index: 1;
+    place-self: end start;
+    margin: 0;
+    padding: 0 24px 16px;
+    max-width: none;
+  }
+
+  .collection-list.tw-collist--intent .prose :is(h2, h3, h4, h5, p, .h2, .h3, .h4, .h5) {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-size: 24px;
+    line-height: 28px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: #fff;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  /* De pijlen horen alleen bij de mobiele strook. */
+  .tw-collist-section--intent .tw-collist__nav {
+    display: none;
+  }
+
+  /* De gedeelde kopstijl draagt order en een eigen gutter-inspringing uit de
+     subcategorie-opzet (daar is de strook full-bleed); hier staat de kop in
+     de container en hoort hij gewoon bovenaan. */
+  .tw-collist-section--intent .tw-collist__heading {
+    order: 0;
+    padding-left: 0;
+  }
+
+  /* De sectie hoort op de contentlijn van het ontwerp, niet op de
+     theme-gutter. max-width moet mee los: de theme-container is sinds de
+     compacte schaal begrensd en zou de rij anders 48px naar binnen duwen
+     ten opzichte van de buursecties, die op de volle breedte met
+     tw-gutter-padding werken. */
+  .tw-collist-section--intent .container {
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: var(--tw-gutter);
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp: een scrollende strook van kaarten van 200x300 die op de
+       contentlijn begint en rechts de schermrand uitloopt, met bladerpijlen
+       linksonder. Spacer 4 + gap 16 = de gutter van 20; de scroll-padding
+       legt het snap-punt op diezelfde lijn. */
+    .collection-list.tw-collist--intent {
+      display: flex;
+      gap: 16px;
+      margin-inline: -20px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-padding-inline-start: 20px;
+    }
+
+    .collection-list.tw-collist--intent::before,
+    .collection-list.tw-collist--intent::after {
+      content: '';
+      flex: 0 0 4px;
+    }
+
+    .collection-list.tw-collist--intent > * {
+      flex: 0 0 200px;
+      scroll-snap-align: start;
+    }
+
+    /* Pijlen linksonder, na de strook. */
+    .tw-collist-section--intent .tw-collist__nav {
+      display: flex;
+      order: 10;
+      justify-content: flex-start;
+      align-self: flex-start;
+      gap: 8px;
+      padding: 0;
+    }
+
+    .tw-collist__more {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin: 0 auto;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: rgb(var(--text-color));
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-md);
+      font-weight: 600;
+      line-height: 20px;
+      cursor: pointer;
+    }
+
+    .tw-collist__more svg {
+      width: 24px;
+      height: 24px;
+      transition: transform 0.2s;
+    }
+
+    .tw-collist--intent-open .tw-collist__more svg {
+      transform: rotate(180deg);
+    }
+
+    /* het ontwerp: de kop staat op mobiel op 1 regel van 40/48, niet op de
+       --tw-h2 mobiele schaal (32/40) die hem over twee regels zou breken. */
+    .tw-collist__heading {
+      font-size: 40px;
+      line-height: 48px;
+    }
+
+    .tw-collist-section--subcat .section-spacing {
+      padding-block: 40px;
+    }
+
+    /* Boven 24 (het theme zet 48). Onder 32 in plaats van de 80 uit het
+       ontwerp: met de 16 bovenpadding van de productrij erbij is de afstand
+       van de pijlen tot "Onze bestsellers" nu 48 — was 96, en dat vond de
+       merchant te veel wit (26-08-2026). Desktop houdt 80 (zie onderaan). */
+    .tw-collist-section--intent .section-spacing {
+      padding-block: 24px 32px;
+    }
+
+    /* Let op: de twee regels hierboven zijn de MOBIELE waarden. De desktopwaarden
+       staan buiten deze media-query, onderaan het stylesheet — ze stonden er eerst
+       niet, waardoor desktop de 48px van het theme hield en de intent-rij 72 en de
+       subcategorieën 48 te veel ruimte boven kregen. */
+
+    .tw-collist-section--intent .section-stack {
+      gap: 40px;
+    }
+  }
+
+  /* ------------------------------------------------- Subcategorie-kaarten */
+  /* het ontwerp desktop / 182:4880 mobiel. Kaarten van 308x500 in een
+     strook die rechts doorloopt tot de schermrand (carousel-peek), met kop en
+     pijlen op de contentlijn.
+
+     Let op: géén horizontale padding op de sectie zelf. --tw-gutter bevat
+     calc((100% - 1280px) / 2), en die 100% resolvet tegen de content-box van
+     het element waar de eigenschap staat. Padding op een ouder verkleint die
+     box en laat elk kind dat --tw-gutter gebruikt zich stuk rekenen. */
+  /* De strook krijgt order 3 zodat kop (1) en pijlen (2) erboven staan. */
+  /* Compound selector: .section-stack van het theme is een grid en wint anders
+     bij gelijke specificiteit — theme.css laadt ná deze stylesheet. */
+  .section-stack.tw-collist--subcat-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 16px;
+    row-gap: 40px;
+    grid-template-columns: none;
+  }
+
+  .collection-list.tw-collist--subcat {
+    order: 3;
+    flex: 0 0 100%;
+    display: flex;
+    gap: 16px;
+    margin: 0;
+    /* Geen padding op de strook — noch links, noch rechts. Rechts zou de peek
+       wegnemen; links zou de content-box verkleinen, en dan resolveert de `100%`
+       in --tw-gutter voor élk kind tegen die kleinere box. De rechtermarge werd
+       zo maar de helft van de linkerinspring en de kaarten groeiden buiten de
+       contentlijn (gemeten op 3400: strook 2170 in plaats van 1760). De
+       inspring staat daarom als marge op de eerste kaart, net als in
+       tw-product-row. */
+    padding: 0;
+    scroll-padding-left: var(--tw-gutter);
+  }
+
+  /* Links de contentlijn waarop kop, pijlen en eerste kaart samenkomen; rechts
+     eindigt de laatste kaart op diezelfde lijn in plaats van tegen de rand. */
+  .collection-list.tw-collist--subcat > *:first-child {
+    margin-inline-start: var(--tw-gutter);
+  }
+
+  .collection-list.tw-collist--subcat > *:last-child {
+    margin-inline-end: var(--tw-gutter);
+  }
+
+  /* Het theme zet `scroll-snap-align: center` op de kaart: elke kaart snapt dan
+     naar het midden van de scrollport, met links én rechts een strook van de
+     buren in beeld. het ontwerp zet de kaarten op de contentlijn, dus `start` — net
+     als de productrij, die dat al doet. */
+  .collection-list.tw-collist--subcat .collection-list__item {
+    scroll-snap-align: start;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* Op mobiel past er één kaart in beeld. De marge is de hele resterende
+       breedte, zodat de scroll stopt met de laatste kaart op de contentlijn en
+       er links geen strook van de vorige blijft staan. De strook heeft geen
+       padding meer, dus 100% is hier de volle 390 en gaat de gutter er wél
+       expliciet af: 390 - 20 - 308 = 62. */
+    .collection-list.tw-collist--subcat > *:last-child {
+      margin-inline-end: calc(100% - var(--tw-gutter) - 308px);
+    }
+  }
+
+  /* Het theme wikkelt elk block in een div.shopify-block; de flex-basis moet
+     op dat directe kind staan, niet op de kaart erbinnen.
+     flex-grow 1: zodra de strook binnen de contentlijn past (boven ~1764px)
+     verdelen de kaarten de resterende ruimte, zodat deze rij op dezelfde lijn
+     eindigt als de productrij erboven — die is met 4x416 breder dan 5x308 en
+     stak anders 108px verder uit. Onder die breedte scrollt de strook en is er
+     niets te verdelen, dus blijft de kaart 308 zoals het ontwerp. */
+  .collection-list.tw-collist--subcat > * {
+    flex: 1 0 308px;
+    height: 500px;
+  }
+
+  .collection-list.tw-collist--subcat .collection-list__item {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border-radius: var(--tw-radius-lg);
+    overflow: hidden;
+    list-style: none;
+    /* Beeld en scrim staan op een negatieve z-index; zonder eigen stacking
+       context zakken ze achter de pagina-achtergrond en zie je een leeg vlak. */
+    isolation: isolate;
+  }
+
+  .collection-list.tw-collist--subcat .collection-list__item img {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  .collection-list.tw-collist--subcat .content-box {
+    height: 100%;
+    min-height: 0;
+  }
+
+  .collection-list.tw-collist--subcat .prose :is(h2, h3, h4, p) {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h4);
+    line-height: var(--tw-h4-lh);
+    font-weight: 600;
+    color: var(--tw-text-inverse);
+  }
+
+  /* Kop en pijlen op één regel boven de strook, allebei op de contentlijn. */
+  .tw-collist__heading {
+    order: 1;
+    flex: 1 1 auto;
+    margin: 0;
+    padding-left: var(--tw-gutter);
+    font-family: var(--tw-font-heading) !important; /* fonts.css zet Delight op .shopify-section h2 (0,1,1) en laadt later */
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+    letter-spacing: 0.48px;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-collist__nav {
+    order: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-end;
+    padding-right: var(--tw-gutter);
+  }
+
+  .tw-collist__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0.857px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-surface-inverse);
+    color: var(--tw-almost-black);
+    cursor: pointer;
+  }
+
+  /* De knop die je niet kunt gebruiken staat op 40%: aan het begin van de rij is
+     dat de linker, aan het einde de rechter. Rand én pijl vervagen mee, zoals
+     het ontwerp de twee knoppen naast elkaar tekent. Zelfde waarde als in
+     tw-product-row, tw-collection-row, tw-testimonials en related-products. */
+  .tw-collist__arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp houdt de kaart op mobiel gewoon 308x500 — dezelfde maat als
+       op desktop. De 260x420 die hier stond kwam uit een oude notitie en liet
+       48px dode ruimte rechts en 80px onder elke kaart binnen zijn slot. */
+    .collection-list.tw-collist--subcat .collection-list__item {
+      flex: 0 0 308px;
+      width: 308px;
+      height: 500px;
+    }
+
+    /* De carouselpijlen staan mobiel ónder de kaarten ,
+       niet erboven. */
+    .section-stack.tw-collist--subcat-wrap > .tw-collist__nav {
+      order: 4;
+      justify-content: flex-start;
+      padding-inline: var(--tw-gutter);
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Desktopmaten. Deze stonden er niet, waardoor beide secties de 48px
+     sectiepadding van het theme hielden.
+     - Intent-rij, het ontwerp: sectie 184 hoog met de tegels op y=24 en
+       120 hoog, dus 24 boven en 40 onder.
+     - Subcategorieën, het ontwerp: kop op y=40, strook op y=136 en de
+       sectie 716 hoog, dus 40 boven en 80 onder.
+     Ze staan buiten de media-query omdat die alleen onder 999px geldt; hier
+     zetten we ze expliciet voor de brede weergave.
+     ------------------------------------------------------------------------ */
+  @media screen and (min-width: 1000px) {
+    .tw-collist-section--intent .section-spacing {
+      padding-block: 40px 80px;
+    }
+
+    .tw-collist-section--subcat .section-spacing {
+      padding-block: 40px 80px;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  // "Laad meer" op de mobiele intent-rij: klapt de kaarten vanaf de zevende uit.
+  // De knop staat alleen in de HTML bij meer dan zes blocks en is op desktop
+  // met CSS verborgen, dus deze listener draait daar nooit.
+  document.addEventListener('click', (event) => {
+    const knop = event.target.closest('.tw-collist__more');
+    if (!knop) return;
+    const stack = knop.closest('.section-stack');
+    const open = stack.classList.toggle('tw-collist--intent-open');
+    knop.setAttribute('aria-expanded', String(open));
+  });
+{% endjavascript %}
 
 {% schema %}
 {
@@ -39,10 +539,48 @@
   "class": "shopify-section--collection-list",
   "tag": "section",
   "disabled_on": {
-    "templates": ["password"],
-    "groups": ["header", "custom.overlay"]
+    "templates": [
+      "password"
+    ],
+    "groups": [
+      "header",
+      "custom.overlay"
+    ]
   },
   "settings": [
+    {
+      "type": "select",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "options": [
+        {
+          "value": "off",
+          "label": "Uit"
+        },
+        {
+          "value": "intent",
+          "label": "Intent-tegels (120x120, rond kader)"
+        },
+        {
+          "value": "subcat",
+          "label": "Subcategorie-kaarten (308x500, carousel)"
+        }
+      ],
+      "default": "off"
+    },
+    {
+      "type": "text",
+      "id": "techweise_heading",
+      "label": "Kop (aangepaste opmaak)",
+      "info": "Alleen bij de subcategorie-kaarten. Staat naast de carouselpijlen."
+    },
+    {
+      "type": "text",
+      "id": "techweise_more_label",
+      "label": "Label \"Laad meer\" (Techweise style)",
+      "default": "Laad meer",
+      "info": "Alleen bij de intent-tegels op mobiel, vanaf zeven tegels."
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",
@@ -132,7 +670,9 @@
     }
   ],
   "blocks": [
-    { "type": "collection-card" }
+    {
+      "type": "collection-card"
+    }
   ],
   "presets": [
     {

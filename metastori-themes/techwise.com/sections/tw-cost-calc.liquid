@@ -1,0 +1,381 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- liquid
+  assign tw_story_verberg = false
+  # Black Month-winnaar #23 (okt 2026): deze sectie is weg zolang de
+  # thema-schakelaars "Winnende tests actief" en "#23" aan staan.
+  if tw_camp_tests and settings.tw_bm_t23
+    assign tw_story_verberg = true
+  endif
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+  comment
+    Productgrens (zelfde opzet als de voor-en-na-sectie): met een
+    productlijst gekozen verschijnt de sectie op een productpagina alleen
+    bij die producten. Zo blijven de stoomreinigerblokken weg op een ander
+    soort product dat wél verhaalsecties heeft, zoals de kledingstomer.
+    Een lijst in plaats van een collectie, omdat de roze TS2 bewust buiten
+    de collectie Stoomreinigers staat en ongelist is.
+  endcomment
+  if request.page_type == 'product' and section.settings.techweise_products.count > 0
+    assign tw_product_toegestaan = false
+    for tw_gate_product in section.settings.techweise_products
+      if tw_gate_product.id == product.id
+        assign tw_product_toegestaan = true
+        break
+      endif
+    endfor
+    unless tw_product_toegestaan
+      assign tw_story_verberg = true
+    endunless
+  endif
+-%}
+{%- unless tw_story_verberg -%}
+{%- comment -%}
+  Kostencalculator: "wat geef je per maand uit aan schoonmaakmiddelen?" →
+  terugverdientijd tegen de live productprijs. Band in het gekozen kleurschema
+  (default tw-tech-blue, radius 40): slider op een tekst-alpha tegel links, de
+  uitkomst groot rechts in de headingfont — data is het merk. Alle kleuren
+  komen uit de scheme-variabelen, dus de merchant stuurt de band met het
+  Color scheme-veld; de sectie-wrapper zelf blijft transparant zodat de band
+  als kaart op de paginakleur ligt.
+
+  Data: teksten en maandbedrag uit het metaobject versus_settings/default
+  (calc_heading, calc_maand_default, calc_toelichting). Op een productpagina
+  rekent de band met het bekeken product (naam uit de eigen versus-entry,
+  anders de producttitel) en is er geen knop, want je staat er al; elders
+  rekent hij met het product uit het metaobject. Zonder JS staat de
+  default-uitkomst er al server-side. (klant 04-09: op de TS Compact stond
+  de terugverdientijd van de TS2.)
+{%- endcomment -%}
+
+{%- liquid
+  assign vs = shop.metaobjects.versus_settings['default']
+  if request.page_type == 'product' and product != blank
+    assign vs_product = product
+    assign vs_eigen = shop.metaobjects.versus_settings[product.handle]
+    assign calc_naam = vs_eigen.kolom_techweise.value | default: product.title
+    assign toon_cta = false
+  else
+    assign vs_product = vs.product.value
+    assign calc_naam = vs.kolom_techweise.value | default: vs_product.title
+    assign toon_cta = true
+  endif
+-%}
+
+{%- if vs != blank and vs_product != blank and vs.calc_heading.value != blank -%}
+  {%- liquid
+    assign maand_default = vs.calc_maand_default.value | default: '15'
+    assign maand_default_num = maand_default | plus: 0
+    assign prijs_euro = vs_product.price | divided_by: 100.0
+    assign maanden_default = prijs_euro | divided_by: maand_default_num | ceil
+    assign jaar_besparing = maand_default_num | times: 12
+    assign slider_pct = maand_default_num | minus: 5 | times: 100.0 | divided_by: 35.0 | round
+  -%}
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }} tw-calc">
+    <div class="tw-calc__inner">
+      <div class="tw-calc__band" data-tw-calc data-prijs-cent="{{ vs_product.price }}">
+        <div class="tw-calc__links">
+          <h2 class="tw-calc__heading">{{ vs.calc_heading.value }}</h2>
+          {%- if vs.calc_toelichting.value != blank -%}
+            <p class="tw-calc__toelichting">{{ vs.calc_toelichting.value }}</p>
+          {%- endif -%}
+          <div class="tw-calc__tegel">
+            <label class="tw-calc__label" for="tw-calc-{{ section.id }}">
+              {%- capture calc_uitgave -%}<output data-tw-calc-uitgave>&euro;{{ maand_default_num }}</output>{%- endcapture -%}
+              {{ 'techweise.calc_spend_html' | t: amount: calc_uitgave }}
+            </label>
+            <input class="tw-calc__slider" type="range" min="5" max="40" step="1"
+                   value="{{ maand_default_num }}" id="tw-calc-{{ section.id }}" data-tw-calc-slider
+                   style="--tw-calc-pct: {{ slider_pct }}%">
+          </div>
+        </div>
+        <div class="tw-calc__rechts">
+          {%- capture calc_maanden -%}<span data-tw-calc-maanden>{{ maanden_default }}</span>{%- endcapture -%}
+          <span class="tw-calc__num">{{ 'techweise.calc_months_html' | t: months: calc_maanden }}</span>
+          <span class="tw-calc__num-label">{{ 'techweise.calc_paid_back' | t: product: calc_naam }}</span>
+          {%- capture calc_jaar -%}<strong data-tw-calc-jaar>&euro;{{ jaar_besparing }}</strong>{%- endcapture -%}
+          <span class="tw-calc__sub">{{ 'techweise.calc_save_per_year_html' | t: amount: calc_jaar }}</span>
+          {%- if toon_cta -%}
+            <a class="tw-calc__cta" href="{{ vs_product.url }}">{{ 'techweise.view_product' | t: title: calc_naam }}</a>
+          {%- endif -%}
+        </div>
+      </div>
+    </div>
+  </div>
+{%- endif -%}
+
+{%- endunless -%}
+
+{% javascript %}
+  // Maanden = prijs / maandbedrag, naar boven afgerond. Puur rekenwerk.
+  (() => {
+    const start = () => {
+      document.querySelectorAll('[data-tw-calc]').forEach((calc) => {
+        if (calc.dataset.twCalcInit) return;
+        calc.dataset.twCalcInit = '1';
+        const slider = calc.querySelector('[data-tw-calc-slider]');
+        const prijs = parseInt(calc.dataset.prijsCent, 10) / 100;
+        if (!slider || !prijs) return;
+        slider.addEventListener('input', () => {
+          const per_maand = parseInt(slider.value, 10);
+          calc.querySelector('[data-tw-calc-uitgave]').textContent = '€' + per_maand;
+          calc.querySelector('[data-tw-calc-maanden]').textContent = Math.ceil(prijs / per_maand);
+          calc.querySelector('[data-tw-calc-jaar]').textContent = '€' + per_maand * 12;
+          // Gevulde track links van de duim (zie --tw-calc-pct in de stylesheet).
+          const pct = ((per_maand - slider.min) / (slider.max - slider.min)) * 100;
+          slider.style.setProperty('--tw-calc-pct', pct + '%');
+        });
+      });
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}
+
+{% stylesheet %}
+  /* theme.css geeft elke .color-scheme zijn eigen achtergrond; hier kleurt het
+     scheme alléén de band, dus de wrapper blijft doorzichtig op de pagina. */
+  .tw-calc.color-scheme {
+    padding: 40px 0;
+    background: transparent;
+  }
+
+  .tw-calc__inner {
+    padding-inline: var(--tw-gutter);
+  }
+
+  /* Radius 40: de donkere banden op deze pagina (statbanner, slotbanner)
+     dragen allemaal 40 — 24 viel uit de familie. */
+  .tw-calc__band {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 48px;
+    align-items: center;
+    padding: 56px;
+    border-radius: 40px;
+    background: rgb(var(--background));
+    color: rgb(var(--text-color));
+  }
+
+  .tw-calc__heading {
+    margin: 0 0 4px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h4);
+    line-height: var(--tw-h4-lh);
+    font-weight: 600;
+    color: rgb(var(--text-color));
+    text-wrap: balance;
+  }
+
+  .tw-calc__toelichting {
+    margin: 0 0 24px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: rgb(var(--text-color) / 0.6);
+  }
+
+  /* Dezelfde behandeling als een input op donker: tekst-alpha vlak. */
+  .tw-calc__tegel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 24px;
+    border-radius: 16px;
+    background: rgb(var(--text-color) / 0.1);
+  }
+
+  .tw-calc__label {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 500;
+  }
+
+  .tw-calc__label output {
+    font-weight: 700;
+  }
+
+  .tw-calc__slider {
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  /* De track vult wit tot de duim (--tw-calc-pct komt uit de markup en de
+     input-listener) — zonder vulling las de slider als een dood lijntje. */
+  .tw-calc__slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      rgb(var(--text-color)) var(--tw-calc-pct, 29%),
+      rgb(var(--text-color) / 0.3) var(--tw-calc-pct, 29%)
+    );
+  }
+
+  .tw-calc__slider::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-block-start: -10px;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(var(--text-color));
+    appearance: none;
+  }
+
+  .tw-calc__slider::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(var(--text-color) / 0.3);
+  }
+
+  .tw-calc__slider::-moz-range-progress {
+    height: 4px;
+    border-radius: 999px;
+    background: rgb(var(--text-color));
+  }
+
+  .tw-calc__slider::-moz-range-thumb {
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 999px;
+    background: rgb(var(--text-color));
+  }
+
+  .tw-calc__rechts {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-inline-start: 1px solid rgb(var(--text-color) / 0.2);
+    padding-inline-start: 48px;
+  }
+
+  /* De uitkomst is de held: groot getal in de headingfont. */
+  .tw-calc__num {
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+    color: rgb(var(--text-color));
+  }
+
+  .tw-calc__num-label {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-lg);
+    line-height: var(--tw-body-lg-lh);
+    color: rgb(var(--text-color) / 0.8);
+  }
+
+  .tw-calc__sub {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: rgb(var(--text-color) / 0.5);
+  }
+
+  .tw-calc__sub strong {
+    color: rgb(var(--text-color));
+  }
+
+  /* Ghost-knop: 1px in de tekstkleur, hover tekst-alpha — geen gevulde knop. */
+  .tw-calc__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-start;
+    height: 56px;
+    margin-block-start: 16px;
+    padding: 0 32px;
+    border: 1px solid rgb(var(--text-color));
+    border-radius: 16px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: rgb(var(--text-color));
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+
+  .tw-calc__cta:hover {
+    background: rgb(var(--text-color) / 0.08);
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-calc {
+      padding: 24px 0;
+    }
+
+    .tw-calc__band {
+      grid-template-columns: 1fr;
+      gap: 24px;
+      padding: 28px 20px;
+      border-radius: 32px;
+    }
+
+    .tw-calc__rechts {
+      border-inline-start: 0;
+      border-block-start: 1px solid rgb(var(--text-color) / 0.2);
+      padding-inline-start: 0;
+      padding-block-start: 24px;
+    }
+
+    .tw-calc__num {
+      font-size: 40px;
+      line-height: 48px;
+    }
+
+    .tw-calc__cta {
+      align-self: stretch;
+    }
+  }
+{% endstylesheet %}
+{% schema %}
+{
+  "name": "Cost calculator",
+  "tag": "section",
+  "class": "shopify-section--tw-cost-calc",
+  "settings": [
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_products",
+      "label": "Alleen tonen bij deze producten",
+      "info": "Leeg laten om de sectie bij elk product te tonen. Gevuld = op productpagina's alleen bij deze producten, bijvoorbeeld de stoomreinigers; een ander soort product toont de sectie dan niet.",
+      "limit": 12
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Kleurenschema",
+      "default": "tw-tech-blue"
+    },
+    {
+      "type": "paragraph",
+      "content": "Kop, standaard maandbedrag en toelichting komen uit Content → Metaobjects → Versus settings (entry default). Op een productpagina is de prijs die van het product op de pagina en komt de naam uit de versus-entry van dat product, anders uit de producttitel."
+    }
+  ],
+  "presets": [
+    { "name": "Cost calculator" }
+  ]
+}
+{% endschema %}

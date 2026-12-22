@@ -1,0 +1,440 @@
+/* ---------------------------------------------------------------------------
+   Techweise Black Month: de gedeelde laag.
+   Bron: Figma-pagina "Optimalisaties", sectie "Black Friday" (alleen desktop
+   1440 getekend; mobiel volgt de bestaande mobiele patronen van het theme).
+   Alleen geladen als de thema-instelling "Black Month-look actief" aan staat
+   (snippets/tw-tokens.liquid). Elke sectie zet zijn eigen --bm-modifier;
+   dit bestand bevat wat ze delen: de lichtgloed, de blacklight-knop en de
+   timer-vakjes.
+   --------------------------------------------------------------------------- */
+
+/* Lichtgloed ("Atmospheric drifting glow"). Het element ligt als eerste kind
+   in een container met position: relative en vult die helemaal; de inhoud
+   erboven krijgt position: relative zodat hij vóór het canvas ligt. De
+   ondergrond is de achtergrondkleur uit de shader (#06061a), zodat het vlak
+   er al goed uitziet voordat het canvas het eerste beeld tekent. */
+.tw-bm-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #06061a;
+  pointer-events: none;
+}
+
+.tw-bm-glow canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+}
+
+/* Terugval zonder WebGPU: dezelfde lichtvlek als radial-gradient, die net als
+   de shader in 5,05 s van links naar rechts drijft en terug (cosinus = de
+   ease-in-out van CSS). De kleuren zijn de shader-uitkomst in het midden van
+   de vlek (rgb 37 32 91) uitlopend naar de ondergrond. */
+.tw-bm-glow--css canvas {
+  display: none;
+}
+
+.tw-bm-glow--css::before {
+  content: '';
+  position: absolute;
+  top: -150%;
+  bottom: -150%;
+  left: -30%;
+  width: 60%;
+  background: radial-gradient(ellipse 50% 40% at 50% 50%, rgb(37, 32, 91) 0%, rgb(22, 20, 58) 45%, rgba(6, 6, 26, 0) 100%);
+  animation: tw-bm-drift 5.05s ease-in-out infinite alternate;
+}
+
+@keyframes tw-bm-drift {
+  from { left: -30%; }
+  to { left: 70%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-bm-glow--css::before {
+    animation: none;
+    left: 20%;
+  }
+}
+
+/* Blacklight-knop ("Blacklight hover"): donkere knop (#061825) die onder de
+   muis paars/blauw oplicht. De vijf kleurstops zijn de shader-uitkomst op
+   0, 25, 50, 75 en 100 % van de spotstraal (36,5 % van de knopbreedte,
+   gezet door tw-black-month.js). In rust staat de spot linksboven: zo
+   rendert het ontwerp de knop ook. Geen pseudo-element, want het theme
+   gebruikt ::before/::after van .button voor de laadstaat.
+
+   Welke knoppen: de knoppen uit het ontwerp (hero-CTA, "Shop nu" op de
+   kaarten, koopknop) plus de overige primaire CTA's van de winkel, zodat
+   er tijdens Black Month geen blauwe knop meer naast een nachtblauwe staat
+   (verzoek 16-10-2026): productrij en collectierij op de homepage, de
+   bannerknop in het collectieraster, de plakkende koopknop en de
+   afrekenknoppen. Labels (Sale, Bestseller) blijven Bird Blue, zoals het
+   ontwerp. De hero-knop en de afrekenknoppen komen uit theme-blocks en
+   vendor-secties en kunnen de class niet in Liquid krijgen; het script zet
+   hem erbij, de selectors hieronder vangen de eerste render al op.
+
+   !important is hier nodig: de sectie-stylesheets zetten Bird Blue met
+   id-selectors (hero) en met !important tegen een app-stylesheet (koopknop,
+   zie main-product.liquid "Bestelknop"). Deze stylesheet laadt alleen met
+   de Black Month-schakelaar aan, dus buiten de actie bestaat de regel niet. */
+/* De herhaalde class tilt de specificiteit naar (0,6,0): de koopknopregel in
+   main-product.liquid heeft (0,5,0) mét !important en won anders alsnog. */
+.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn,
+.tw-herofig--bm .prose .button,
+.tw-pcard .tw-pcard__button,
+.tw-product-row__button,
+.tw-collection-row__button,
+.tw-cbanner .tw-cbanner__button,
+.tw-satc__btn,
+.cart__right button[name="checkout"],
+.drawer--cart .cart-drawer__footer-inner button[name="checkout"] {
+  --tw-bm-mx: 0px;
+  --tw-bm-my: 0px;
+  --tw-bm-r: 80px;
+  color: var(--tw-text-inverse, #fff) !important;
+  background-color: var(--tw-night) !important;
+  background-image: radial-gradient(
+    circle var(--tw-bm-r) at var(--tw-bm-mx) var(--tw-bm-my),
+    rgb(39, 38, 154) 0%,
+    rgb(49, 40, 136) 25%,
+    rgb(43, 36, 96) 50%,
+    rgb(18, 28, 55) 75%,
+    var(--tw-night) 100%
+  ) !important;
+  border-color: var(--tw-night) !important;
+  border-radius: 16px;
+  transition: none;
+}
+
+.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn:hover,
+.tw-herofig--bm .prose .button:hover,
+.tw-pcard .tw-pcard__button:hover,
+.tw-product-row__button:hover,
+.tw-collection-row__button:hover,
+.tw-cbanner .tw-cbanner__button:hover,
+.tw-satc__btn:hover,
+.cart__right button[name="checkout"]:hover,
+.drawer--cart .cart-drawer__footer-inner button[name="checkout"]:hover {
+  color: var(--tw-text-inverse, #fff) !important;
+  filter: none;
+  opacity: 1;
+}
+
+/* Touch-apparaten hebben geen hover (verzoek 16-10-2026): daar drijft de
+   spot zelf van links naar rechts en terug, in hetzelfde ritme als de gloed
+   in de balk (cosinus = ease-in-out, 5,05 s per richting, 10,1 s per
+   cyclus), op halve hoogte. De muispositie-variabelen zijn daarvoor
+   geregistreerd als lengte-of-percentage, zodat ze animeerbaar zijn; op
+   een muisapparaat blijft de spot de cursor volgen. De animatie wint van
+   de inline variabelen die het script zet, dus een tik verstoort de
+   beweging niet. */
+@property --tw-bm-mx {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tw-bm-my {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tw-bm-cta-drift {
+  from { --tw-bm-mx: 0%; }
+  to { --tw-bm-mx: 100%; }
+}
+
+@media (hover: none) {
+  .tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn,
+  .tw-herofig--bm .prose .button,
+  .tw-pcard .tw-pcard__button,
+  .tw-product-row__button,
+  .tw-collection-row__button,
+  .tw-cbanner .tw-cbanner__button,
+  .tw-satc__btn,
+  .cart__right button[name="checkout"],
+  .drawer--cart .cart-drawer__footer-inner button[name="checkout"] {
+    --tw-bm-my: 50%;
+    animation: tw-bm-cta-drift 5.05s ease-in-out infinite alternate;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn.tw-bm-glowbtn,
+  .tw-herofig--bm .prose .button,
+  .tw-pcard .tw-pcard__button,
+  .tw-product-row__button,
+  .tw-collection-row__button,
+  .tw-cbanner .tw-cbanner__button,
+  .tw-satc__btn,
+  .cart__right button[name="checkout"],
+  .drawer--cart .cart-drawer__footer-inner button[name="checkout"] {
+    --tw-bm-mx: 50%;
+    --tw-bm-my: 50%;
+    animation: none;
+  }
+}
+
+/* Geen tekst-schuif op hover (verzoek 16-10-2026): de theme-knop schuift
+   zijn tekst omhoog en laat een kopie van onder invliegen; naast de
+   blacklight-spot is dat te veel. De theme-regel heeft (0,7,0) zonder
+   !important, vandaar !important hier. */
+.tw-bm-glowbtn .button__content[up-text],
+.tw-herofig--bm .prose .button .button__content[up-text],
+.tw-satc__btn .button__content[up-text],
+.cart__right button[name="checkout"] .button__content[up-text],
+.drawer--cart .cart-drawer__footer-inner button[name="checkout"] .button__content[up-text] {
+  transform: none !important;
+  transition: none !important;
+}
+
+.tw-bm-glowbtn .button__content[up-text]::before,
+.tw-herofig--bm .prose .button .button__content[up-text]::before,
+.tw-satc__btn .button__content[up-text]::before,
+.cart__right button[name="checkout"] .button__content[up-text]::before,
+.drawer--cart .cart-drawer__footer-inner button[name="checkout"] .button__content[up-text]::before {
+  content: none !important;
+}
+
+/* Uitverkocht-knop op de kaart blijft grijs en zonder gloed. */
+.tw-pcard .tw-pcard__button.tw-pcard__button--soldout {
+  background-color: var(--tw-text-muted) !important;
+  background-image: none !important;
+}
+
+/* "Shop nu" op de productkaart: 108x52 in het ontwerp (padding 16/32). */
+.tw-pcard .tw-pcard__button.tw-bm-glowbtn {
+  padding: 16px 32px;
+}
+
+/* De koopknop op de productpagina: 480x68 in het ontwerp, radius 16. */
+.button.tw-bm-atc {
+  min-height: 68px;
+  border-radius: 16px;
+}
+
+/* Timer-vakjes: 1px rand in het lichtpaars van het ontwerp (156,161,255 op
+   40 %), radius 4, witte tekst. De maat per gebruik staat bij de sectie. */
+.tw-bm-vak {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid var(--tw-bm-stroke);
+  border-radius: 4px;
+  color: var(--tw-text-inverse, #fff);
+}
+
+/* Titel op de collectiehero: blur per woord, uit het ontwerp (Figma-
+   keyframes op de tekstnodes BLACK en MONTH, lus van 4 s). Het ontwerp
+   animeert een progressieve blur (links en rechts apart, 0/8/8/0/0 en
+   0/0/8/8/0 op 0/0,5/1/1,5/2 s); gemiddeld over het woord is dat een
+   radius die in 1 s van 0 naar 8 loopt en in 1 s weer terug. Keuze Diek
+   (23-10): precies die vloeiende beweging, één laag, geen stappen. Elk
+   volgend woord begint 0,5 s later; ease-in-out (0.42,0,0.58,1). */
+.tw-bm-blurwoord {
+  display: inline-block;
+  filter: blur(0px);
+  animation: tw-bm-blurwoord 4s linear infinite;
+  animation-delay: calc(var(--tw-bm-i, 0) * 0.5s);
+  will-change: filter;
+}
+
+@keyframes tw-bm-blurwoord {
+  0% { filter: blur(0px); animation-timing-function: cubic-bezier(0.42, 0, 0.58, 1); }
+  25% { filter: blur(8px); animation-timing-function: cubic-bezier(0.42, 0, 0.58, 1); }
+  50% { filter: blur(0px); }
+  100% { filter: blur(0px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-bm-blurwoord {
+    animation: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Black Friday-elementen uit de call van 28-10 (Jeroen/Pepijn): de hele
+   funnel in het thema, ook winkelwagen en productkaarten. Alleen geladen
+   zolang de look aan staat, dus zonder extra schakelaars.
+   --------------------------------------------------------------------------- */
+
+/* Winkelwagen-banner (snippets/tw-bm-cart-banner.liquid): nachtblauw vlak
+   met de drijvende gloed, label als timer-vakje, besparing als kop. */
+.tw-bmcb {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--tw-night, #061825);
+  color: var(--tw-text-inverse, #fff);
+  font-family: var(--tw-font-body);
+}
+.tw-bmcb__in {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 16px 20px;
+}
+.tw-bmcb__tag {
+  height: 22px;
+  padding: 0 8px;
+  font-size: var(--tw-body-xs, 12px);
+  line-height: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tw-bmcb__kop {
+  margin: 2px 0 0;
+  font-family: var(--tw-font-heading);
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+}
+.tw-bmcb__sub {
+  margin: 0;
+  font-size: var(--tw-body-sm, 14px);
+  line-height: 20px;
+  opacity: 0.85;
+}
+.cart__left > .tw-bmcb { margin-bottom: 24px; }
+.tw-bmcb--compact .tw-bmcb__in { padding: 14px 16px; gap: 4px; }
+.tw-bmcb--compact .tw-bmcb__kop { font-size: 18px; line-height: 24px; }
+.tw-bmcb--compact .tw-bmcb__sub { font-size: 13px; line-height: 18px; }
+/* in de compacte drawer (#26) geen extra kleuren van de theme-regels */
+cart-drawer.tw-bmc .tw-bmcb__kop, cart-drawer.tw-bmc .tw-bmcb__sub, cart-drawer.tw-bmc .tw-bmcb__tag { color: var(--tw-text-inverse, #fff) !important; }
+
+/* Productkaart-labels in de Black Month-stijl (Jeroen 28-10: "die labels
+   aanpassen, ook in deze stijl"): nachtblauw met de lichtpaarse rand van de
+   timer-vakjes, radius 4 in plaats van de pill. Geldt voor Sale, Bespaar en
+   eigen labels; de kleur-instellingen van de sectie worden hiermee overruled
+   zolang de look aan staat. */
+.tw-pcard__badge,
+.tw-pcard__badge--dark,
+.tw-pcard__badge.color-scheme,
+.tw-product-row__badge,
+.tw-product-row__badge--dark,
+.tw-collection-row__badge,
+.tw-collection-row__badge.is-dark,
+product-card .tw-badge,
+product-card .tw-badge--dark,
+.product-card__figure .tw-badge,
+.tw-pdp .tw-prijsbadge {
+  /* zelfde blacklight-verloop als de koopknop, stilstaand in het midden;
+     .tw-pdp .tw-prijsbadge = het bespaarlabel naast de prijs op de
+     productpagina, zelfde stijl als de kaartlabels (Diek 31-10) */
+  background-color: var(--tw-night, #061825) !important;
+  background-image: radial-gradient(circle 60px at 30% 50%, rgb(39, 38, 154) 0%, rgb(49, 40, 136) 25%, rgb(43, 36, 96) 50%, rgb(18, 28, 55) 75%, var(--tw-night, #061825) 100%) !important;
+  color: var(--tw-text-inverse, #fff) !important;
+  border: 1px solid var(--tw-bm-stroke) !important;
+  border-radius: var(--tw-radius-round, 999px) !important;
+  padding: 4px 12px !important;
+  font-size: var(--tw-body-xs, 12px) !important;
+  line-height: var(--tw-body-xs-lh, 16px) !important;
+  font-weight: 400 !important;
+  letter-spacing: 0.02em !important;
+  text-transform: none !important;
+}
+
+/* Actieband (sectie Aftelklok, aangepaste opmaak) op de campagnepagina's:
+   nachtblauw met gloed en de timer-vakjes met lichtpaarse rand. */
+.tw-salesband:not(.tw-salesband--hero) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--tw-night, #061825) !important;
+  color: var(--tw-text-inverse, #fff);
+}
+.tw-salesband:not(.tw-salesband--hero)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse 50% 60% at 50% 50%, rgb(37, 32, 91) 0%, rgb(22, 20, 58) 45%, rgba(6, 6, 26, 0) 100%);
+  animation: tw-bm-drift-band 5.05s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes tw-bm-drift-band {
+  from { transform: translateX(-30%); }
+  to { transform: translateX(30%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-salesband:not(.tw-salesband--hero)::before { animation: none; }
+}
+.tw-salesband:not(.tw-salesband--hero) > * { position: relative; z-index: 1; }
+.tw-salesband .countdown__timer-item {
+  background: transparent;
+  border: 1px solid var(--tw-bm-stroke);
+  border-radius: 4px;
+}
+.tw-salesband .button:not(.tw-bm-glowbtn) {
+  background: #fff !important;
+  color: var(--tw-night, #061825) !important;
+  border-color: #fff !important;
+}
+
+/* 100e-bestelling-actie onder het aftelkader op de PDP (snippets/product-info,
+   techweise_sale_kader): smalle strook in dezelfde taal als de timer-vakjes. */
+.tw-bm-refund {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--tw-bm-stroke);
+  border-radius: 8px;
+  background: var(--tw-night, #061825);
+  color: var(--tw-text-inverse, #fff);
+  font-family: var(--tw-font-body);
+  font-size: var(--tw-body-sm, 14px);
+  line-height: 20px;
+}
+.tw-bm-refund__icoon {
+  flex: none;
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background-image: radial-gradient(circle 30px at 40% 50%, rgb(39, 38, 154) 0%, rgb(43, 36, 96) 55%, var(--tw-night, #061825) 100%);
+}
+.tw-bm-refund__tekst strong { font-weight: 600; }
+
+/* Menu-item "Black Month deals" (header + menu-drawer), alleen binnen de campagne. */
+.header__primary-nav .tw-bm-navdeal {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid var(--tw-bm-stroke);
+  border-radius: 4px;
+  background-color: var(--tw-night, #061825);
+  background-image: radial-gradient(circle 60px at 30% 50%, rgb(39, 38, 154) 0%, rgb(43, 36, 96) 55%, var(--tw-night, #061825) 100%);
+  color: var(--tw-text-inverse, #fff) !important;
+}
+.tw-navdrawer__item.tw-bm-navdeal {
+  text-decoration: none;
+  color: var(--tw-tech-blue, #183345);
+  font-weight: 600;
+}
+/* PDP-koopknop: egale kleur #0075D5, geen gloed (06-11-2026).
+   Alleen de koopknop op de productpagina (.tw-bm-atc) en de meescrollende
+   koopknopbalk (.tw-satc__btn). De rest blijft ongewijzigd. */
+.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc,
+.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc.tw-bm-atc:hover,
+.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn,
+.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn.tw-satc__btn:hover {
+  background-color: #0075D5 !important;
+  background-image: none !important;
+  border-color: #0075D5 !important;
+}

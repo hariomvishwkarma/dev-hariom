@@ -1,11 +1,38 @@
-<div class="footer color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+{%- liquid
+  comment
+    Op paginatypes zonder slotbanner (de lijst deelt zijn formaat met
+    techweise_hide_on in footer-group.json) draagt de footer zelf afgeronde
+    bovenhoeken, zoals het ontwerp de PDP en de winkelwagen tekent.
+  endcomment
+  assign tw_footer_rond = false
+  if section.settings.techweise_rounded_top_on != blank
+    assign rond_lijst = section.settings.techweise_rounded_top_on | downcase | split: ','
+    for rond_type in rond_lijst
+      assign rond_schoon = rond_type | strip
+      if rond_schoon == request.page_type
+        assign tw_footer_rond = true
+        break
+      endif
+    endfor
+  endif
+-%}
+<div class="footer color-scheme color-scheme--{{ section.settings.color_scheme.id }} tw-footerfig{% if tw_footer_rond %} tw-footerfig--rounded{% endif %}">
   <div class="container">
     {%- assign scrolling_logo_block = section.blocks | where: 'type', 'scrolling_logo' | first -%}
 
     {%- capture scrolling_logo -%}
       {%- assign logo_image = scrolling_logo_block.settings.image -%}
 
-      {%- if logo_image != blank -%}
+      {%- if logo_image == blank and scrolling_logo_block.settings.image_asset != blank -%}
+        {%- comment -%}
+          Techweise: het merklogo zit als theme-asset in de repo, niet in de
+          Shopify Files. Geen `asset_url | image_tag` — dat crasht.
+        {%- endcomment -%}
+        <div class="footer__big-logo footer__big-logo--full" {{ scrolling_logo_block.shopify_attributes }}>
+          <img src="{{ scrolling_logo_block.settings.image_asset | asset_url }}"
+               alt="{{ shop.name | escape }}" loading="lazy" decoding="async">
+        </div>
+      {%- elsif logo_image != blank -%}
         {%- if scrolling_logo_block.settings.layout == 'full_width' -%}
           <div class="footer__big-logo footer__big-logo--full" {{ scrolling_logo_block.shopify_attributes }}>
             {{- logo_image | image_url: width: logo_image.width | image_tag: loading: 'lazy', widths: '200,400,600,800,1000,1200,1400,1600,1800,2000,2200,2400,2600,2800,3000,3200' -}}
@@ -47,7 +74,7 @@
                     {%- capture style -%}--image-max-width: {{ block.settings.image_width }}px{%- endcapture -%}
 
                     {%- if block.settings.link != blank -%}
-                      <a href="{{ block.settings.link }}">
+                      <a href="{% render 'tw-localize-url', url: block.settings.link %}">
                         {{- block.settings.image | image_url: width: block.settings.image.width | image_tag: sizes: sizes, widths: widths, style: style, class: 'constrained-image' -}}
                       </a>
                     {%- else -%}
@@ -79,16 +106,103 @@
                 {%- when 'links' -%}
                   {%- assign menu = block.settings.menu -%}
 
-                  {%- if menu != blank and menu.links.size > 0 -%}
+                  {%- comment -%}
+                    Losse regels die onderaan de kolom komen, of die kolom nu uit een
+                    menu of uit losse links is opgebouwd. Zo blijft een menu uit de
+                    winkel leidend en kan er toch een link bij zonder dat menu te
+                    vervangen.
+                  {%- endcomment -%}
+                  {%- capture extra_link_items -%}
+                    {%- if block.settings.extra_links != blank -%}
+                      {%- assign extra_regels = block.settings.extra_links | newline_to_br | strip_newlines | split: '<br />' -%}
+                      {%- for regel in extra_regels -%}
+                        {%- assign extra_delen = regel | strip | split: '|' -%}
+                        {%- if extra_delen.size > 1 -%}
+                          <li>
+                            <a href="{% render 'tw-localize-url', url: extra_delen[1] %}" class="link-reversed link-tap-area">{{ extra_delen[0] | strip }}</a>
+                          </li>
+                        {%- endif -%}
+                      {%- endfor -%}
+                    {%- endif -%}
+                  {%- endcapture -%}
+
+                  {%- if block.settings.fallback_links != blank -%}
+                    {%- comment -%}
+                      Techweise: niet elke ontwerp-kolom heeft een linklist in de
+                      winkel. Regels van "Label|/url" worden echte links; een
+                      regel zonder url slaan we over, zodat er nooit een dode
+                      <span> in de footer staat.
+
+                      De losse links winnen bewust van `menu`: die setting heeft
+                      in het schema `"default": "footer"`, dus een kolom zonder
+                      menukeuze krijgt stilzwijgend de footer-linklist. Wie een
+                      menu kiest, laat dit veld leeg.
+                    {%- endcomment -%}
+                    {%- assign fb_titel = block.settings.menu_title -%}
+                    {%- capture menu_content -%}
+                      <ul class="v-stack gap-2.5 unstyled-list" role="list">
+                        {%- assign fb_regels = block.settings.fallback_links | newline_to_br | strip_newlines | split: '<br />' -%}
+                        {%- for regel in fb_regels -%}
+                          {%- assign delen = regel | strip | split: '|' -%}
+                          {%- if delen.size > 1 -%}
+                            {%- assign fb_label = delen[0] | strip -%}
+                            {%- assign fb_url = delen[1] | strip -%}
+                            {%- assign fb_badge = '' -%}
+                            {%- if delen.size > 2 -%}
+                              {%- assign fb_badge = delen[2] | strip -%}
+                            {%- endif -%}
+                            <li>
+                              <a href="{{ fb_url }}" class="link-reversed link-tap-area">
+                                {{- fb_label -}}
+                                {%- if fb_badge != blank -%}
+                                  <span class="tw-footerfig__badge">{{ fb_badge }}</span>
+                                {%- endif -%}
+                              </a>
+                            </li>
+                          {%- endif -%}
+                        {%- endfor -%}
+                        {{- extra_link_items -}}
+                      </ul>
+                    {%- endcapture -%}
+
+                    <div class="v-stack gap-4.5 {% if block.settings.collapse_on_mobile %}sm-max:hidden{% endif %}">
+                      {%- if block.settings.show_menu_title and fb_titel != blank -%}
+                        <p class="subheading">{{ fb_titel }}</p>
+                      {%- endif -%}
+                      {{- menu_content -}}
+                    </div>
+
+                    {%- if block.settings.collapse_on_mobile -%}
+                      {%- render 'accordion', title: fb_titel, content: menu_content, subheading_title: true, class: 'sm:hidden' -%}
+                    {%- endif -%}
+                  {%- elsif menu != blank and menu.links.size > 0 -%}
                     {%- assign menu_title = block.settings.menu_title | default: menu.title -%}
 
                     {%- capture menu_content -%}
                       <ul class="v-stack gap-2.5 unstyled-list" role="list">
                         {%- for link in menu.links -%}
+                          {%- liquid
+                            comment
+                              Zelfde badge-conventie als de losse links: een menu-item
+                              "TS1 Stoomreiniger|New" toont een gekleurd labeltje.
+                            endcomment
+                            assign mi_delen = link.title | split: '|'
+                            assign mi_label = mi_delen[0] | strip
+                            assign mi_badge = ''
+                            if mi_delen.size > 1
+                              assign mi_badge = mi_delen[1] | strip
+                            endif
+                          -%}
                           <li>
-                            <a href="{{ link.url }}" class="link-reversed link-tap-area">{{ link.title }}</a>
+                            <a href="{{ link.url }}" class="link-reversed link-tap-area">
+                              {{- mi_label -}}
+                              {%- if mi_badge != blank -%}
+                                <span class="tw-footerfig__badge">{{ mi_badge }}</span>
+                              {%- endif -%}
+                            </a>
                           </li>
                         {%- endfor -%}
+                        {{- extra_link_items -}}
                       </ul>
                     {%- endcapture -%}
 
@@ -133,7 +247,14 @@
 
                             <input type="hidden" name="contact[tags]" value="newsletter">
 
-                            {%- assign input_label = 'general.newsletter.email' | t -%}
+                            {%- comment -%}
+                              Techweise: het veld toont "Vul je e-mailadres in".
+                              De vertaalsleuteltekst is korter; een eigen setting laat de
+                              merchant hem zetten zonder aan locales/nl.json te komen — dat
+                              bestand zit bij en.default al op Shopify's plafond.
+                            {%- endcomment -%}
+                            {%- assign standaard_label = 'general.newsletter.email' | t -%}
+                            {%- assign input_label = block.settings.techweise_placeholder | default: standaard_label -%}
                             {%- render 'input', name: 'contact[email]', label: input_label, type: 'email', required: true, autocomplete: 'email', enterkeyhint: 'send' -%}
 
                             {%- assign button_label = 'general.newsletter.subscribe' | t -%}
@@ -191,15 +312,22 @@
 
       {%- if show_locale_selector or show_country_selector -%}
         <div class="h-stack gap-5 md:justify-start">
+          {%- comment -%}
+            De rand en radius van de pill zitten op deze binnenwrapper, zodat
+            de rij zelf de baan kan vullen en de scheidingslijn erboven kan
+            dragen.
+          {%- endcomment -%}
+          <div class="tw-footerfig__pill">
           {%- liquid
             if show_country_selector
-              render 'localization-selector', type: 'country', show_country_name: section.settings.show_country_name, show_country_flag: section.settings.show_country_flag
+              render 'localization-selector', type: 'country', show_country_name: section.settings.show_country_name, show_country_flag: section.settings.show_country_flag, techweise_compact: true, techweise_open_onder: true
             endif
 
             if show_locale_selector
-              render 'localization-selector', type: 'locale'
+              render 'localization-selector', type: 'locale', techweise_open_onder: true
             endif
           -%}
+          </div>
         </div>
       {%- endif -%}
 
@@ -210,17 +338,569 @@
       <div class="v-stack gap-3">
         <p class="text-sm">© {{ 'now' | date: '%Y' }} - {{ shop.name }} {%- if section.settings.show_powered_by_shopify -%}{{ powered_by_link }}{%- endif -%}</p>
 
-        {%- if section.settings.show_payment_icons and shop.enabled_payment_types.size > 0 -%}
-          <ul class="h-stack gap-4 wrap unstyled-list">
-            {%- for type in shop.enabled_payment_types -%}
-              <li>{{- type | payment_type_svg_tag -}}</li>
-            {%- endfor -%}
-          </ul>
+        {%- if section.settings.show_payment_icons -%}
+          {%- render 'tw-payment-icons' -%}
         {%- endif -%}
       </div>
     </div>
   </div>
 </div>
+
+{% stylesheet %}
+  /* Techweise/het ontwerp footer (183:12942 e.v.). Overgenomen uit de oude
+     sections/tw-footer.liquid, nu op de structuur van deze theme-sectie.
+
+     het ontwerp zet de blokken in twee banen: tagline + socials links (1fr),
+     nieuwsbrief rechts (2fr), en daaronder de menukolommen op diezelfde
+     rechterbaan met de taalkiezer links. Het theme zet alle blocks in één
+     rij, dus die herschikking gebeurt hier met grid-plaatsing per bloktype. */
+  /* ------------------------------------------------------------------
+     Techweise/het ontwerp footer.
+
+     het ontwerp legt de hele footer in één raster van twee banen (1fr / 2fr) met
+     40px ertussen, verdeeld over vier rijen:
+
+       1  tagline            |  nieuwsbriefkop + invoerveld
+       2  social-iconen      |
+       3  taal/valuta-pill   |  vier menukolommen        (lijn erboven)
+       4  woordmerk 286x24   |  betaalicoontjes          (lijn erboven)
+
+     De menukolommen zijn vier losse blocks, dus het raster telt vijf kolommen:
+     `1fr` voor baan 1 en vier halve voor baan 2. Alle onderdelen staan in de
+     liquid verspreid over .footer__content en .footer__aside; met
+     `display: contents` op die twee worden ze directe rasteritems en kan elk
+     onderdeel op zijn ontwerp-plek gezet worden zonder de markup te verbouwen.
+     ------------------------------------------------------------------ */
+  .footer.tw-footerfig {
+    background: var(--tw-almost-black);
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    padding-bottom: 0;
+  }
+
+  .footer.tw-footerfig a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .footer.tw-footerfig .container {
+    --container-gutter-context: var(--tw-gutter);
+    --container-max-width: none;
+    display: grid;
+    /* het ontwerp zet de linkerbaan op 413,33 en de rechterbaan op 826,67,
+       die begint op x=533,33. Met `1fr + 4x0.5fr` werd de linkerbaan 373,33 en
+       begon alles rechts op 493 — nieuwsbriefveld, menukolommen, scheidingslijnen
+       en betaalicoontjes allemaal 40px te vroeg. De verhouding hieronder verdeelt
+       de 1120 die na de vier gaps overblijft als 413,33 + 4x176,67. */
+    /* De min van max-content houdt elk menulabel op één regel (het ontwerp
+       wrapt nergens); een kolom met een lang label pakt wat ruimte van de
+       taglinebaan links in plaats van te breken. */
+    grid-template-columns: minmax(0, 413.33fr) repeat(4, minmax(max-content, 176.67fr));
+    column-gap: 40px;
+    row-gap: 0;
+    max-width: none;
+    margin-inline: 0;
+    /* Onderaan 80: het ontwerp zet de laatste rij op y=668 met een hoogte van
+       104 terwijl woordmerk en betaalicoontjes op 708-732 staan — 40px binnen de
+       rij plus 40px paginapadding onder de footer (812 totaal). Met 40 sloot de
+       footer 40px te strak onder het woordmerk af. */
+    padding: 120px var(--tw-gutter) 80px;
+  }
+
+  .footer.tw-footerfig .footer__content,
+  .footer.tw-footerfig .footer__block-list,
+  .footer.tw-footerfig .footer__aside {
+    display: contents;
+  }
+
+  /* Rij 1 links: "We inspire you to clean" in H3. */
+  .footer.tw-footerfig .footer__block--text {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: start;
+  }
+
+  .footer.tw-footerfig .footer__block--text .prose {
+    max-width: none;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  .footer.tw-footerfig .footer__block--text .prose p {
+    margin: 0;
+  }
+
+  /* Rij 1 rechts: kop van 24px en daaronder het invoerveld. */
+  /* Het theme zet een max-width op elk footerblok (448px). het ontwerp laat de
+     nieuwsbrief en de menukolommen de volle baan vullen, net zo breed als de
+     scheidingslijn eronder. */
+  .footer.tw-footerfig .footer__block {
+    max-width: none;
+  }
+
+  /* De nieuwsbrief spant beide bovenste rijen. Anders bepaalt dit hoge blok de
+     hoogte van rij 1, en zakken de social-iconen daar helemaal onderlangs weg;
+     het ontwerp zet ze direct onder de tagline. */
+  .footer.tw-footerfig .footer__block--newsletter {
+    grid-column: 2 / -1;
+    grid-row: 1 / span 2;
+    align-self: start;
+    max-width: none;
+  }
+
+  .footer.tw-footerfig .footer__block--newsletter .subheading {
+    margin: 0 0 24px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h5);
+    line-height: var(--tw-h5-lh);
+    font-weight: 600;
+    color: var(--tw-text-inverse);
+    text-transform: none;
+    letter-spacing: 0.01em;
+  }
+
+  /* het ontwerp: één vlak van 64 hoog met het veld links en "Abonneren"
+     rechts erin — geen losse knop naast het veld. */
+  .footer.tw-footerfig .footer__block--newsletter form {
+    display: flex;
+    /* theme.css zet flex-wrap: wrap op .form-row; op smalle schermen viel
+       de Abonneren-knop daardoor onder het veld (feedback 17-08). */
+    flex-wrap: nowrap;
+    align-items: center;
+    height: 64px;
+    padding: 0 16px 0 24px;
+    border-radius: 4px;
+    background: rgb(255 255 255 / 10%);
+  }
+
+  .footer.tw-footerfig .footer__block--newsletter .form-control,
+  .footer.tw-footerfig .footer__block--newsletter .input-row,
+  .footer.tw-footerfig .footer__block--newsletter .v-stack {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 0;
+  }
+
+  .footer.tw-footerfig .footer__block--newsletter .input,
+  .footer.tw-footerfig .footer__block--newsletter input[type='email'] {
+    width: 100%;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+  }
+
+  .footer.tw-footerfig .footer__block--newsletter .input::placeholder,
+  .footer.tw-footerfig .footer__block--newsletter input::placeholder,
+  .footer.tw-footerfig .footer__block--newsletter .floating-label {
+    color: rgb(255 255 255 / 50%);
+    opacity: 1;
+  }
+
+  .footer.tw-footerfig .footer__block--newsletter .button {
+    flex: 0 0 auto;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--tw-text-inverse);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 400;
+  }
+
+  /* Rij 2 links: de social-iconen, 40px onder de tagline.
+     De 40px eronder is géén decoratie maar de rij-afstand uit het ontwerp:
+     de Top-rij loopt daar tot y=316 terwijl de socials op 276 eindigen, en de
+     scheidingslijn van de sitemap hangt aan die rijgrens. Zonder deze ruimte
+     begint de hele onderste helft van de footer 40px te hoog. Als padding en
+     niet als marge, omdat de mobiele reset hieronder `padding-block: 0` zet en
+     die dus automatisch geldt — daar stapelt alles met een eigen ritme. */
+  .footer.tw-footerfig .social-media {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    justify-content: flex-start;
+    gap: 16px;
+    /* Het ontwerp laat 66px tussen de onderkant van de tagline en de iconen. */
+    margin-block-start: 26px;
+    padding-block-end: 40px;
+  }
+
+  .footer.tw-footerfig .social-media a {
+    width: 16px;
+    height: 16px;
+  }
+
+  .footer.tw-footerfig .social-media svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Rij 3 links: de rij vult de hele linkerbaan en draagt de scheidingslijn
+     erboven, op dezelfde hoogte als de lijn boven de menukolommen rechts.
+     De pill zelf (rand + radius) zit op de binnenwrapper. */
+  .footer.tw-footerfig .footer__aside > .h-stack {
+    grid-column: 1;
+    grid-row: 3;
+    align-self: start;
+    justify-self: stretch;
+    margin-block-start: 0;
+    padding-block-start: 40px;
+    border-block-start: 1px solid rgb(255 255 255 / 20%);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+  }
+
+  .footer.tw-footerfig .tw-footerfig__pill {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    gap: 12px;
+    padding: 16px 24px;
+    border: 1px solid rgb(255 255 255 / 30%);
+    border-radius: var(--tw-radius-round);
+  }
+
+  .footer.tw-footerfig .tw-footerfig__pill > * {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  /* De keuzelijsten openen hier naar beneden (verzoek 01-09); de hoogte is
+     begrensd omdat een lange landenlijst anders onder de paginaonderkant
+     uitsteekt en daar onklikbaar is. De lijst scrolt intern. */
+  .footer.tw-footerfig .tw-footerfig__pill x-popover::part(content) {
+    max-height: 13rem;
+  }
+
+  /* Rij 3 rechts: de vier menukolommen met één lijn over de hele baan. */
+  .footer.tw-footerfig .footer__block--links {
+    grid-row: 3;
+    padding-block: 40px;
+  }
+
+  .footer.tw-footerfig .footer__block--links:nth-of-type(3) { grid-column: 2; }
+  .footer.tw-footerfig .footer__block--links:nth-of-type(4) { grid-column: 3; }
+  .footer.tw-footerfig .footer__block--links:nth-of-type(5) { grid-column: 4; }
+  .footer.tw-footerfig .footer__block--links:nth-of-type(6) { grid-column: 5; }
+
+  /* De lijn loopt in het ontwerp door over de gaps tussen de kolommen; een
+     border-top per blok laat die open. Elk blok trekt daarom zijn eigen
+     segment plus de gap rechts — zo blijft de lijn ook kloppen nu de
+     kolommen ongelijk breed kunnen zijn (de oude 400%-formule rekende zich
+     stuk op de bredere Producten-kolom en gaf 28px documentoverflow). */
+  .footer.tw-footerfig .footer__block--links {
+    position: relative;
+  }
+
+  .footer.tw-footerfig .footer__block--links::before {
+    content: "";
+    position: absolute;
+    inset-block-start: -1px;
+    inset-inline-start: 0;
+    width: calc(100% + 40px);
+    height: 1px;
+    background: rgb(255 255 255 / 20%);
+  }
+
+  .footer.tw-footerfig .footer__block--links:nth-of-type(6)::before {
+    width: 100%;
+  }
+
+  .footer.tw-footerfig .footer__block--links .v-stack {
+    gap: 16px;
+  }
+
+  .footer.tw-footerfig .footer__block--links .subheading {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    color: var(--tw-text-muted);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  .footer.tw-footerfig .footer__block--links a {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+  }
+
+  /* Badge achter een menulink ("New"), derde deel in het fallback-formaat
+     Label|/url|Badge. Atomic inline (inline-flex) zodat de hover-underline
+     van de link niet onder de pill doorloopt. */
+  .footer.tw-footerfig .tw-footerfig__badge {
+    display: inline-flex;
+    align-items: center;
+    margin-inline-start: 12px;
+    padding: 2px 9px;
+    border-radius: 6px;
+    background: var(--tw-bird-blue);
+    color: var(--tw-text-inverse);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 500;
+  }
+
+  /* Rij 4 links: het woordmerk op 286x24, niet als volle-breedte marquee.
+     De wrapper vult wél de hele linkerbaan (justify-self: stretch): hij
+     draagt de scheidingslijn, en die hoort even lang te zijn als de lijn
+     boven de taalkiezer-rij erboven — een vaste width van 286 maakte de
+     lijn zo kort als het woordmerk. */
+  .footer.tw-footerfig .footer__big-logo {
+    grid-column: 1;
+    grid-row: 4;
+    align-self: start;
+    justify-self: stretch;
+    width: auto;
+    margin: 0;
+    padding-block-start: 40px;
+    border-block-start: 1px solid rgb(255 255 255 / 20%);
+  }
+
+  .footer.tw-footerfig .footer__big-logo img {
+    display: block;
+    width: 286px;
+    height: 24px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    object-position: left center;
+  }
+
+  /* Rij 4 rechts: de betaalicoontjes. het ontwerp toont daar geen copyright. */
+  .footer.tw-footerfig .footer__aside > .v-stack {
+    grid-column: 2 / -1;
+    grid-row: 4;
+    align-self: start;
+    gap: 0;
+    padding-block-start: 40px;
+    border-block-start: 1px solid rgb(255 255 255 / 20%);
+  }
+
+  .footer.tw-footerfig .footer__aside > .v-stack > p {
+    display: none;
+  }
+
+  .footer.tw-footerfig .footer__aside > .v-stack ul {
+    gap: 16px;
+  }
+
+  .footer.tw-footerfig .footer__aside > .v-stack ul svg,
+  .footer.tw-footerfig .footer__aside > .v-stack ul img {
+    width: 38px;
+    height: 24px;
+  }
+
+  /* het ontwerp: elf kaartjes van 38x24 met 16 ertussen. Op desktop passen
+     ze op één rij (578 breed), op mobiel wrapt het naar 6 + 5 en centreert. */
+  .footer.tw-footerfig .tw-paylist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .footer.tw-footerfig .tw-paylist__img {
+    display: block;
+    width: 38px;
+    height: 24px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+  }
+
+  .footer.tw-footerfig .separator {
+    display: none;
+  }
+
+  /* het ontwerp: de footer begint 32px onder de bovenkant van de
+     slotbanner, achter diens afgeronde onderhoeken — op beide breedtes. Op
+     pagina's zonder slotbanner (PDP, winkelwagen) draagt de footer zelf de
+     afgeronde bovenhoeken en vervalt de overlap. */
+  .footer.tw-footerfig:not(.tw-footerfig--rounded) {
+    margin-top: -32px;
+  }
+
+  .footer.tw-footerfig--rounded {
+    border-start-start-radius: 40px;
+    border-start-end-radius: 40px;
+    overflow: hidden;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp (390 breed, 1824 hoog). Alles gestapeld in één kolom van
+       350, met een scheidingslijn boven de menukolommen, de taalkiezer, de
+       betaalicoontjes en het woordmerk — telkens 40px eronder. */
+    .footer.tw-footerfig .container {
+      display: flex;
+      flex-direction: column;
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 0;
+      padding: 112px var(--tw-gutter) 48px;
+    }
+
+    /* De nth-of-type-regels hierboven zijn specifieker dan een losse
+       .footer__block--links, dus die moeten hier expliciet mee terug — anders
+       blijven de kolommen op 2 t/m 5 staan en groeit het raster met impliciete
+       kolommen buiten het scherm. */
+    .footer.tw-footerfig .footer__block--text,
+    .footer.tw-footerfig .footer__block--newsletter,
+    .footer.tw-footerfig .social-media,
+    .footer.tw-footerfig .footer__big-logo,
+    .footer.tw-footerfig .footer__aside > .h-stack,
+    .footer.tw-footerfig .footer__aside > .v-stack,
+    .footer.tw-footerfig .footer__block--links,
+    .footer.tw-footerfig .footer__block--links:nth-of-type(3),
+    .footer.tw-footerfig .footer__block--links:nth-of-type(4),
+    .footer.tw-footerfig .footer__block--links:nth-of-type(5),
+    .footer.tw-footerfig .footer__block--links:nth-of-type(6) {
+      grid-column: 1;
+      grid-row: auto;
+      margin-block-start: 0;
+      padding-block: 0;
+      border-block-start: 0;
+    }
+
+    /* het ontwerp zet de onderdelen op mobiel in een andere volgorde dan de
+       DOM: de social-iconen staan dáár direct onder de tagline en het woordmerk
+       is het laatste element. Live stonden de socials onderaan en het woordmerk
+       vóór de taal- en betaalrij. */
+    .footer.tw-footerfig .footer__block--text { order: 1; }
+    .footer.tw-footerfig .social-media { order: 2; }
+    .footer.tw-footerfig .footer__block--newsletter { order: 3; }
+    .footer.tw-footerfig .footer__block--links { order: 4; }
+    .footer.tw-footerfig .footer__aside > .h-stack { order: 5; }
+    .footer.tw-footerfig .footer__aside > .v-stack { order: 6; }
+    .footer.tw-footerfig .footer__big-logo { order: 7; }
+
+    /* De tagline breekt op mobiel net als op desktop op de handmatige <br>
+       ("We make cleaning / feel good", merchant-verzoek 26-08-2026; het
+       mobiele ontwerp tekende hem op één regel van 40). Maat 26 in plaats van
+       de mobiele h3-token (20), die is voor een tagline te klein; regelhoogte
+       32 zodat de twee regels net zo strak staan als de 28/32 op desktop. */
+    .footer.tw-footerfig .footer__block--text .prose {
+      font-size: 26px;
+      line-height: 32px;
+    }
+
+    /* het ontwerp zet de placeholder op x=24 binnen het veld; het theme
+       geeft zijn zwevende label daar nog eens 16px padding bovenop. */
+    .footer.tw-footerfig .footer__block--newsletter .floating-label {
+      padding-inline: 0;
+      inset-inline-start: 0;
+    }
+
+    .footer.tw-footerfig .social-media {
+      margin-block-start: 40px;
+      gap: 16px;
+    }
+
+    .footer.tw-footerfig .social-media a,
+    .footer.tw-footerfig .social-media svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .footer.tw-footerfig .footer__block--newsletter {
+      margin-block-start: 40px;
+    }
+
+    /* het ontwerp: kop 350x48, dus twee regels van 24. */
+    .footer.tw-footerfig .footer__block--newsletter .subheading {
+      margin-block-end: 24px;
+      font-size: 20px;
+      line-height: 24px;
+    }
+
+    /* Vier menulijsten onder elkaar met 48 ertussen; de eerste draagt de lijn.
+       De nth-of-type-varianten staan in de blokreset hierboven en zijn
+       specifieker, dus de marge moet per kolom terug. */
+    .footer.tw-footerfig .footer__block--links:nth-of-type(4),
+    .footer.tw-footerfig .footer__block--links:nth-of-type(5),
+    .footer.tw-footerfig .footer__block--links:nth-of-type(6) {
+      margin-block-start: 48px;
+    }
+
+    .footer.tw-footerfig .footer__block--links:nth-of-type(3) {
+      margin-block-start: 40px;
+      padding-block-start: 40px;
+      border-block-start: 1px solid rgb(255 255 255 / 20%);
+    }
+
+    .footer.tw-footerfig .footer__block--links::before {
+      content: none;
+    }
+
+    .footer.tw-footerfig .footer__block--links .v-stack {
+      gap: 16px;
+    }
+
+    /* De scheidingslijn erboven loopt over de volle breedte en komt daarom
+       uit een ::before, niet uit een border-top; de pill-rand zit op de
+       binnenwrapper en geldt op beide breedtes. */
+    .footer.tw-footerfig .footer__aside > .h-stack {
+      position: relative;
+      margin-block-start: 88px;
+    }
+
+    .footer.tw-footerfig .footer__aside > .h-stack::before {
+      content: "";
+      position: absolute;
+      inset-block-start: -40px;
+      inset-inline-start: 0;
+      width: 100vw;
+      max-width: calc(100vw - 2 * var(--tw-gutter));
+      height: 1px;
+      background: rgb(255 255 255 / 20%);
+    }
+
+    .footer.tw-footerfig .footer__aside > .v-stack {
+      margin-block-start: 40px;
+      padding-block-start: 40px;
+      border-block-start: 1px solid rgb(255 255 255 / 20%);
+    }
+
+    /* het ontwerp centreert de twee rijen kaartjes op mobiel. */
+    .footer.tw-footerfig .tw-paylist {
+      justify-content: center;
+    }
+
+    /* Volle breedte, net als op desktop: de wrapper draagt de
+       scheidingslijn en die hoort even lang te zijn als de lijnen boven de
+       taalkiezer en de betaalicoontjes; het woordmerk zelf blijft 286. */
+    .footer.tw-footerfig .footer__big-logo {
+      width: 100%;
+      margin-block-start: 48px;
+      padding-block-start: 40px;
+      border-block-start: 1px solid rgb(255 255 255 / 20%);
+    }
+
+    .footer.tw-footerfig .footer__big-logo img {
+      width: 286px;
+      height: 24px;
+    }
+  }
+
+{% endstylesheet %}
 
 {% schema %}
 {
@@ -228,6 +908,13 @@
   "class": "shopify-section--footer",
   "tag": "footer",
   "settings": [
+    {
+      "type": "text",
+      "id": "techweise_rounded_top_on",
+      "label": "Ronde bovenhoeken op paginatypes",
+      "info": "Kommagescheiden, bijvoorbeeld \"cart,product\". Op die pagina's staat geen slotbanner boven de footer, dus draagt de footer zelf de ronde bovenhoeken.",
+      "default": "cart,product"
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",
@@ -374,6 +1061,18 @@
           "id": "menu_title",
           "label": "t:sections.footer.blocks.links.menu_title",
           "info": "t:sections.footer.blocks.links.menu_title_info"
+        },
+        {
+          "type": "textarea",
+          "id": "fallback_links",
+          "label": "Of losse links",
+          "info": "Eén per regel als Label|/url. Een derde deel wordt een gekleurd labeltje achter de link, bijvoorbeeld Label|/url|New. Alleen gebruikt als er geen menu gekozen is. Regels zonder url worden overgeslagen."
+        },
+        {
+          "type": "textarea",
+          "id": "extra_links",
+          "label": "Extra links onderaan",
+          "info": "Eén per regel als Label|/url. Deze links komen onder het menu of onder de losse links te staan. Regels zonder url worden overgeslagen."
         }
       ]
     },
@@ -382,6 +1081,13 @@
       "name": "t:sections.footer.blocks.newsletter.name",
       "limit": 1,
       "settings": [
+        {
+          "type": "text",
+          "id": "techweise_placeholder",
+          "label": "Tekst in het invoerveld",
+          "info": "Bijvoorbeeld \"Vul je e-mailadres in\". Leeg = de standaardtekst van het theme."
+        },
+        
         {
           "type": "paragraph",
           "content": "t:sections.footer.blocks.newsletter.newsletter_info"
@@ -414,6 +1120,12 @@
         {
           "type": "paragraph",
           "content": "t:sections.footer.blocks.scrolling_logo.info"
+        },
+        {
+          "type": "text",
+          "id": "image_asset",
+          "label": "Of een bestandsnaam uit de theme-assets",
+          "info": "Bijvoorbeeld tw-footer-brand-logo.svg."
         },
         {
           "type": "select",

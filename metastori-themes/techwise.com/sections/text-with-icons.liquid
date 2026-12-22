@@ -50,7 +50,7 @@
     {% endif %}
   </style>
 
-  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_style %} tw-prodinfo{% endif %}">
     {%- assign alignment = section.settings.text_alignment | replace: 'left', 'start' | replace: 'right', 'end' -%}
 
     <div class="container section-spacing">
@@ -84,7 +84,13 @@
           {%- for block in section.blocks -%}
             <div class="text-with-icons__item" role="group" aria-label="{{ 'general.accessibility.item_nth_of_count' | t: index: forloop.index, count: section.blocks.size }}" {{ block.shopify_attributes }}>
               {%- unless stack_content -%}
-                {%- if block.settings.custom_icon != blank -%}
+                {%- comment -%}
+                  Techweise: de ontwerp-iconen zitten als theme-asset in de repo, niet in
+                  de Shopify Files. Geen `asset_url | image_tag` — dat crasht.
+                {%- endcomment -%}
+                {%- if block.settings.icon_asset != blank -%}
+                  <img class="shrink-0" src="{{ block.settings.icon_asset | asset_url }}" width="{{ section.settings.icon_width }}" alt="" loading="lazy" decoding="async">
+                {%- elsif block.settings.custom_icon != blank -%}
                   {%- render 'icon', image: block.settings.custom_icon, width: section.settings.icon_width, mobile_width: section.settings.mobile_icon_width, class: 'shrink-0' -%}
                 {%- elsif block.settings.icon != 'none' -%}
                   {%- render 'icon' with block.settings.icon, width: section.settings.icon_width, mobile_width: section.settings.mobile_icon_width, class: 'shrink-0' -%}
@@ -101,7 +107,28 @@
                 {%- endif -%}
 
                 {%- if block.settings.title != blank -%}
-                  {%- render 'heading', content: block.settings.title, style: block.settings.heading_tag -%}
+                  {%- comment -%}
+                    Techweise: achter elke regel staat een klein
+                    info-teken. Het krijgt de uitleg als tooltip mee, zodat het
+                    ook iets doet; zonder `info_text` blijft het weg.
+                  {%- endcomment -%}
+                  {%- if section.settings.techweise_style and block.settings.info_text != blank -%}
+                    <span class="tw-prodinfo__row">
+                      {%- render 'heading', content: block.settings.title, style: block.settings.heading_tag -%}
+                      {%- comment -%}
+                        Geen `title`-attribuut: de native tooltip komt pas na
+                        seconden muisstilstand en doet op touch niets — dat las
+                        als "er gebeurt niks". De bubbel hieronder (CSS ::after
+                        op data-info) toont direct op hover en op klik/tik via
+                        de focus van tabindex.
+                      {%- endcomment -%}
+                      <span class="tw-prodinfo__info" tabindex="0" role="note" aria-label="{{ block.settings.info_text | escape }}" data-info="{{ block.settings.info_text | escape }}">
+                        <img src="{{ 'tw-pdp-info.svg' | asset_url }}" width="12" alt="" loading="lazy" decoding="async">
+                      </span>
+                    </span>
+                  {%- else -%}
+                    {%- render 'heading', content: block.settings.title, style: block.settings.heading_tag -%}
+                  {%- endif -%}
                 {%- endif -%}
 
                 {%- if block.settings.content != blank -%}
@@ -294,6 +321,17 @@
       "type": "text_alignment",
       "id": "item_text_alignment",
       "label": "t:global.text.alignment"
+    },
+    {
+      "type": "header",
+      "content": "Opmaak"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Tekst links, iconenlijst rechts, samen op de contentlijn. Uit = de standaardweergave.",
+      "default": false
     }
   ],
   "blocks": [
@@ -301,6 +339,18 @@
       "type": "item",
       "name": "t:sections.text_with_icons.blocks.item.name",
       "settings": [
+        {
+          "type": "text",
+          "id": "icon_asset",
+          "label": "Icoon (theme-asset)",
+          "info": "Bestandsnaam uit assets/, bijvoorbeeld tw-pdp-drop.svg. Wint van de keuzelijst hieronder."
+        },
+        {
+          "type": "text",
+          "id": "info_text",
+          "label": "Toelichting achter de regel",
+          "info": "Toont een info-teken achter de regel. De tekst hier verschijnt als tooltip; leeg = geen teken."
+        },
         {
           "type": "select",
           "id": "icon",
@@ -775,3 +825,210 @@
   ]
 }
 {% endschema %}
+
+{% stylesheet %}
+  /* Techweise/het ontwerp "Over dit product" . Alleen actief met de setting
+     "Techweise style"; deze sectie wordt ook elders in de winkel gebruikt.
+
+     het ontwerp: tekstkolom op x=80 (800 breed), iconenlijst op x=960 (400 breed),
+     samen 800 + 80 + 400 = 1280 — de contentlijn. */
+  .tw-prodinfo .container.section-spacing {
+    max-width: none;
+    margin-inline: 0;
+    padding: 40px var(--tw-gutter) 80px;
+  }
+
+  .tw-prodinfo .section-stack {
+    display: grid;
+    grid-template-columns: 800px 400px;
+    gap: 80px;
+    align-items: start;
+    row-gap: 0;
+  }
+
+  .tw-prodinfo .section-header {
+    grid-column: 1;
+    margin: 0;
+  }
+
+  .tw-prodinfo .section-header .prose {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: none;
+    margin: 0;
+  }
+
+  .tw-prodinfo .section-header .max-w-lg,
+  .tw-prodinfo .section-header .max-w-sm {
+    max-width: none;
+  }
+
+  /* Kop "Over dit product": klein en gewoon, geen sectiekop-formaat. */
+  .tw-prodinfo .section-header :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--tw-text-body);
+  }
+
+  .tw-prodinfo .section-header .max-w-sm p {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-lg);
+    line-height: 30px;
+    font-weight: 400;
+    color: var(--tw-text-body);
+  }
+
+  /* De iconenlijst: vier rijen van 50 met 8px ertussen, icoon 32 en 32px tot de tekst. */
+  .tw-prodinfo .text-with-icons {
+    grid-column: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .tw-prodinfo .text-with-icons__item {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    height: 50px;
+    padding: 5px 10px;
+    border-radius: var(--tw-radius-lg);
+  }
+
+  /* Het theme tekent scheidingslijnen tussen de items; het ontwerp niet. */
+  .tw-prodinfo .text-with-icons__item::before,
+  .tw-prodinfo .text-with-icons__item::after {
+    content: none;
+  }
+
+  /* Hoogte expliciet in px, niet `auto`: deze ontwerp-SVG's dragen
+     `preserveAspectRatio="none"` en een inline `display: block`, waardoor de
+     browser bij `auto` op 0 uitkomt en het icoon onzichtbaar blijft.
+     het ontwerp zet ze in een vierkant vlak van 32. */
+  .tw-prodinfo .text-with-icons__item > img,
+  .tw-prodinfo .text-with-icons__item > svg {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+  }
+
+  .tw-prodinfo .text-with-icons__item .prose {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 500;
+    color: var(--tw-text-body);
+  }
+
+  .tw-prodinfo .text-with-icons__item .prose :is(h1, h2, h3, h4, h5, h6, p) {
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    letter-spacing: 0;
+  }
+
+  /* Regel plus info-teken op één lijn, 16px ertussen . Het
+     theme geeft de kop `min-width: 100%`, waardoor het teken eronder viel; die
+     moet hier los zodat beide naast elkaar passen. */
+  .tw-prodinfo__row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .tw-prodinfo__row > :is(p, h1, h2, h3, h4, h5, h6) {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .tw-prodinfo__info {
+    display: flex;
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    cursor: help;
+    outline: none;
+  }
+
+  /* De uitleg als bubbel boven de regel, verankerd aan de rij (die is relative)
+     zodat hij links uitlijnt met de tekst en nooit buiten de kolom valt.
+     `:focus` laat hem ook verschijnen bij een klik of tik — de span is
+     focusbaar via tabindex. */
+  .tw-prodinfo__info::after {
+    content: attr(data-info);
+    position: absolute;
+    inset-block-end: calc(100% + 8px);
+    inset-inline-start: 0;
+    z-index: 3;
+    width: max-content;
+    max-width: min(300px, 80vw);
+    padding: 10px 14px;
+    border-radius: 8px;
+    background: var(--tw-almost-black);
+    font-family: var(--tw-font-body);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 400;
+    color: #fff;
+    text-align: left;
+    white-space: normal;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.15s ease;
+    pointer-events: none;
+  }
+
+  .tw-prodinfo__info:hover::after,
+  .tw-prodinfo__info:focus::after {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  /* `margin: 0` is hier geen opmaakkeuze maar een reparatie: `.prose` zet een
+     verticale marge op elke img, en die duwde dit teken 24px onder zijn eigen
+     span — het stond daardoor rechtsónder de regel in plaats van erachter.
+     het ontwerp zet het op dezelfde regel, 4px vanaf de bovenkant. */
+  .tw-prodinfo__info img {
+    width: 12px;
+    height: 12px;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    object-fit: contain;
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-prodinfo .section-stack {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 32px;
+    }
+
+    .tw-prodinfo .section-header,
+    .tw-prodinfo .text-with-icons {
+      grid-column: 1;
+    }
+
+    /* het ontwerp zet het icoon op de contentlijn (x=20). Het theme geeft
+       elk item 10px binnenpadding, waardoor het icoon 10px naar rechts schoof
+       terwijl de tekst eronder wél op de lijn stond. Op desktop hoort die
+       inspringing er juist wél te zijn (icoon op 970 binnen een kolom op 960). */
+    .tw-prodinfo .text-with-icons__item {
+      padding-inline-start: 0;
+    }
+  }
+{% endstylesheet %}

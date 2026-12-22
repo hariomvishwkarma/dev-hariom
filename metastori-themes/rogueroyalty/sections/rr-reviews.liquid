@@ -1,0 +1,344 @@
+{{ 'rr-product-redesign.css' | asset_url | stylesheet_tag }}
+<section
+  id="rr-reviews-{{ section.id }}"
+  class="rr-section rr-reviews"
+  style="--rr-pt:{{ section.settings.padding_top }}px;--rr-pb:{{ section.settings.padding_bottom }}px;"
+  data-rr-reviews
+  data-store-id="{{ section.settings.public_store_id }}"
+  data-product-id="{{ product.id }}"
+  data-scope="{{ section.settings.scope }}"
+  data-sort="{{ section.settings.sort }}"
+  data-per-page="{{ section.settings.per_page }}"
+  data-media-only="{{ section.settings.media_only }}"
+  data-columns="{{ section.settings.columns }}"
+>
+  <div class="rr-section__inner">
+    {%- if section.settings.heading != blank -%}
+      <header class="rr-section__header"><h2 class="rr-section__title">{{ section.settings.heading }}</h2></header>
+    {%- endif -%}
+
+    <div class="rr-reviews__grid" data-rr-grid style="--rr-cols:{{ section.settings.columns }}">
+      {%- for i in (1..section.settings.columns) -%}
+        <div class="rr-review rr-review--skeleton" aria-hidden="true">
+          <div class="rr-review__media"></div>
+          <div class="rr-review__body">
+            <span class="rr-skel rr-skel--sm"></span>
+            <span class="rr-skel rr-skel--xs"></span>
+            <span class="rr-skel"></span>
+            <span class="rr-skel"></span>
+          </div>
+        </div>
+      {%- endfor -%}
+    </div>
+
+    <p class="rr-reviews__empty" data-rr-empty hidden>{{ section.settings.empty_text }}</p>
+
+    <div class="rr-reviews__actions" data-rr-actions hidden>
+      <button type="button" class="rr-reviews__more" data-rr-more>{{ section.settings.more_text }}</button>
+    </div>
+  </div>
+
+  <div class="rr-lightbox" data-rr-lightbox hidden>
+    <div class="rr-lightbox__backdrop" data-rr-close></div>
+    <div class="rr-lightbox__dialog" role="dialog" aria-modal="true" aria-label="Customer review">
+      <button type="button" class="rr-lightbox__close" data-rr-close aria-label="Close">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+      </button>
+      <div class="rr-lightbox__media" data-rr-lb-media></div>
+      <div class="rr-lightbox__body" data-rr-lb-body></div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  var root = document.getElementById('rr-reviews-{{ section.id }}');
+  if (!root) return;
+
+  var API = 'https://storefront-api.loox.io/storefront/v1/store/';
+  var grid = root.querySelector('[data-rr-grid]');
+  var actions = root.querySelector('[data-rr-actions]');
+  var moreBtn = root.querySelector('[data-rr-more]');
+  var emptyEl = root.querySelector('[data-rr-empty]');
+  var lb = root.querySelector('[data-rr-lightbox]');
+  var lbMedia = root.querySelector('[data-rr-lb-media]');
+  var lbBody = root.querySelector('[data-rr-lb-body]');
+
+  var storeId = root.dataset.storeId;
+  var productId = root.dataset.productId;
+  var scope = root.dataset.scope || 'product';
+  var perPage = parseInt(root.dataset.perPage, 10) || 5;
+  var mediaOnly = root.dataset.mediaOnly === 'true';
+  var loading = false;
+  var items = [];
+  var buffer = [];
+  var seen = {};
+
+  var source = scope === 'store' ? 'store' : 'product';
+  var state = { product: { page: 1, total: null, done: !productId }, store: { page: 1, total: null, done: false } };
+
+  if (!storeId) return;
+
+  function url(src) {
+    var st = state[src];
+    var q = new URLSearchParams();
+    q.set('limit', String(mediaOnly ? 40 : Math.max(perPage, 10)));
+    q.set('page', String(st.page));
+    q.set('sort', root.dataset.sort || 'featured');
+    if (src === 'product') q.set('product_id', productId);
+    if (st.total != null) q.set('total', String(st.total));
+    return API + encodeURIComponent(storeId) + '/product-reviews?' + q.toString();
+  }
+
+  function canFallback() {
+    return scope === 'product_then_store' && state.product.done && !state.store.done;
+  }
+
+  function fill() {
+    if (buffer.length >= perPage) return Promise.resolve();
+    var st = state[source];
+    if (st.done) {
+      if (canFallback()) { source = 'store'; return fill(); }
+      return Promise.resolve();
+    }
+    return fetch(url(source), { headers: { Accept: 'application/json' } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        var list = data.reviews || [];
+        var pg = data.pagination || {};
+        st.total = pg.total;
+        st.page += 1;
+        if (!pg.hasMore) st.done = true;
+        list.forEach(function (r) {
+          if (seen[r.id]) return;
+          if (mediaOnly && !(r.media || []).length) return;
+          seen[r.id] = 1;
+          buffer.push(r);
+        });
+        return fill();
+      });
+  }
+
+  function hasMore() {
+    return buffer.length > 0 || !state[source].done || canFallback();
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtDate(iso) {
+    var d = new Date(iso);
+    if (isNaN(d)) return '';
+    var p = function (n) { return n < 10 ? '0' + n : String(n); };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+
+  function stars(n) {
+    var out = '';
+    for (var i = 1; i <= 5; i++) {
+      out += '<svg viewBox="0 0 24 24" class="rr-star' + (i <= n ? ' is-on' : '') + '" aria-hidden="true">'
+        + '<path d="M12 2.5l2.9 6.1 6.6.9-4.8 4.7 1.2 6.6L12 17.6 6.1 20.8l1.2-6.6L2.5 9.5l6.6-.9z"/></svg>';
+    }
+    return '<span class="rr-review__stars" role="img" aria-label="' + n + ' out of 5 stars">' + out + '</span>';
+  }
+
+  var VERIFIED = '<svg viewBox="0 0 24 24" class="rr-review__tick" aria-hidden="true">'
+    + '<circle cx="12" cy="12" r="11"/><path d="M7 12.4l3.3 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function thumb(m) {
+    return m.thumbnailUrl || (m.type === 'photo' ? m.url : '');
+  }
+
+  function card(r, index) {
+    var media = r.media || [];
+    var first = media[0];
+    var extra = media.length - 1;
+    var isVideo = first && first.type === 'video';
+    var p = r.product || {};
+    var html = '<article class="rr-review" data-index="' + index + '">';
+
+    if (first) {
+      html += '<button type="button" class="rr-review__media" data-rr-open>'
+        + '<img src="' + esc(thumb(first)) + '" alt="" loading="lazy" decoding="async">';
+      if (isVideo) html += '<span class="rr-review__play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg></span>';
+      if (extra > 0) {
+        html += '<span class="rr-review__count" aria-hidden="true">'
+          + '<svg viewBox="0 0 24 24"><path d="M4 7h3l1.5-2h7L17 7h3v12H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>'
+          + '+' + extra + '</span>';
+      }
+      html += '</button>';
+    }
+
+    html += '<div class="rr-review__body">'
+      + '<div class="rr-review__head"><span class="rr-review__name">' + esc((r.reviewer || {}).name) + '</span>'
+      + (r.verified ? '<span class="rr-review__verified">' + VERIFIED + '<span>Verified</span></span>' : '')
+      + '</div>'
+      + '<div class="rr-review__date">' + fmtDate(r.date || r.createdAt) + '</div>'
+      + stars(r.rating)
+      + '<div class="rr-review__copy">'
+      + '<div class="rr-review__text"><p>' + esc(r.body).replace(/\n+/g, '<br>') + '</p></div>'
+      + '<button type="button" class="rr-review__expand" data-rr-open hidden>View more</button>'
+      + '</div>';
+
+    if (p.name) {
+      html += '<a class="rr-review__product" href="' + esc(p.url || '#') + '">'
+        + (p.imageUrl ? '<img src="' + esc(p.imageUrl) + '" alt="" loading="lazy" decoding="async">' : '')
+        + '<span>' + esc(p.name) + '</span></a>';
+    }
+
+    return html + '</div></article>';
+  }
+
+  function clampCheck() {
+    grid.querySelectorAll('.rr-review').forEach(function (el) {
+      var t = el.querySelector('.rr-review__text p');
+      var b = el.querySelector('.rr-review__expand');
+      if (t && b && t.scrollHeight - t.clientHeight > 2) b.hidden = false;
+    });
+  }
+
+  function render(list) {
+    grid.querySelectorAll('.rr-review--skeleton').forEach(function (n) { n.remove(); });
+    var start = items.length - list.length;
+    grid.insertAdjacentHTML('beforeend', list.map(function (r, i) { return card(r, start + i); }).join(''));
+    clampCheck();
+  }
+
+  function openLightbox(index) {
+    var r = items[index];
+    if (!r) return;
+    var media = r.media || [];
+    lbMedia.innerHTML = media.map(function (m) {
+      return m.type === 'video'
+        ? '<div class="rr-lightbox__video"><iframe src="' + esc(m.url) + '" allow="accelerometer;gyroscope;autoplay;encrypted-media;picture-in-picture" allowfullscreen title="Customer video review"></iframe></div>'
+        : '<img src="' + esc(m.url || m.thumbnailUrl) + '" alt="" loading="lazy">';
+    }).join('');
+    var p = r.product || {};
+    lbBody.innerHTML = '<div class="rr-review__head"><span class="rr-review__name">' + esc((r.reviewer || {}).name) + '</span>'
+      + (r.verified ? '<span class="rr-review__verified">' + VERIFIED + '<span>Verified</span></span>' : '') + '</div>'
+      + '<div class="rr-review__date">' + fmtDate(r.date || r.createdAt) + '</div>'
+      + stars(r.rating)
+      + '<div class="rr-lightbox__text"><p>' + esc(r.body).replace(/\n+/g, '<br>') + '</p></div>'
+      + (r.reply && r.reply.body ? '<div class="rr-lightbox__reply"><strong>Rogue Royalty</strong><p>' + esc(r.reply.body).replace(/\n+/g, '<br>') + '</p></div>' : '')
+      + (p.name ? '<a class="rr-review__product" href="' + esc(p.url || '#') + '">'
+        + (p.imageUrl ? '<img src="' + esc(p.imageUrl) + '" alt="">' : '') + '<span>' + esc(p.name) + '</span></a>' : '');
+    lb.hidden = false;
+    document.documentElement.classList.add('rr-lightbox-open');
+    lb.querySelector('.rr-lightbox__close').focus();
+  }
+
+  function closeLightbox() {
+    lb.hidden = true;
+    lbMedia.innerHTML = '';
+    document.documentElement.classList.remove('rr-lightbox-open');
+  }
+
+  function load() {
+    if (loading) return;
+    loading = true;
+    if (moreBtn) moreBtn.disabled = true;
+
+    fill()
+      .then(function () {
+        var list = buffer.splice(0, perPage);
+        items = items.concat(list);
+        render(list);
+        actions.hidden = !hasMore();
+        if (!items.length) {
+          grid.hidden = true;
+          emptyEl.hidden = false;
+          actions.hidden = true;
+        }
+      })
+      .catch(function () {
+        grid.querySelectorAll('.rr-review--skeleton').forEach(function (n) { n.remove(); });
+        if (!items.length) {
+          grid.hidden = true;
+          emptyEl.hidden = false;
+        }
+        actions.hidden = true;
+      })
+      .then(function () {
+        loading = false;
+        if (moreBtn) moreBtn.disabled = false;
+      });
+  }
+
+  root.addEventListener('click', function (e) {
+    var opener = e.target.closest('[data-rr-open]');
+    if (opener) {
+      e.preventDefault();
+      openLightbox(parseInt(opener.closest('.rr-review').dataset.index, 10));
+      return;
+    }
+    if (e.target.closest('[data-rr-close]')) { closeLightbox(); return; }
+    if (e.target.closest('[data-rr-more]')) load();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !lb.hidden) closeLightbox();
+  });
+
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      if (entries.some(function (en) { return en.isIntersecting; })) { io.disconnect(); load(); }
+    }, { rootMargin: '400px' });
+    io.observe(root);
+  } else {
+    load();
+  }
+})();
+</script>
+
+{% schema %}
+{
+  "name": "RR Reviews (Loox API)",
+  "settings": [
+    {
+      "type": "text",
+      "id": "public_store_id",
+      "label": "Loox publicStoreId",
+      "info": "Loox admin: Settings > API Keys. Public value, safe in the theme.",
+      "default": "NkZ7Nqleka.ca8fddb767543d3486ab16162aa9545c53eb17ac9b4fc06f7830e49558aacd92"
+    },
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Rogue-Approved by over 30,000+ customers" },
+    {
+      "type": "select",
+      "id": "scope",
+      "label": "Reviews shown",
+      "options": [
+        { "value": "product_then_store", "label": "This product, then top up from the store" },
+        { "value": "product", "label": "This product only" },
+        { "value": "store", "label": "Whole store" }
+      ],
+      "default": "product_then_store"
+    },
+    {
+      "type": "select",
+      "id": "sort",
+      "label": "Sort",
+      "options": [
+        { "value": "featured", "label": "Featured (photos first)" },
+        { "value": "date", "label": "Newest" },
+        { "value": "rating", "label": "Highest rating" }
+      ],
+      "default": "featured"
+    },
+    { "type": "range", "id": "columns", "label": "Columns", "min": 3, "max": 6, "step": 1, "default": 5 },
+    { "type": "range", "id": "per_page", "label": "Reviews per load", "min": 3, "max": 30, "step": 1, "default": 5 },
+    { "type": "checkbox", "id": "media_only", "label": "Only reviews with photo or video", "default": true },
+    { "type": "text", "id": "more_text", "label": "Load more label", "default": "Show more" },
+    { "type": "text", "id": "empty_text", "label": "Empty state", "default": "No reviews yet." },
+    { "type": "range", "id": "padding_top", "label": "Padding top", "min": 0, "max": 100, "step": 4, "unit": "px", "default": 40 },
+    { "type": "range", "id": "padding_bottom", "label": "Padding bottom", "min": 0, "max": 100, "step": 4, "unit": "px", "default": 56 }
+  ],
+  "presets": [{ "name": "RR Reviews (Loox API)" }],
+  "disabled_on": { "groups": ["header", "footer"] }
+}
+{% endschema %}

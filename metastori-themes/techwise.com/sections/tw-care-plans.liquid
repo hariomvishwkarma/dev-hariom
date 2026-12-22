@@ -1,0 +1,701 @@
+{%- comment -%}
+  Het Care-lidmaatschap als één koopkaart, in de vormtaal van de Care-hero en
+  de bannerblokken: foto links, inhoud rechts (zonder foto: inhoud links,
+  koopdeel rechts), radius 16, blokken op de
+  contentlijn van 1280. Eén variant per model (TS1, TS2, TS3): de klant kiest
+  op de kaart welk apparaat thuis staat, de knop legt die variant met het
+  verkoopplan direct in de winkelwagen en gaat naar de winkelwagenpagina.
+  Zonder keuze doet de knop niets en toont hij een melding; wie nog geen
+  apparaat heeft, krijgt een link naar de stoomreinigers. De verborgen eigenschap _tw_care_eigen zegt de
+  winkelwagen dat deze regel bij een apparaat hoort dat de klant al heeft:
+  niet opruimen zonder apparaat in de winkelwagen, bestelknop niet blokkeren.
+
+  Zonder Care-product rendert de kaart zonder knop, puur informatief.
+{%- endcomment -%}
+
+{%- liquid
+  assign plans_anchor = section.settings.anchor | default: 'kies-je-plan' | remove: '#'
+
+  assign care_product = section.settings.care_product
+  if care_product == blank and section.settings.care_product_handle != blank
+    assign care_product = all_products[section.settings.care_product_handle]
+  endif
+  assign care_plan_id = section.settings.plan_id | default: '' | strip
+  assign care_variant = false
+  assign care_koopbaar = false
+  if care_product != blank
+    for care_v in care_product.variants
+      if forloop.index == 1
+        assign care_variant = care_v
+      endif
+      if care_v.available
+        assign care_koopbaar = true
+      endif
+    endfor
+  endif
+  assign no_device_url = section.settings.no_device_url
+  if no_device_url == blank and collections['stoomreinigers'].url != blank
+    assign no_device_url = collections['stoomreinigers'].url
+  endif
+
+  assign plan_prijs = section.settings.price
+  if plan_prijs == blank and care_variant
+    assign plan_prijs = care_variant.price | money
+    unless plan_prijs contains '€' or cart.currency.iso_code != 'EUR'
+      assign plan_prijs = '€ ' | append: plan_prijs
+    endunless
+  endif
+
+  assign plan_items = section.settings.items | newline_to_br | split: '<br />'
+  assign plan_img = section.settings.image
+  if plan_img == blank and care_product != blank
+    assign plan_img = care_product.featured_image
+  endif
+  assign plan_img_fb = section.settings.image_fallback | default: 'tw-pdp-promise-1.jpg'
+  assign add_label = section.settings.add_label | default: 'Voeg Care toe aan je winkelwagen'
+-%}
+
+<div id="{{ plans_anchor }}" class="tw-care-plans color-scheme color-scheme--{{ section.settings.color_scheme.id }}" {{ section.shopify_attributes }}
+  {%- if care_koopbaar %}
+  data-tw-care-plans
+  data-tw-care-add-url="{{ routes.cart_add_url }}"
+  data-tw-care-cart-url="{{ routes.cart_url }}"
+  data-tw-care-plan="{{ care_plan_id | escape }}"
+  {%- endif -%}>
+  <div class="tw-care-plans__inner">
+    {%- if section.settings.heading != blank or section.settings.intro != blank -%}
+      <div class="tw-care-plans__header">
+        {%- if section.settings.heading != blank -%}
+          <h2 class="tw-care-plans__title">{{ section.settings.heading | escape }}</h2>
+        {%- endif -%}
+        {%- if section.settings.intro != blank -%}
+          <p class="tw-care-plans__intro">{{ section.settings.intro | escape | newline_to_br }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    <div class="tw-care-plans__card{% unless section.settings.show_image %} tw-care-plans__card--no-media{% endunless %}">
+      {%- if section.settings.show_image -%}
+      <div class="tw-care-plans__media">
+        {%- if plan_img != blank -%}
+          <img class="tw-care-plans__img" width="{{ plan_img.width }}" height="{{ plan_img.height }}"
+               src="{{ plan_img | image_url: width: 1400 }}"
+               srcset="{{ plan_img | image_url: width: 700 }} 700w, {{ plan_img | image_url: width: 1400 }} 1400w"
+               sizes="(max-width: 999px) 100vw, 632px"
+               alt="{{ plan_img.alt | default: section.settings.image_alt | escape }}" loading="lazy" decoding="async">
+        {%- else -%}
+          <img class="tw-care-plans__img" width="600" height="500" src="{{ plan_img_fb | asset_url }}"
+               alt="{{ section.settings.image_alt | escape }}" loading="lazy" decoding="async">
+        {%- endif -%}
+      </div>
+      {%- endif -%}
+
+      <div class="tw-care-plans__body">
+        <div class="tw-care-plans__pitch">
+        <div class="tw-care-plans__top">
+          {%- if section.settings.pill_label != blank -%}
+            <span class="tw-care-plans__pill">{{ section.settings.pill_label | escape }}</span>
+          {%- endif -%}
+          {%- if section.settings.subtitle != blank -%}
+            <span class="tw-care-plans__subtitle">{{ section.settings.subtitle | escape }}</span>
+          {%- endif -%}
+        </div>
+
+        {%- if section.settings.plan_title != blank -%}
+          <h3 class="tw-care-plans__card-title">{{ section.settings.plan_title | escape }}</h3>
+        {%- endif -%}
+
+        {%- if section.settings.items != blank -%}
+          <ul class="tw-care-plans__items" role="list">
+            {%- for plan_item in plan_items -%}
+              {%- assign plan_item_text = plan_item | strip -%}
+              {%- if plan_item_text != blank -%}
+                <li class="tw-care-plans__item">
+                  {%- case forloop.index -%}
+                    {%- when 1 -%}
+                      <svg class="tw-care-plans__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/></svg>
+                    {%- when 2 -%}
+                      <svg class="tw-care-plans__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.8-3.4 8-8 9-4.6-1-8-4.2-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+                    {%- when 3 -%}
+                      <svg class="tw-care-plans__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12.5 12.5 20.5 3 11V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
+                    {%- when 4 -%}
+                      <svg class="tw-care-plans__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5h18v4H3zM5 13.5h14V21H5zM12 9.5V21"/><path d="M12 9.5c-2.2 0-4.5-1-4.5-3s3-2.2 4.5 3c1.5-5.2 4.5-5 4.5-3s-2.3 3-4.5 3"/></svg>
+                    {%- else -%}
+                      <svg class="tw-care-plans__icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+                  {%- endcase -%}
+                  <span>{{ plan_item_text }}</span>
+                </li>
+              {%- endif -%}
+            {%- endfor -%}
+          </ul>
+        {%- endif -%}
+        </div>
+
+        <div class="tw-care-plans__buy">
+        {%- if plan_prijs != blank -%}
+          <p class="tw-care-plans__price">
+            <span class="tw-care-plans__amount">{{ plan_prijs | escape }}</span>
+            {%- if section.settings.price_suffix != blank -%}
+              <span class="tw-care-plans__suffix">{{ section.settings.price_suffix | escape }}</span>
+            {%- endif -%}
+          </p>
+        {%- endif -%}
+        {%- if section.settings.note != blank -%}
+          <p class="tw-care-plans__note">{{ section.settings.note | escape }}</p>
+        {%- endif -%}
+
+        {%- if care_koopbaar -%}
+          <div class="tw-care-plans__models" data-tw-care-models>
+            <p class="tw-care-plans__models-title">{{ section.settings.model_label | default: 'Welk apparaat heb je?' | escape }}</p>
+            <div class="tw-care-plans__model-list" role="radiogroup" aria-label="{{ section.settings.model_label | default: 'Welk apparaat heb je?' | escape }}">
+              {%- for care_v in care_product.variants -%}
+                <button
+                  type="button"
+                  class="tw-care-plans__model"
+                  role="radio"
+                  aria-checked="false"
+                  data-tw-care-model
+                  data-variant="{{ care_v.id }}"
+                  {% unless care_v.available %}disabled{% endunless %}
+                >
+                  <span class="tw-care-plans__model-dot" aria-hidden="true"></span>
+                  <span>{{ care_v.title | escape }}</span>
+                </button>
+              {%- endfor -%}
+            </div>
+            {%- if no_device_url != blank -%}
+              <a class="tw-care-plans__no-device" href="{{ no_device_url }}">{{ section.settings.no_device_label | default: 'Ik heb nog geen Techweise' | escape }}</a>
+            {%- endif -%}
+            <p class="tw-care-plans__error" data-tw-care-choose hidden>{{ section.settings.choose_first_text | default: 'Kies eerst je apparaat.' | escape }}</p>
+          </div>
+        {%- endif -%}
+
+        <div class="tw-care-plans__actions">
+          {%- if care_koopbaar -%}
+            <button type="button" class="tw-care-plans__button" data-tw-care-add>{{ add_label | escape }}</button>
+          {%- endif -%}
+          {%- if section.settings.add_note != blank -%}
+            <p class="tw-care-plans__add-note">{{ section.settings.add_note | escape }}</p>
+          {%- endif -%}
+          {%- if section.settings.terms_label != blank and section.settings.terms_url != blank -%}
+            <p class="tw-care-plans__add-note tw-care-plans__terms"><a href="{{ section.settings.terms_url }}">{{ section.settings.terms_label | escape }}</a></p>
+          {%- endif -%}
+          {%- if care_koopbaar -%}
+            <p class="tw-care-plans__error" data-tw-care-error hidden>{{ section.settings.error_text | default: 'Toevoegen is niet gelukt. Probeer het opnieuw.' | escape }}</p>
+          {%- endif -%}
+        </div>
+        </div>
+      </div>
+    </div>
+
+    {%- if section.settings.footer_note != blank -%}
+      <p class="tw-care-plans__footer-note">{{ section.settings.footer_note | escape }}</p>
+    {%- endif -%}
+  </div>
+</div>
+
+{% stylesheet %}
+  /* Maten van de Care-hero en het banner-blok: kaart op de contentlijn van 1280,
+     twee helften van 632 met 16 ertussen, radius 16, sectie 40 boven en onder. */
+  .tw-care-plans {
+    --tw-care-radius: 16px;
+    /* De hero-knop springt hierheen: ruimte voor de zwevende header. */
+    scroll-margin-top: 120px;
+    padding: 40px var(--tw-gutter);
+    font-family: var(--tw-font-body);
+    color: rgb(var(--text-color));
+  }
+  .tw-care-plans__inner {
+    max-width: var(--tw-content-width);
+    margin-inline: auto;
+  }
+  .tw-care-plans__header {
+    max-width: 720px;
+    margin: 0 auto 32px;
+    text-align: center;
+  }
+  .tw-care-plans__title {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+  }
+  .tw-care-plans__intro {
+    margin: 12px 0 0;
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+  }
+  .tw-care-plans__card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: stretch;
+  }
+  /* De kaart heeft twee zones. Met foto vloeien ze in één kolom door elkaar
+     (volgorde via order); zonder foto staan ze naast elkaar. */
+  .tw-care-plans__pitch,
+  .tw-care-plans__buy {
+    display: contents;
+  }
+  .tw-care-plans__top { order: 1; }
+  .tw-care-plans__card-title { order: 2; }
+  .tw-care-plans__price { order: 3; }
+  .tw-care-plans__note { order: 4; }
+  .tw-care-plans__items { order: 5; }
+  .tw-care-plans__models { order: 6; }
+  .tw-care-plans__actions { order: 7; }
+  /* Zonder foto (klant 24-09: geen bruikbaar beeld): links wat je krijgt,
+     rechts het koopdeel met prijs en knop, gescheiden door een dunne lijn. */
+  .tw-care-plans__card--no-media {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(340px, 34%, 420px);
+    gap: 0;
+    padding: 12px;
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__pitch {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 20px;
+    padding: 36px 48px 36px 36px;
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__buy {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    padding: 36px 36px 36px 48px;
+    border-inline-start: 1px solid var(--tw-sand-100);
+  }
+  /* Drie classes: de basisregel voor de lijst staat later in dit blad met twee. */
+  .tw-care-plans .tw-care-plans__card--no-media .tw-care-plans__items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    margin-top: 8px;
+    padding: 28px 0 0;
+    border-top: 1px solid var(--tw-sand-100);
+    border-radius: 0;
+    background: none;
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__icon {
+    box-sizing: content-box;
+    padding: 10px;
+    border-radius: 50%;
+    background: var(--tw-sand-100);
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__price,
+  .tw-care-plans__card--no-media .tw-care-plans__note {
+    margin: 0;
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__amount {
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__actions {
+    align-items: stretch;
+    margin-top: 12px;
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__button {
+    padding: 0 16px;
+  }
+  .tw-care-plans__card--no-media .tw-care-plans__add-note {
+    text-align: center;
+  }
+  .tw-care-plans__terms a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .tw-care-plans__media {
+    position: relative;
+    border-radius: var(--tw-care-radius);
+    overflow: clip;
+    isolation: isolate;
+    background: var(--tw-surface-inverse);
+  }
+  .tw-care-plans__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+  .tw-care-plans__body {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 20px;
+    padding: 48px;
+    border-radius: var(--tw-care-radius);
+    background: var(--tw-surface-inverse);
+    color: var(--tw-text-body);
+    container-type: inline-size;
+  }
+  .tw-care-plans__top {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .tw-care-plans__pill {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-tech-blue);
+    color: var(--tw-text-inverse);
+    font-size: var(--tw-body-xs);
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .tw-care-plans__subtitle {
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+  .tw-care-plans__card-title {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-size: clamp(var(--tw-h4), 5cqw, var(--tw-h3));
+    line-height: 1.25;
+    font-weight: 600;
+    color: inherit;
+  }
+  .tw-care-plans__price {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin: -4px 0 0;
+  }
+  .tw-care-plans__amount {
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    font-weight: 600;
+  }
+  .tw-care-plans__suffix {
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    color: var(--tw-text-muted);
+  }
+  .tw-care-plans__note {
+    margin: -12px 0 0;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+  .tw-care-plans .tw-care-plans__items {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin: 0;
+    padding: 20px;
+    list-style: none;
+    border-radius: var(--tw-care-radius);
+    background: var(--tw-sand-100);
+  }
+  .tw-care-plans .tw-care-plans__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+  }
+  .tw-care-plans__icon {
+    flex: 0 0 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--tw-tech-blue);
+  }
+  .tw-care-plans__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  /* Apparaatkeuze: dezelfde chips als in de winkelwagen, boven de knop. */
+  .tw-care-plans__models {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .tw-care-plans__models-title {
+    margin: 0;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+  }
+  .tw-care-plans__model-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tw-care-plans__model {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 6px 16px;
+    border: 1px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-round);
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .tw-care-plans__model[aria-checked='true'] {
+    border-color: var(--tw-tech-blue);
+    background: var(--tw-tech-blue);
+    color: var(--tw-text-inverse);
+  }
+  .tw-care-plans__model[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .tw-care-plans__model-dot {
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid currentColor;
+    border-radius: var(--tw-radius-round);
+    opacity: 0.6;
+  }
+  .tw-care-plans__model[aria-checked='true'] .tw-care-plans__model-dot {
+    opacity: 1;
+    background: currentColor;
+    box-shadow: inset 0 0 0 3px var(--tw-tech-blue);
+  }
+  .tw-care-plans__no-device {
+    align-self: flex-start;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .tw-care-plans__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 56px;
+    padding: 0 32px;
+    border: 0;
+    border-radius: var(--tw-care-radius);
+    /* !important: theme.css laadt na deze stylesheet en zet op een kale button de achtergrond weg (H14). */
+    background: var(--tw-bird-blue) !important;
+    color: var(--tw-text-inverse) !important;
+    font-family: inherit;
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: opacity 0.18s ease;
+  }
+  .tw-care-plans__button:hover {
+    opacity: 0.9;
+  }
+  .tw-care-plans__button.is-bezig {
+    opacity: 0.7;
+    cursor: progress;
+  }
+  .tw-care-plans__add-note {
+    margin: 0;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted);
+  }
+  .tw-care-plans__error {
+    margin: 0;
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+  }
+  .tw-care-plans__footer-note {
+    margin: 24px 0 0;
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    text-align: center;
+  }
+  @media screen and (max-width: 999px) {
+    .tw-care-plans {
+      padding: 32px var(--tw-gutter) 40px;
+    }
+    .tw-care-plans__header {
+      margin-block-end: 24px;
+      text-align: start;
+    }
+    .tw-care-plans__card {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tw-care-plans__media {
+      aspect-ratio: 4 / 3;
+    }
+    .tw-care-plans__body {
+      padding: 24px 20px;
+    }
+    .tw-care-plans__card--no-media .tw-care-plans__body {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 8px;
+    }
+    .tw-care-plans__card--no-media .tw-care-plans__pitch {
+      gap: 16px;
+      padding: 20px 12px 24px;
+    }
+    .tw-care-plans__card--no-media .tw-care-plans__buy {
+      margin-inline: 12px;
+      padding: 24px 0 16px;
+      border-inline-start: 0;
+      border-top: 1px solid var(--tw-sand-100);
+    }
+    .tw-care-plans .tw-care-plans__card--no-media .tw-care-plans__items {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+      padding-top: 20px;
+    }
+    .tw-care-plans__card--no-media .tw-care-plans__amount {
+      font-size: 32px;
+      line-height: 40px;
+    }
+    .tw-care-plans .tw-care-plans__items {
+      padding: 16px;
+    }
+    .tw-care-plans .tw-care-plans__item {
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+    }
+    .tw-care-plans__actions {
+      align-items: stretch;
+    }
+    .tw-care-plans__button {
+      width: 100%;
+    }
+    .tw-care-plans__footer-note {
+      text-align: start;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  // De koopknop op de Care-pagina: legt de variant met het verkoopplan in de
+  // winkelwagen en gaat naar de winkelwagenpagina. Urls en id's komen als
+  // data-attributen van de sectie mee.
+  (() => {
+    const start = () => {
+      document.querySelectorAll('[data-tw-care-plans]').forEach((wrap) => {
+        if (wrap.dataset.twCareInit) return;
+        wrap.dataset.twCareInit = '1';
+        const knop = wrap.querySelector('[data-tw-care-add]');
+        const fout = wrap.querySelector('[data-tw-care-error]');
+        const kies = wrap.querySelector('[data-tw-care-choose]');
+        const modellen = Array.from(wrap.querySelectorAll('[data-tw-care-model]'));
+        if (!knop) return;
+
+        modellen.forEach((m) => {
+          m.addEventListener('click', () => {
+            modellen.forEach((x) => x.setAttribute('aria-checked', x === m ? 'true' : 'false'));
+            wrap.dataset.twCareVariant = m.dataset.variant;
+            if (kies) kies.hidden = true;
+          });
+        });
+
+        knop.addEventListener('click', async () => {
+          if (knop.dataset.bezig) return;
+          const variant = parseInt(wrap.dataset.twCareVariant || '', 10);
+          if (!variant) {
+            if (kies) kies.hidden = false;
+            return;
+          }
+          knop.dataset.bezig = '1';
+          knop.classList.add('is-bezig');
+          if (fout) fout.hidden = true;
+          const item = {
+            id: variant,
+            quantity: 1,
+            properties: { _tw_care_eigen: 'ja' },
+          };
+          if (wrap.dataset.twCarePlan) item.selling_plan = parseInt(wrap.dataset.twCarePlan, 10);
+          try {
+            const res = await fetch(`${wrap.dataset.twCareAddUrl}.js`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({ items: [item] }),
+            });
+            if (!res.ok) throw new Error(`cart/add ${res.status}`);
+            document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+            window.location.href = wrap.dataset.twCareCartUrl || '/cart';
+          } catch (e) {
+            console.error('[tw-care-plans]', e);
+            if (fout) fout.hidden = false;
+            delete knop.dataset.bezig;
+            knop.classList.remove('is-bezig');
+          }
+        });
+      });
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}
+
+{% schema %}
+{
+  "name": "Care lidmaatschap",
+  "tag": "section",
+  "class": "shopify-section--tw-care-plans",
+  "settings": [
+    { "type": "color_scheme", "id": "color_scheme", "label": "Kleurenschema van de sectie", "default": "tw-sand" },
+    { "type": "text", "id": "heading", "label": "Titel", "default": "Word Care-lid" },
+    { "type": "textarea", "id": "intro", "label": "Intro", "default": "Care is er voor de TS1, TS2 en TS3. De TS Compact doet niet mee. Leg Care in je winkelwagen en je bent lid." },
+    { "type": "text", "id": "anchor", "label": "Anker-id van deze sectie", "info": "Zonder hekje. De knop in de Care-hero kan hierheen springen.", "default": "kies-je-plan" },
+    { "type": "header", "content": "De kaart" },
+    { "type": "text", "id": "pill_label", "label": "Label", "default": "Techweise Care" },
+    { "type": "text", "id": "subtitle", "label": "Tekst naast het label", "default": "Jaarlidmaatschap" },
+    { "type": "text", "id": "plan_title", "label": "Kop", "default": "Alles voor je stoomreiniger, elk jaar opnieuw" },
+    { "type": "text", "id": "price", "label": "Prijs", "info": "Leeg = de prijs van het Care-product." },
+    { "type": "text", "id": "price_suffix", "label": "Achter de prijs", "default": "per jaar" },
+    { "type": "text", "id": "note", "label": "Regel onder de prijs", "default": "Voor één TS1, TS2 of TS3. Verlengt elk jaar automatisch, opzeggen kan altijd." },
+    { "type": "textarea", "id": "items", "label": "Wat erin zit", "info": "Eén regel per punt, maximaal vier met een eigen pictogram.", "default": "Elk jaar een Care Box vol accessoires\nGarantie zolang je lid bent\n10% ledenkorting op accessoires\n€ 50 upgradetegoed op een nieuwer model" },
+    { "type": "checkbox", "id": "show_image", "label": "Foto tonen", "info": "Uit = de kaart zonder foto, over de volle breedte.", "default": true },
+    { "type": "image_picker", "id": "image", "label": "Foto", "info": "Leeg = de foto van het Care-product." },
+    { "type": "text", "id": "image_fallback", "label": "Bestandsnaam als er geen foto is", "default": "tw-pdp-promise-1.jpg" },
+    { "type": "text", "id": "image_alt", "label": "Alt-tekst van de foto", "default": "De inhoud van de Techweise Care Box" },
+    { "type": "header", "content": "Care in de winkelwagen leggen" },
+    { "type": "product", "id": "care_product", "label": "Care-product", "info": "De eerste variant is het lidmaatschap. Zonder product is de kaart alleen informatief." },
+    { "type": "text", "id": "care_product_handle", "label": "Terugval: handle van het Care-product", "default": "techweise-care-membership" },
+    { "type": "text", "id": "plan_id", "label": "Nummer van het verkoopplan", "info": "Zelfde nummer als in de winkelwagen; hetzelfde plan voor elke variant. Leeg = het eerste plan van de variant.", "default": "692155187549" },
+    { "type": "text", "id": "model_label", "label": "Kop boven de apparaatkeuze", "default": "Welk apparaat heb je?" },
+    { "type": "text", "id": "choose_first_text", "label": "Melding als er nog geen apparaat is gekozen", "default": "Kies eerst je apparaat." },
+    { "type": "text", "id": "no_device_label", "label": "Link voor wie nog geen apparaat heeft", "default": "Ik heb nog geen Techweise" },
+    { "type": "url", "id": "no_device_url", "label": "Die link wijst naar", "info": "Leeg = de collectie stoomreinigers." },
+    { "type": "text", "id": "add_label", "label": "Knoptekst", "default": "Voeg Care toe aan je winkelwagen" },
+    { "type": "text", "id": "add_note", "label": "Regel onder de knop", "default": "Je rekent af in de winkelwagen." },
+    { "type": "text", "id": "terms_label", "label": "Link naar de Care-voorwaarden: tekst", "info": "Staat als link onder de regel hierboven. Leeg = geen link.", "default": "Op Techweise Care zijn de Care-voorwaarden van toepassing." },
+    { "type": "url", "id": "terms_url", "label": "Link naar de Care-voorwaarden: pagina", "info": "Bijvoorbeeld de pagina Algemene voorwaarden Techweise Care." },
+    { "type": "text", "id": "error_text", "label": "Melding als toevoegen mislukt", "default": "Toevoegen is niet gelukt. Probeer het opnieuw of neem contact op." },
+    { "type": "header", "content": "Onder de kaart" },
+    { "type": "text", "id": "footer_note", "label": "Regel onder de kaart", "default": "Nog geen stoomreiniger? Dan kies je Care in de winkelwagen bij je bestelling." }
+  ],
+  "presets": [ { "name": "Care lidmaatschap" } ]
+}
+{% endschema %}

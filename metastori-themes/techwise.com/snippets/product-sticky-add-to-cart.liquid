@@ -1,43 +1,34 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-PRODUCT STICKY ADD TO CART
-----------------------------------------------------------------------------------------------------------------------
-
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- doc -%}
 This component is used to render the sticky add to cart.
 
-********************************************
-Supported variables
-********************************************
-
-* product: the product to render
-* product_form_id: the main product form
-* section: the section is implicitly available. Here, the section is always a "product" template section, so you can
-           access all the information from the section
-{%- endcomment -%}
+@param {object} product - the product to render
+@param {string} product_form_id - the main product form
+@param {object} [section] - the section is implicitly available. Here, the section is always a "product" template section, so you can access all the information from the section
+{%- enddoc -%}
 
 {%- if product.available and section.settings.show_sticky_add_to_cart -%}
-  <product-sticky-add-to-cart class="product-sticky-add-to-cart color-scheme color-scheme--{{ settings.default_color_scheme.id }}" main-product-form="{{ product_form_id }}">
+  {%- comment -%}
+    De balk erft normaal het globale `default_color_scheme`, en dat staat op
+    scheme-1 — het palet van vóór de rebranding. Op een Techweise-productpagina
+    hoort hij op `tw-page`, net als de rest van de pagina. De globale instelling
+    zelf blijft ongemoeid; die geldt ook voor pagina's buiten dit ontwerp.
+  {%- endcomment -%}
+  {%- assign sticky_scheme = settings.default_color_scheme.id -%}
+  {%- assign tw_satc = false -%}
+  {%- if section.settings.techweise_style -%}
+    {%- assign sticky_scheme = 'tw-page' -%}
+    {%- assign tw_satc = true -%}
+  {%- endif -%}
+  <product-sticky-add-to-cart class="product-sticky-add-to-cart {% if tw_satc %}tw-satc {% endif %}color-scheme color-scheme--{{ sticky_scheme }}" main-product-form="{{ product_form_id }}">
     <product-rerender id="product-sticky-add-to-cart-{{ product.id }}-{{ section.id }}" observe-form="{{ product_form_id }}">
-      <div class="h-stack gap-6 sm-max:hidden">
-        {%- assign image = product.selected_or_first_available_variant.featured_media | default: product.featured_media -%}
-
-        {%- if image != blank -%}
-          {{- image | image_url: width: image.width | image_tag: loading: 'lazy', widths: '70,140,210,280', class: 'constrained-image', style: '--image-max-width: 70px' -}}
-        {%- endif -%}
-
-        <div class="v-stack gap-0.5">
-          <span class="subheading">{{ product.title }}</span>
-
-          {%- unless product.has_only_default_variant -%}
-            <span class="subheading text-subdued">{{ product.selected_or_first_available_variant.title }}</span>
-          {%- endunless -%}
-
-          {%- render 'price-list', variant: product.selected_or_first_available_variant, context: 'line_item' -%}
-        </div>
-      </div>
+      {%- assign image = product.selected_or_first_available_variant.featured_media | default: product.featured_media -%}
 
       {%- assign ts3_edge_pre_order_active = 'false' -%}
-      {%- if template.suffix == 'ts3-edge' or product.template_suffix == 'ts3-edge' -%}
+      {%- if product.metafields.custom.pre_order.value == true -%}
         {%- capture ts3_edge_pre_order_active -%}
           {%- render 'ts3-edge-pre-order', product: product, variant: product.selected_or_first_available_variant, part: 'active' -%}
         {%- endcapture -%}
@@ -57,10 +48,82 @@ Supported variables
           assign button_label = 'product.general.add_to_cart_button' | t
           assign disabled = false
         endif
-
-        render 'button', type: 'submit', form: product_form_id, content: button_label, disabled: disabled, style: 'outline', class: 'sm-max:hidden'
-        render 'button', type: 'submit', form: product_form_id, content: button_label, disabled: disabled, style: 'solid', class: 'sm:hidden'
       -%}
+
+      {%- if tw_satc -%}
+        <div class="tw-satc__product">
+          {%- if image != blank -%}
+            <span class="tw-satc__thumb">
+              {{- image | image_url: width: 112 | image_tag: loading: 'lazy', widths: '56,112,168', width: 56, height: 56 -}}
+            </span>
+          {%- endif -%}
+          <div class="tw-satc__info">
+            <span class="tw-satc__naam">{{ product.title }}</span>
+            <span class="tw-satc__sub">
+              {%- unless product.has_only_default_variant -%}
+                <span>{{ sticky_variant.title }}</span>
+                <span aria-hidden="true">&middot;</span>
+              {%- endunless -%}
+              {%- render 'price-list', variant: sticky_variant, context: 'line_item' -%}
+            </span>
+          </div>
+        </div>
+        <div class="tw-satc__rechts">
+          {%- liquid
+            # Black Month-look (thema-instelling): ook de plakkende koopknop wordt
+            # de nachtblauwe blacklight-knop (tw-black-month.css/.js).
+            assign tw_satc_class = 'tw-satc__btn'
+            if tw_camp_bm
+              assign tw_satc_class = 'tw-satc__btn tw-bm-glowbtn'
+            endif
+          -%}
+          {%- render 'button', type: 'submit', form: product_form_id, content: button_label, disabled: disabled, style: 'solid', class: tw_satc_class -%}
+        </div>
+      {%- else -%}
+        <div class="h-stack gap-6 sm-max:hidden">
+          {%- if image != blank -%}
+            {{- image | image_url: width: image.width | image_tag: loading: 'lazy', widths: '70,140,210,280', class: 'constrained-image', style: '--image-max-width: 70px' -}}
+          {%- endif -%}
+
+          <div class="v-stack gap-0.5">
+            <span class="subheading">{{ product.title }}</span>
+
+            {%- unless product.has_only_default_variant -%}
+              <span class="subheading text-subdued">{{ product.selected_or_first_available_variant.title }}</span>
+            {%- endunless -%}
+
+            {%- render 'price-list', variant: product.selected_or_first_available_variant, context: 'line_item' -%}
+          </div>
+        </div>
+
+        {%- liquid
+          render 'button', type: 'submit', form: product_form_id, content: button_label, disabled: disabled, style: 'outline', class: 'sm-max:hidden'
+          render 'button', type: 'submit', form: product_form_id, content: button_label, disabled: disabled, style: 'solid', class: 'sm:hidden'
+        -%}
+      {%- endif -%}
     </product-rerender>
   </product-sticky-add-to-cart>
+  {%- if tw_satc -%}
+    <script type="module">
+      // Het theme verbergt de balk zodra de footer in beeld komt (endMarker in
+      // SandwichVisibility). De balk hoort tot onderaan te blijven staan, dus
+      // de eindmarker wijst hier naar een verborgen span die nooit intersect.
+      const El = customElements.get('product-sticky-add-to-cart');
+      if (El && !El.twZonderEindmarker) {
+        El.twZonderEindmarker = true;
+        Object.defineProperty(El.prototype, 'endMarker', {
+          get() {
+            let marker = this.querySelector(':scope > .tw-satc__eindmarker');
+            if (!marker) {
+              marker = document.createElement('span');
+              marker.className = 'tw-satc__eindmarker';
+              marker.hidden = true;
+              this.append(marker);
+            }
+            return marker;
+          },
+        });
+      }
+    </script>
+  {%- endif -%}
 {%- endif -%}

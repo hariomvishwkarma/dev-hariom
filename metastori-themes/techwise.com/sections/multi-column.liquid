@@ -39,14 +39,36 @@
     }
   </style>
 
-  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_steps %} tw-steps{% endif %}">
     <div class="{% if section.settings.add_horizontal_spacing %}container{% endif %} section-spacing">
       <div class="section-stack">
-        {%- content_for "block", type: "_section-header", id: "section-header" -%}
+        {%- comment -%}
+          Techweise — de kop komt uit een eigen setting en niet uit
+          het static block _section-header: Shopify weigert dat block in een
+          template-JSON zodra de sectie een expliciete blocks-lijst heeft, en het
+          rendert dan met zijn eigen defaults. De voortgangsbalk erboven de
+          kaarten is decoratief; hij telt de kolommen van deze sectie.
+        {%- endcomment -%}
+        {%- if section.settings.techweise_steps -%}
+          {%- if section.settings.techweise_heading != blank -%}
+            <h2 class="tw-steps__heading">{{ section.settings.techweise_heading }}</h2>
+          {%- endif -%}
+          <div class="tw-steps__progress">
+            {%- for block in section.blocks -%}
+              <button type="button"
+                      class="tw-steps__progress-step{% if forloop.first %} is-active{% endif %}"
+                      data-step="{{ forloop.index0 }}"
+                      aria-label="{{ 'general.accessibility.go_to_item' | t: index: forloop.index }}"
+                      {% if forloop.first %}aria-current="true"{% endif %}></button>
+            {%- endfor -%}
+          </div>
+        {%- else -%}
+          {%- content_for "block", type: "_section-header", id: "section-header" -%}
+        {%- endif -%}
 
         {%- assign carousel_id = section.id | append: '-carousel' -%}
 
-        <scroll-carousel id="{{ carousel_id }}" class="multi-column {% if section.settings.show_internal_borders %}multi-column--bordered{% endif %} scroll-area snap-x bleed">
+        <scroll-carousel id="{{ carousel_id }}" class="multi-column {% if section.settings.show_internal_borders %}multi-column--bordered{% endif %} scroll-area snap-x bleed"{% if section.settings.techweise_steps %} data-tw-steps{% endif %}>
           {%- content_for 'blocks' -%}
         </scroll-carousel>
       </div>
@@ -96,6 +118,23 @@
     {
       "type": "header",
       "content": "t:sections.multi_column.column_category"
+    },
+    {
+      "type": "header",
+      "content": "Stappenrij"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_steps",
+      "label": "Als stappenrij tonen",
+      "info": "Toont de kolommen als genummerde stappen met een voortgangsbalk erboven. Uit = de standaardweergave.",
+      "default": false
+    },
+    {
+      "type": "inline_richtext",
+      "id": "techweise_heading",
+      "label": "Kop",
+      "visible_if": "{{ section.settings.techweise_steps }}"
     },
     {
       "type": "range",
@@ -251,3 +290,352 @@
   ]
 }
 {% endschema %}
+{% stylesheet %}
+  /* Techweise/het ontwerp "Zo gebruik je …" . Alleen actief met de setting
+     "Techweise stappenrij"; deze sectie wordt ook elders in de winkel gebruikt. */
+  .tw-steps .section-spacing {
+    max-width: none;
+    margin-inline: 0;
+    padding: 40px var(--tw-gutter);
+  }
+
+  .tw-steps .section-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  .tw-steps__heading {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--tw-text-headings);
+  }
+
+  /* Voortgangsbalk: een blokje per stap met een lijn erachter .
+     Zelfde raster als de kaarten eronder — drie kolommen met 16px ertussen —
+     zodat elk blokje exact boven de linkerrand van zijn kaart staat (0, 432, 864
+     op de contentlijn van 1280). Met een flexrij van gelijke delen kwamen ze op
+     0/426,67/853,33 en stond geen enkel blokje meer op zijn kaart. */
+  .tw-steps__progress {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: center;
+    height: 12px;
+    /* De lijn van elke stap steekt de gap over naar het volgende blokje. */
+    overflow: visible;
+  }
+
+  /* Elk blokje is een knop: klikken zet de nadruk op die stap. Het blokje is een
+     ::before en geen background-image: het theme zet op een <button> ergens
+     `background-image: none`, waardoor de gradient van de niet-actieve stappen
+     verdween (background-size bleef wél staan — daaraan was te zien dat de
+     shorthand deels werd overschreven). Alleen het actieve blokje was zichtbaar.
+     Als eigen element speelt die reset geen rol meer. */
+  .tw-steps__progress-step {
+    position: relative;
+    display: block;
+    height: 12px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .tw-steps__progress-step::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 12px;
+    background: var(--tw-sand-100);
+    transition: background 0.45s ease;
+  }
+
+  /* De lijn hoort bij de stap zelf en niet bij de balk: alleen zo kleurt hij mee
+     als die stap actief wordt. Stond hij als ::after op .tw-steps__progress, dan
+     bleef het stuk achter de laatste stap altijd zand — dat was precies de
+     klacht "de streep boven stap 3 wordt niet zwart". */
+  .tw-steps__progress-step::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 12px;
+    /* -16 overbrugt de rastergap tot het volgende blokje; de laatste stopt op de
+       contentlijn, zoals de derde divider die op 1280 eindigt. */
+    right: -16px;
+    height: 1px;
+    background: var(--tw-sand-100);
+    transition: background 0.45s ease;
+  }
+
+  .tw-steps__progress-step:last-child::after {
+    right: 0;
+  }
+
+  .tw-steps__progress-step.is-active::before,
+  .tw-steps__progress-step.is-active::after {
+    background: var(--tw-almost-black);
+  }
+
+  /* Drie kaarten van 416 met 16px ertussen (416*3 + 16*2 = 1280). */
+  .tw-steps .multi-column {
+    --distance-to-bleed: 0px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .tw-steps .multi-column__item {
+    display: block;
+    min-height: 298px;
+    padding: 25px;
+    border: 1px solid var(--tw-sand-100);
+    border-radius: var(--tw-radius-lg);
+    cursor: pointer;
+  }
+
+  /* het ontwerp zet alleen de eerste stap vol; de volgende staan op 50% tot je erbij
+     bent. De kolommen zijn hier directe kinderen van .multi-column — het theme
+     wikkelt ze niet in een .shopify-block zoals bij andere secties.
+     Het JS hieronder zet `is-active` zodra een stap in beeld komt; zonder JS
+     staat alles vol, dus de inhoud is altijd leesbaar. */
+  .tw-steps [data-tw-steps] .multi-column__item {
+    opacity: 0.5;
+    transition: opacity 0.45s ease;
+  }
+
+  .tw-steps [data-tw-steps] .multi-column__item.is-active,
+  .tw-steps [data-tw-steps].tw-steps--no-js .multi-column__item {
+    opacity: 1;
+  }
+
+  .tw-steps__progress-step {
+    transition: background 0.45s ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tw-steps [data-tw-steps] .multi-column__item {
+      opacity: 1;
+      transition: none;
+    }
+
+    .tw-steps__progress-step {
+      transition: none;
+    }
+  }
+
+  .tw-steps .multi-column__item .prose {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    max-width: none;
+    margin: 0;
+  }
+
+  .tw-steps .multi-column__item :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h6);
+    line-height: var(--tw-h6-lh);
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-steps .multi-column__item p {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-body);
+  }
+
+  /* Beeldvlak 151x152 linksonder in de kaart. De marge moet expliciet op 0:
+     `.prose` zet er 20px boven een img, en die komt bovenop de gap van 24 van de
+     prose zelf. Het beeld stond daardoor op y=133 in plaats van de 113 uit
+     het ontwerp, en de kaart werd 20px te hoog. */
+  .tw-steps .multi-column__item img {
+    width: 151px;
+    height: 152px;
+    max-width: none;
+    max-height: none;
+    margin-block: 0;
+    border-radius: var(--tw-radius-lg);
+    object-fit: cover;
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-steps .multi-column {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    /* het ontwerp zet de voortgang op mobiel vérticaal: een blokje van 12
+       links van elke kaart, met een lijn van 16 naar de volgende. De
+       horizontale balk erboven vervalt daar. De kaart zelf is 322 breed en
+       staat op x=28. */
+    .tw-steps__progress {
+      display: none;
+    }
+
+    .tw-steps .multi-column {
+      gap: 16px;
+    }
+
+    .tw-steps .multi-column__item {
+      position: relative;
+      min-height: 0;
+      margin-inline-start: 28px;
+      padding: 24px;
+    }
+
+    /* Het blokje links op de hoogte van de kaart. */
+    .tw-steps .multi-column__item::before {
+      content: "";
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline-start: -28px;
+      width: 12px;
+      height: 12px;
+      background: var(--tw-sand-100);
+    }
+
+    .tw-steps .multi-column__item.is-active::before {
+      background: var(--tw-almost-black);
+    }
+
+    /* De verbindingslijn loopt van het blokje door tot de volgende kaart. */
+    .tw-steps .multi-column__item::after {
+      content: "";
+      position: absolute;
+      inset-block: 12px -16px;
+      inset-inline-start: -23px;
+      width: 1px;
+      background: var(--tw-sand-100);
+    }
+
+    /* Ook de laatste stap heeft een lijn: het ontwerp tekent onder het derde
+       blokje een divider van 278 — de hele kaarthoogte min het blokje. Hij liep
+       alleen niet door tot de volgende kaart, want die is er niet. */
+    .tw-steps .multi-column__item:last-child::after {
+      inset-block-end: 0;
+    }
+
+    .tw-steps .multi-column__item.is-active::after {
+      background: var(--tw-almost-black);
+    }
+
+    /* het ontwerp: de kop is 120 hoog op 350 breed — drie regels van 40. Op
+       --tw-h4 (24px) paste dezelfde tekst op twee regels en werd de sectie 40px
+       te laag. */
+    .tw-steps__heading {
+      font-size: 32px;
+      line-height: 40px;
+    }
+
+    /* het ontwerp zet het beeld op 151x152, links in de kaart — niet over de
+       volle breedte. De 24px eronder komt van de `gap` op .prose; een eigen
+       marge komt daar bovenop en zet het beeld 24px te laag. */
+    .tw-steps .multi-column__item img {
+      width: 151px;
+      height: 152px;
+      object-fit: cover;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  // Techweise — de stappenrij benadrukt één stap tegelijk.
+  //
+  // Desktop: alle drie de kaarten staan naast elkaar in beeld, dus scrollen zegt
+  // niets. Daar klik je op een kaart of op een blokje in de balk.
+  // Mobiel: de kaarten staan onder elkaar, dus daar bepaalt de scrollpositie
+  // welke stap aan is. Klikken werkt er ook, dat overschrijft de scroll dan.
+  //
+  // Zonder JS of met prefers-reduced-motion staat alles vol, dus de inhoud is
+  // altijd leesbaar.
+  (() => {
+    const init = (rij) => {
+      if (rij.dataset.twStepsInit) return;
+      rij.dataset.twStepsInit = '1';
+
+      const kaarten = [...rij.querySelectorAll('.multi-column__item')];
+      if (!kaarten.length) return;
+
+      const sectie = rij.closest('.tw-steps');
+      const balk = sectie ? [...sectie.querySelectorAll('.tw-steps__progress-step')] : [];
+
+      let actief = 0;
+      let handmatig = false;
+
+      const teken = () => {
+        kaarten.forEach((kaart, i) => kaart.classList.toggle('is-active', i <= actief));
+        balk.forEach((stap, i) => {
+          stap.classList.toggle('is-active', i <= actief);
+          if (i === actief) stap.setAttribute('aria-current', 'true');
+          else stap.removeAttribute('aria-current');
+        });
+      };
+
+      const zet = (i, doorKlik) => {
+        if (doorKlik) handmatig = true;
+        actief = Math.max(0, Math.min(i, kaarten.length - 1));
+        teken();
+      };
+
+      kaarten.forEach((kaart, i) => {
+        kaart.addEventListener('click', () => zet(i, true));
+      });
+      balk.forEach((stap, i) => {
+        stap.addEventListener('click', () => {
+          zet(i, true);
+          // Op mobiel staat de kaart verderop; breng hem in beeld.
+          if (window.matchMedia('(max-width: 999px)').matches) {
+            kaarten[i].scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+      });
+
+      if (!('IntersectionObserver' in window)) {
+        rij.classList.add('tw-steps--no-js');
+        return;
+      }
+
+      // De rootMargin knijpt het venster tot een band rond het midden van het
+      // scherm, zodat een stap pas "aan" gaat als hij daadwerkelijk in beeld is.
+      const zichtbaar = new Set();
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) zichtbaar.add(entry.target);
+          else zichtbaar.delete(entry.target);
+        }
+        // Alleen op mobiel stuurt scrollen de nadruk, en niet meer zodra de
+        // bezoeker zelf een stap heeft aangeklikt.
+        if (handmatig) return;
+        if (!window.matchMedia('(max-width: 999px)').matches) return;
+
+        let tot = -1;
+        kaarten.forEach((kaart, i) => { if (zichtbaar.has(kaart)) tot = Math.max(tot, i); });
+        if (tot >= 0) zet(tot, false);
+      }, { rootMargin: '-35% 0px -35% 0px', threshold: 0 });
+
+      kaarten.forEach((kaart) => observer.observe(kaart));
+      teken();
+    };
+
+    const start = () => document.querySelectorAll('[data-tw-steps]').forEach(init);
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+
+    // De theme-editor herlaadt secties zonder paginarefresh.
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}

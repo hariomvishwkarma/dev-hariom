@@ -1,0 +1,263 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- doc -%}
+  Productkaart uit het ontwerp (Product Card op de collectiepagina en in de
+  collectierij op de homepage).
+
+  Opbouw, van boven naar beneden: een vierkant mediavlak met de productfoto en
+  eventuele labels, daaronder de informatie (beoordeling, naam, korte
+  omschrijving, prijs) en een knop. Op de ontwerpbreedte is de kaart 588 hoog:
+  media + 32 gap + 140 info.
+
+  @param {object} product - het product
+  @param {string} [button_label] - knoptekst; standaard de vertaling van "in winkelwagen"
+  @param {number} [default_rating] - terugval als het product nog geen review-metafield heeft
+  @param {boolean} [show_rating] - beoordelingsregel tonen (standaard true)
+  @param {string} [image_size] - breedte van de productfoto binnen het vlak, bv. "248px"
+  @param {boolean} [badge_procent] - kortingslabel als percentage (-25%) in plaats van het bespaarde bedrag
+  @param {string} [sale_label] - eigen tekst op het Sale-label, bijvoorbeeld de actienaam
+{%- enddoc -%}
+
+{%- liquid
+  # Altijd de kale product-URL (/products/handle), nooit met het collectiepad
+  # ervoor: één adres per product (besluit 04-09-2026).
+  assign card_url = product.url
+
+  assign on_sale = false
+  if product.compare_at_price > product.price
+    assign on_sale = true
+    assign discount_bedrag = product.compare_at_price | minus: product.price | money_without_trailing_zeros
+    unless discount_bedrag contains '€' or cart.currency.iso_code != 'EUR'
+      assign discount_bedrag = '€ ' | append: discount_bedrag
+    endunless
+  endif
+
+  # De centrale actielabels uit de thema-instellingen gelden voor dit product
+  # als het binnen de gekozen actiecollectie valt; de sectie-parameters
+  # (sale_label, badge_procent) winnen waar ze gezet zijn.
+  assign tw_eigen_labels = product.metafields.custom.badges.value
+  assign tw_label_bm = tw_camp_bm
+  assign tw_uitz = ''
+  assign toon_korting_labels = true
+  assign tw_sale_stijl = ''
+  assign tw_bespaar_stijl = ''
+  if on_sale
+    capture tw_actie_geldt
+      render 'tw-actie-check', product: product
+    endcapture
+    # Uitzondering (thema-instelling "Collecties zonder actielabels"):
+    # geen actie- of Black Month-label, terugval op standaard/sale/geen.
+    capture tw_uitz
+      render 'tw-label-uitzondering', product: product
+    endcapture
+    assign tw_uitz = tw_uitz | strip
+    assign tw_label_bm = tw_camp_bm
+    if tw_uitz != blank
+      assign tw_label_bm = false
+      assign tw_actie_geldt = '0'
+    endif
+
+    # Heeft het product een eigen label, dan blijven Sale en Bespaar weg:
+    # vier labels op één kaart is te veel (feedback klant 04-09-2026).
+    # Loopt er een tijdelijke actie voor dit product, dan horen de
+    # actielabels er juist wél naast te staan.
+    if tw_eigen_labels.size > 0 and tw_actie_geldt != '1' and tw_label_bm != true
+      assign toon_korting_labels = false
+    endif
+    if tw_uitz == 'geen'
+      assign toon_korting_labels = false
+    endif
+    if sale_label == blank and settings.tw_actie_naam != blank and tw_actie_geldt == '1'
+      assign sale_label = settings.tw_actie_naam
+    endif
+    if sale_label == blank and settings.tw_label_sale != blank
+      assign sale_label = settings.tw_label_sale
+    endif
+    # Tijdens een actie vervangen de actie-schakelaars de
+    # standaardschakelaars voor de gekozen producten.
+    assign tw_toon_bespaar = settings.tw_label_bespaar_tonen
+    if tw_uitz == 'sale'
+      assign tw_toon_bespaar = false
+      assign badge_procent = false
+    endif
+    unless badge_procent
+      if tw_actie_geldt == '1'
+        if settings.tw_actie_procent
+          assign badge_procent = true
+        endif
+      elsif settings.tw_label_procent_tonen
+        assign badge_procent = true
+      endif
+    endunless
+    if tw_actie_geldt == '1'
+      assign tw_toon_bespaar = settings.tw_actie_bespaar_tonen
+    endif
+    if badge_procent
+      assign korting_delta = product.compare_at_price | minus: product.price | times: 100.0
+      assign korting_pct = korting_delta | divided_by: product.compare_at_price | round
+    endif
+
+    # Kleur van het Sale-, actie- en bespaarlabel uit de thema-instellingen.
+    # Alleen een kleur met dekking telt als gekozen: een leeg veld en de
+    # doorzichtige keuze geven allebei alpha 0. Een toets op leeg volstaat
+    # hier niet, want de doorzichtige keuze is een geldige kleur. Zonder
+    # keuze blijft er geen stijl staan en houdt het stylesheet het label
+    # zoals het was.
+    assign tw_sale_bg = settings.tw_label_bg
+    assign tw_sale_fg = settings.tw_label_tekst
+    if tw_actie_geldt == '1'
+      if settings.tw_actie_bg.alpha > 0
+        assign tw_sale_bg = settings.tw_actie_bg
+      endif
+      if settings.tw_actie_tekst.alpha > 0
+        assign tw_sale_fg = settings.tw_actie_tekst
+      endif
+    endif
+    if tw_sale_bg.alpha > 0
+      assign tw_sale_stijl = tw_sale_stijl | append: 'background:' | append: tw_sale_bg | append: ';'
+    endif
+    if tw_sale_fg.alpha > 0
+      assign tw_sale_stijl = tw_sale_stijl | append: 'color:' | append: tw_sale_fg | append: ';'
+    endif
+    if settings.tw_label_bespaar_bg.alpha > 0
+      assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'background:' | append: settings.tw_label_bespaar_bg | append: ';'
+    endif
+    if settings.tw_label_bespaar_tekst.alpha > 0
+      assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'color:' | append: settings.tw_label_bespaar_tekst | append: ';'
+    endif
+  endif
+  assign toon_sale_badges = false
+  if on_sale and toon_korting_labels
+    assign toon_sale_badges = true
+  endif
+
+  comment
+    Echte beoordelingen komen uit dezelfde review-metafields die het theme in
+    `snippets/product-rating.liquid` gebruikt; anders de meegegeven terugval.
+  endcomment
+  assign rating_value = default_rating | default: 4.6
+  if product.metafields.reviews.rating.value != blank
+    assign rating_value = product.metafields.reviews.rating.value.rating
+  endif
+  assign rating_display = rating_value | round: 1 | append: '' | replace: '.', ','
+
+  assign card_button_label = button_label
+  if card_button_label == blank
+    assign card_button_label = 'product.general.add_to_cart_button' | t
+  endif
+
+  assign card_description = product.metafields.custom.short_description
+  if card_description == blank
+    assign card_description = product.description | strip_html | truncate: 90
+  endif
+-%}
+
+<article class="tw-pcard">
+  <a class="tw-pcard__media color-scheme color-scheme--tw-sand-light" href="{{ card_url }}" tabindex="-1" aria-hidden="true">
+    {%- if product.featured_image != blank -%}
+      <img class="tw-pcard__img"
+           src="{{ product.featured_image | image_url: width: 560 }}"
+           srcset="{{ product.featured_image | image_url: width: 280 }} 280w, {{ product.featured_image | image_url: width: 560 }} 560w"
+           sizes="{{ image_size | default: '248px' }}"
+           width="{{ product.featured_image.width }}" height="{{ product.featured_image.height }}"
+           alt="{{ product.featured_image.alt | default: product.title | escape }}"
+           loading="lazy" decoding="async">
+    {%- endif -%}
+
+    {%- comment -%}
+      Eigen labels (bijvoorbeeld "Nieuw") komen uit het productveld
+      "Productlabels" (custom.badges). Staat er zo'n label, dan vervangt
+      dat de automatische Sale- en Bespaarlabels; de kleur volgt dezelfde
+      theme-instelling als de labelblokken van de sectie.
+    {%- endcomment -%}
+    {%- if toon_sale_badges or tw_eigen_labels.size > 0 -%}
+      <span class="tw-pcard__badges">
+        {%- for tw_eigen_label in tw_eigen_labels -%}
+          <span class="tw-pcard__badge" style="background: {{ tw_eigen_label.achtergrondkleur.value | default: settings.tw_badge_bg | default: 'var(--tw-label-bg)' }}; color: {{ tw_eigen_label.tekstkleur.value | default: settings.tw_badge_text_color | default: 'var(--tw-label-text)' }};">{{ tw_eigen_label.naam.value | escape }}</span>
+        {%- endfor -%}
+        {%- if toon_sale_badges -%}
+          {%- if tw_uitz != 'bespaar' -%}<span class="tw-pcard__badge"{% if tw_sale_stijl != blank %} style="{{ tw_sale_stijl }}"{% endif %}>{%- if tw_label_bm and settings.tw_bm_sale_label != blank -%}{{ settings.tw_bm_sale_label | escape }}{%- elsif sale_label != blank -%}{{ sale_label | escape }}{%- else -%}{{ 'product.general.on_sale_badge' | t | default: 'Sale' }}{%- endif -%}</span>{%- endif -%}
+          {%- if badge_procent and korting_pct > 0 -%}
+            <span class="tw-pcard__badge tw-pcard__badge--dark color-scheme color-scheme--tw-natural-blue"{% if tw_bespaar_stijl != blank %} style="{{ tw_bespaar_stijl }}"{% endif %}>-{{ korting_pct }}%</span>
+          {%- elsif tw_toon_bespaar -%}
+            <span class="tw-pcard__badge tw-pcard__badge--dark color-scheme color-scheme--tw-natural-blue"{% if tw_bespaar_stijl != blank %} style="{{ tw_bespaar_stijl }}"{% endif %}>{{ 'product.general.discount_badge_html' | t: savings: discount_bedrag }}</span>
+          {%- endif -%}
+        {%- endif -%}
+      </span>
+    {%- endif -%}
+
+    {%- comment -%}
+      Keurmerk alleen op producten die het gewonnen hebben.
+    {%- endcomment -%}
+    {%- if product.metafields.custom.award_kader.value -%}
+      <img class="tw-pcard__award" src="{{ 'tw-award-2026.png' | asset_url | append: '&width=120' }}"
+           width="57" height="80" alt="{{ 'techweise.product_of_the_year_alt' | t }}"
+           loading="lazy" decoding="async">
+    {%- endif -%}
+  </a>
+
+  <div class="tw-pcard__info">
+    <div class="tw-pcard__content">
+      <div class="tw-pcard__details">
+        {%- unless show_rating == false -%}
+          <div class="tw-pcard__rating">
+            <span class="tw-pcard__stars" aria-hidden="true">
+              {%- for i in (1..5) -%}
+                <span class="tw-pcard__star">{{ 'tw-collection-row-star.svg' | inline_asset_content }}</span>
+              {%- endfor -%}
+            </span>
+            <span class="tw-pcard__rating-value">{{ rating_display }}</span>
+          </div>
+        {%- endunless -%}
+
+        <div class="tw-pcard__name-group">
+          <p class="tw-pcard__name">
+            <a class="tw-pcard__link" href="{{ card_url }}">{{ product.title | escape }}</a>
+          </p>
+          {%- if card_description != blank -%}
+            <p class="tw-pcard__description">{{ card_description }}</p>
+          {%- endif -%}
+        </div>
+      </div>
+
+      {%- comment -%}
+        Het ontwerp zet de oude prijs bóven de nieuwe en toont het euroteken.
+        De valuta-instelling van de winkel laat het symbool weg, dus dat zetten
+        we er hier voor. De toets voorkomt een dubbel teken als de instelling
+        later wel een symbool krijgt.
+      {%- endcomment -%}
+      {%- liquid
+        assign prijs_nu = product.price | money
+        unless prijs_nu contains '€' or cart.currency.iso_code != 'EUR'
+          assign prijs_nu = '€ ' | append: prijs_nu
+        endunless
+        if on_sale
+          assign prijs_oud = product.compare_at_price | money
+          unless prijs_oud contains '€' or cart.currency.iso_code != 'EUR'
+            assign prijs_oud = '€ ' | append: prijs_oud
+          endunless
+        endif
+      -%}
+      <div class="tw-pcard__price">
+        {%- if on_sale -%}
+          <span class="tw-pcard__price-compare">{{ prijs_oud }}</span>
+        {%- endif -%}
+        <span class="tw-pcard__price-current">{{ prijs_nu }}</span>
+      </div>
+    </div>
+
+    {%- if product.available -%}
+      <form class="tw-pcard__form" method="post" action="{{ routes.cart_add_url }}">
+        <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+        <input type="hidden" name="quantity" value="1">
+        <button type="submit" class="tw-pcard__button{% if tw_camp_bm %} tw-bm-glowbtn{% endif %}">{{ card_button_label }}</button>
+      </form>
+    {%- else -%}
+      <a class="tw-pcard__button tw-pcard__button--soldout" href="{{ card_url }}">
+        {{- 'product.general.sold_out_badge' | t -}}
+      </a>
+    {%- endif -%}
+  </div>
+</article>

@@ -1,0 +1,392 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- liquid
+  assign tw_story_verberg = false
+  # Black Month-winnaar #21 (okt 2026): deze sectie is weg zolang de
+  # thema-schakelaars "Winnende tests actief" en "#21" aan staan.
+  if tw_camp_tests and settings.tw_bm_t21
+    assign tw_story_verberg = true
+  endif
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+  comment
+    Productgrens (zelfde opzet als de voor-en-na-sectie): met een
+    productlijst gekozen verschijnt de sectie op een productpagina alleen
+    bij die producten. Zo blijven de stoomreinigerblokken weg op een ander
+    soort product dat wél verhaalsecties heeft, zoals de kledingstomer.
+    Een lijst in plaats van een collectie, omdat de roze TS2 bewust buiten
+    de collectie Stoomreinigers staat en ongelist is.
+  endcomment
+  if request.page_type == 'product' and section.settings.techweise_products.count > 0
+    assign tw_product_toegestaan = false
+    for tw_gate_product in section.settings.techweise_products
+      if tw_gate_product.id == product.id
+        assign tw_product_toegestaan = true
+        break
+      endif
+    endfor
+    unless tw_product_toegestaan
+      assign tw_story_verberg = true
+    endunless
+  endif
+-%}
+{%- unless tw_story_verberg -%}
+{%- liquid
+  assign heading = section.settings.heading
+-%}
+
+<div class="tw-ugc color-scheme color-scheme--{{ section.settings.color_scheme.id }}" {{ section.shopify_attributes }}>
+  <div class="tw-ugc__wrapper">
+    {%- if heading != blank -%}
+      <h2 class="tw-ugc__heading">{{ heading | escape | newline_to_br }}</h2>
+    {%- endif -%}
+
+    {%- liquid
+      comment
+        Bronvolgorde van de foto's: op een productpagina wint het productveld
+        custom.ugc_photos; daarna de winkelbrede set uit het metaobject
+        UGC-fotoraster (entry "standaard"), zodat één wijziging in de admin
+        het raster op élke pagina tegelijk verandert; de sectie-blocks
+        blijven de terugval zolang beide leeg zijn.
+      endcomment
+      assign tw_ugc_metafield = blank
+      if request.page_type == 'product'
+        assign tw_ugc_metafield = product.metafields.custom.ugc_photos.value
+      endif
+      if tw_ugc_metafield == blank or tw_ugc_metafield.size == 0
+        assign tw_ugc_metafield = shop.metaobjects.ugc_fotoraster['standaard'].fotos.value
+      endif
+    -%}
+    <div class="tw-ugc__grid">
+      {%- if tw_ugc_metafield and tw_ugc_metafield.size > 0 -%}
+        {%- for file in tw_ugc_metafield limit: 20 -%}
+          <div class="tw-ugc__item">
+            <img class="tw-ugc__img"
+                 src="{{ file | image_url: width: 800 }}"
+                 srcset="{{ file | image_url: width: 300 }} 300w, {{ file | image_url: width: 600 }} 600w, {{ file | image_url: width: 900 }} 900w, {{ file | image_url: width: 1200 }} 1200w"
+                 sizes="(max-width: 999px) 120px, 20vw"
+                 alt="{{ file.alt | escape }}" loading="lazy" decoding="async">
+          </div>
+        {%- endfor -%}
+      {%- else -%}
+      {%- for block in section.blocks -%}
+        {%- liquid
+          assign img = block.settings.image
+          assign fallback = block.settings.image_fallback | default: 'tw-ugc-1.jpg'
+          assign alt = block.settings.alt | default: img.alt
+        -%}
+        <div class="tw-ugc__item" {{ block.shopify_attributes }}>
+          {%- if img != blank -%}
+            <img class="tw-ugc__img"
+                 src="{{ img | image_url: width: 800 }}"
+                 srcset="{{ img | image_url: width: 300 }} 300w, {{ img | image_url: width: 600 }} 600w, {{ img | image_url: width: 900 }} 900w, {{ img | image_url: width: 1200 }} 1200w"
+                 sizes="(max-width: 999px) 120px, 20vw"
+                 width="{{ img.width }}" height="{{ img.height }}"
+                 alt="{{ alt | escape }}" loading="lazy" decoding="async">
+          {%- else -%}
+            <img class="tw-ugc__img" src="{{ fallback | asset_url }}"
+                 width="500" height="500" alt="{{ alt | escape }}" loading="lazy" decoding="async">
+          {%- endif -%}
+        </div>
+      {%- endfor -%}
+      {%- endif -%}
+
+      <div class="tw-ugc__fade" aria-hidden="true"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Stuurt --tw-ugc-golf van 0 (vlak raster) naar 1 (de golf) terwijl de
+  // sectie in beeld scrolt. Met reduced motion wint de CSS-regel die de
+  // variabele met important op 1 zet, dus dit script heeft daar geen effect.
+  if (!window.twUgcGolf) {
+    window.twUgcGolf = true;
+    (function () {
+      var sectie = document.querySelector('.tw-ugc');
+      if (!sectie) return;
+      var bezig = false;
+      var werk = function () {
+        bezig = false;
+        var rect = sectie.getBoundingClientRect();
+        var voortgang = (innerHeight - rect.top) / (innerHeight * 0.7);
+        voortgang = Math.max(0, Math.min(1, voortgang));
+        sectie.style.setProperty('--tw-ugc-golf', voortgang.toFixed(3));
+      };
+      var plan = function () {
+        if (!bezig) {
+          bezig = true;
+          requestAnimationFrame(werk);
+        }
+      };
+      addEventListener('scroll', plan, { passive: true });
+      addEventListener('resize', plan, { passive: true });
+      werk();
+    })();
+  }
+</script>
+
+{%- endunless -%}
+
+{% stylesheet %}
+  .tw-ugc {
+    padding: 40px var(--tw-gutter) 80px;
+    /* Bleed-collage op mobiel steekt buiten de content-kolom uit; hier geclipt
+       zodat de pagina zelf geen horizontale scrollbar krijgt. */
+    overflow-x: clip;
+  }
+
+  /* het ontwerp vult de sectie met een verticaal verloop van Brand/Sand/50
+     naar Brand/Sand/100, geen vlakke kleur — uitgelezen uit de ontwerp-render:
+     #f8f7f5 bovenaan, #efe9e3 onderaan. Het scheme blijft tw-sand-light voor de
+     tekstkleuren, en de selector moet .color-scheme meenemen omdat theme.css ná
+     deze stylesheet laadt en daar `background: rgb(var(--background))` zet. */
+  .tw-ugc.color-scheme {
+    background: linear-gradient(180deg, #f9f8f6 0%, #efe9e3 100%);
+  }
+
+  .tw-ugc__wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+    width: 100%;
+    max-width: var(--tw-content-width);
+    margin: 0 auto;
+  }
+
+  .tw-ugc__heading {
+    margin: 0;
+    width: 100%;
+    max-width: 720px;
+    font-family: var(--tw-font-heading) !important; /* fonts.css zet Delight op .shopify-section h2 (0,1,1) en laadt later */
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-align: center;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-ugc__grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 16px;
+    width: 100%;
+    /* Ruimte onder de laatste rij voor de diepste kolom-verschuiving (80px, zie hieronder). */
+    padding-bottom: 80px;
+  }
+
+  .tw-ugc__item {
+    position: relative;
+    /* Radius van 24px staat niet in tw-tokens.liquid (die kent alleen --tw-radius-lg
+       van 8px); lokaal vastgelegd zoals het ontwerp het tekent. */
+    border-radius: 24px;
+    overflow: hidden;
+    aspect-ratio: 243.2 / 303;
+    /* Laadvlak: een foto die nog binnenkomt toont anders zijn eerste
+       pixelrijen als losse strepen op de sectie-achtergrond. */
+    background: var(--tw-sand-100, #efe9e3);
+  }
+
+  /* Golfpatroon van de collage: elke kolom staat een vast aantal pixels lager
+     dan de vorige, symmetrisch rond de middelste kolom (0 / 40 / 80 / 40 / 0). */
+  /* De golf begint vlak (alle kolommen boven uitgelijnd) en schuift naar
+     zijn eindstand terwijl de sectie in beeld scrolt; het script onderaan
+     stuurt --tw-ugc-golf van 0 naar 1. Met reduced motion staat hij direct
+     op de eindstand. */
+  .tw-ugc {
+    --tw-ugc-golf: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tw-ugc {
+      --tw-ugc-golf: 1 !important;
+    }
+  }
+
+  .tw-ugc__item:nth-child(5n + 2) {
+    transform: translateY(calc(var(--tw-ugc-golf) * 40px));
+  }
+
+  .tw-ugc__item:nth-child(5n + 3) {
+    transform: translateY(calc(var(--tw-ugc-golf) * 80px));
+  }
+
+  .tw-ugc__item:nth-child(5n + 4) {
+    transform: translateY(calc(var(--tw-ugc-golf) * 40px));
+  }
+
+  /* De verschuiving verandert tijdens het scrollen elke frame. Zonder eigen
+     compositing-laag hertekent de browser de tegels dan in het pagina-raster
+     en blijven er randresten ("vegen") achter boven de verschoven kolommen —
+     gemeld op 24-08-2026. Geldt voor desktop én mobiel. */
+  .tw-ugc__item:nth-child(5n + 2),
+  .tw-ugc__item:nth-child(5n + 3),
+  .tw-ugc__item:nth-child(5n + 4) {
+    will-change: transform;
+  }
+
+  /* Het theme zet globaal img{max-width:100%;max-height:100%}; hier zonder gevolg
+     omdat width/height al op 100% staan, maar expliciet opgeheven voor de zekerheid. */
+  .tw-ugc__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  /* Vervaagt de onderste rijen naar de achtergrondkleur van het actieve
+     color-scheme, zodat de collage niet hard afgesneden oogt. */
+  .tw-ugc__fade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    /* Faden naar de eindkleur van het sectieverloop (#efe9e3), niet naar de
+       scheme-achtergrond — die is de begínkleur en gaf onderaan een lichte
+       waas over een donkerder vlak. */
+    background: linear-gradient(180deg, rgb(239 233 227 / 0) 0%, rgb(239 233 227 / 0) 55%, #efe9e3 100%);
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp: de kop is op mobiel 120 hoog (3 regels van 40), dus de
+       h2-schaal en niet de h3 van desktop. */
+    .tw-ugc__heading {
+      font-size: var(--tw-h2);
+      line-height: var(--tw-h2-lh);
+    }
+
+    .tw-ugc {
+      /* Ronde bovenhoek zoals het mobiele ontwerp-frame, vergelijkbaar met de
+         afronding die tw-hero onderaan gebruikt om de volgende sectie in te leiden. */
+      border-radius: 16px 16px 0 0;
+    }
+
+    .tw-ugc__grid {
+      /* Vaste kolombreedte i.p.v. fluid: de rij is expres breder dan het
+         mobiele contentkader en steekt symmetrisch aan beide kanten uit
+         . */
+      grid-template-columns: repeat(5, 97px);
+      column-gap: 6px;
+      row-gap: 6px;
+      width: max-content;
+      max-width: none;
+      /* Geen margin:0 auto: bij een item breder dan zijn ouder resolven
+         auto-marges naar 0 (blijft links plakken, overflow alleen rechts).
+         align-items:center op .tw-ugc__wrapper centreert wel correct met
+         negatieve ruimte, zodat de bleed symmetrisch links/rechts uitsteekt. */
+      padding-bottom: 32px;
+    }
+
+    .tw-ugc__item:nth-child(5n + 2) {
+      transform: translateY(calc(var(--tw-ugc-golf) * 16px));
+    }
+
+    .tw-ugc__item:nth-child(5n + 3) {
+      transform: translateY(calc(var(--tw-ugc-golf) * 32px));
+    }
+
+    .tw-ugc__item:nth-child(5n + 4) {
+      transform: translateY(calc(var(--tw-ugc-golf) * 16px));
+    }
+
+    .tw-ugc__item {
+      border-radius: 10px;
+    }
+  }
+{% endstylesheet %}
+{% schema %}
+{
+  "name": "UGC",
+  "tag": "section",
+  "class": "shopify-section--tw-ugc",
+  "settings": [
+    {
+      "type": "paragraph",
+      "content": "Fotoraster met klantfoto's. De foto's beheer je op één centrale plek: Content → Metaobjects → UGC-fotoraster. Een wijziging daar verandert het raster op elke pagina tegelijk. Op een productpagina wint het productveld 'UGC-fotoraster' als dat gevuld is; de blokken hieronder zijn alleen de terugval zolang de centrale lijst leeg is."
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_products",
+      "label": "Alleen tonen bij deze producten",
+      "info": "Leeg laten om de sectie bij elk product te tonen. Gevuld = op productpagina's alleen bij deze producten, bijvoorbeeld de stoomreinigers; een ander soort product toont de sectie dan niet.",
+      "limit": 12
+    },
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Kleurenschema",
+      "default": "tw-sand-light"
+    },
+    {
+      "type": "textarea",
+      "id": "heading",
+      "label": "Kop",
+      "default": "Duizend manieren om \nnatuurlijk schoon te maken"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "photo",
+      "name": "Photo",
+      "settings": [
+        {
+          "type": "image_picker",
+          "id": "image",
+          "label": "Afbeelding"
+        },
+        {
+          "type": "text",
+          "id": "image_fallback",
+          "label": "Fallback asset",
+          "info": "Bestandsnaam in de theme-bestanden; alleen gebruikt zolang er geen afbeelding is gekozen.",
+          "default": "tw-ugc-1.jpg"
+        },
+        {
+          "type": "text",
+          "id": "alt",
+          "label": "Alt-tekst",
+          "info": "Leeg laten als de afbeelding puur decoratief is."
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "UGC",
+      "blocks": [
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-1.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-2.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-3.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-4.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-5.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-6.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-7.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-8.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-9.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-10.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-11.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-12.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-13.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-14.jpg" } },
+        { "type": "photo", "settings": { "image_fallback": "tw-ugc-15.jpg" } }
+      ]
+    }
+  ]
+}
+{% endschema %}

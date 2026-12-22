@@ -94,8 +94,15 @@
     function triggerAction() {
       if (fired) return;
       fired = true;
-      window._klOnsite = window._klOnsite || [];
-      window._klOnsite.push(['openForm', 'QRAYwh']);
+      if (typeof Shopify !== "undefined" && Shopify.locale) {
+        if (Shopify.locale === "en") {
+          window._klOnsite = window._klOnsite || [];
+          window._klOnsite.push(['openForm', 'T56xG4']);
+        } else if (Shopify.locale === "it") {
+          window._klOnsite = window._klOnsite || [];
+          window._klOnsite.push(['openForm', 'VzrGey']);
+        }
+      }
     }
 
     setTimeout(triggerAction, 20000);
@@ -116,23 +123,23 @@
 document.addEventListener('variant:change', (event) => {
   const { variant } = event.detail;
   if (!variant) {
-    console.log('Invalid combination — no matching variant');
     return;
   }
-  const inventory_status = document.querySelector('.product-single__meta .pdp_inventory_label');
-  const sticky_inventory_status = document.querySelectorAll('#md-sticky-atc .pdp_inventory_label');
-  if(variant.inventory_quantity > 0 && inventory_status){
-    inventory_status.classList.remove('pdp_inventory_soldout');
-    sticky_inventory_status.forEach((item) => {
-      item.classList.remove('pdp_inventory_soldout');
+
+  var qty = variant.inventory_quantity;
+  if (typeof qty !== 'number' && window.inventories) {
+    Object.keys(window.inventories).some(function (productId) {
+      var entry = window.inventories[productId][variant.id];
+      if (!entry) return false;
+      qty = Number(entry.quantity);
+      return true;
     });
   }
-  else if(inventory_status){
-    inventory_status.classList.add('pdp_inventory_soldout');
-    sticky_inventory_status.forEach((item) => {
-      item.classList.add('pdp_inventory_soldout');
-    });
-  }
+
+  var inStock = Number(qty) > 0;
+  document.querySelectorAll('.product-single__meta .pdp_inventory_label, #md-sticky-atc .pdp_inventory_label').forEach(function (item) {
+    item.classList.toggle('pdp_inventory_soldout', !inStock);
+  });
 });
 
 document.addEventListener('click', (e) => {
@@ -174,38 +181,50 @@ document.addEventListener('click', (e) => {
 });
 
 // ============================================
-// Script 3: Klaviyo Popup (Automatically discount)
+// Script 3: Klaviyo Forms (Automatically discount)
 // ============================================
 
 window.addEventListener('klaviyoForms', function (event) {
-    if (
-      !window.klaviyo_discount.auto_discount ||
-      event.detail.type !== 'submit' ||
-      event.detail.formId !== window.klaviyo_discount.form_id
-    ) {
-      return;
-    }
+  const config = window.klaviyo_discount;
 
-    fetch(window.Shopify.routes.root + 'cart/update.js', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        discount: window.klaviyo_discount.discount_code
-      })
+  if (!config || !config.auto_discount || !event.detail) {
+    return;
+  }
+
+  const formIds = String(config.form_id || '')
+    .split(',')
+    .map(function (id) {
+      return id.trim();
     })
-      .then(function (response) {
-        if (!response.ok) {
-          throw new Error('Failed to apply discount');
-        }
+    .filter(Boolean);
 
-        return response.json();
-      })
-      .then(function (cart) {
-        console.log('Discount applied:', cart);
-      })
-      .catch(function (error) {
-        console.error('Discount application failed:', error);
-      });
+  if (
+    event.detail.type !== 'submit' ||
+    !formIds.includes(event.detail.formId)
+  ) {
+    return;
+  }
+
+  fetch(window.Shopify.routes.root + 'cart/update.js', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      discount: config.discount_code
+    })
+  })
+    .then(function (response) {
+      if (!response.ok) {
+        throw new Error('Failed to apply discount');
+      }
+
+      return response.json();
+    })
+    .then(function (cart) {
+      console.log('Discount applied:', cart);
+    })
+    .catch(function (error) {
+      console.error('Discount application failed:', error);
+    });
 });

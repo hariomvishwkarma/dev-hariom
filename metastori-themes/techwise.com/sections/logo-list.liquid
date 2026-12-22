@@ -1,3 +1,10 @@
+{%- liquid
+  # Verbergen per markt (zelfde instelling als tw-press): landcodes tegen de
+  # actieve markt, zodat de Nederlandse media alleen in NL en BE staan.
+  assign hide_countries = section.settings.hide_countries | default: '' | upcase | replace: ' ', '' | split: ','
+  assign current_country = localization.country.iso_code | upcase
+-%}
+{%- unless hide_countries contains current_country -%}
 {%- if section.blocks.size > 0 -%}
   {%- liquid
     assign logo_max_width = 0
@@ -35,7 +42,7 @@
     }
   </style>
 
-  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_style %} tw-presslogos{% endif %}">
     <div class="section-spacing section-spacing--loose container">
       <div class="section-stack">
         {%- if section.settings.subheading != blank or section.settings.title != blank -%}
@@ -45,10 +52,33 @@
           </div>
         {%- endif -%}
         
-        <logo-list class="logo-list {% unless section.settings.stack_on_mobile %}scroll-area bleed{% endunless %}">
+        {%- comment -%}
+          Techweise: het ontwerp laat de logobalk doorlopen. De marquee-text
+          van het theme dupliceert zijn eerste kind en animeert dat oneindig; de
+          logo-list is dat kind. Zonder de vlag blijft het de gewone
+          scroll-area van het theme.
+        {%- endcomment -%}
+        {%- if section.settings.techweise_marquee -%}
+          <marquee-text speed="{{ section.settings.techweise_marquee_speed }}" direction="end-to-start" class="scrolling-content tw-presslogos__marquee">
+        {%- endif -%}
+
+        <logo-list class="logo-list {% if section.settings.techweise_marquee %}tw-presslogos__track{% endif %} {% unless section.settings.stack_on_mobile or section.settings.techweise_marquee %}scroll-area bleed{% endunless %}">
           {%- for block in section.blocks -%}
             {%- capture block_content -%}
-              {%- if block.settings.logo != blank -%}
+              {%- if block.settings.logo == blank and block.settings.logo_asset != blank -%}
+                {%- comment -%}
+                  Techweise: de perslogo's zitten als theme-asset in de repo en
+                  niet in de Shopify Files. Geen `asset_url | image_tag` — dat
+                  crasht; een gewone img met vaste width/height.
+                {%- endcomment -%}
+                <img class="constrained-image"
+                     src="{{ block.settings.logo_asset | asset_url }}"
+                     width="{{ block.settings.width }}"
+                     height="{{ block.settings.width | divided_by: 2 }}"
+                     style="--image-mobile-max-width: {{ block.settings.mobile_width }}px; --image-max-width: {{ block.settings.width }}px"
+                     alt="{{ block.settings.alt | escape }}"
+                     loading="lazy" decoding="async">
+              {%- elsif block.settings.logo != blank -%}
                 {%- capture sizes -%}(max-width: 699px) {{ block.settings.mobile_width }}px, {{ block.settings.width }}px{%- endcapture -%}
                 {%- capture widths -%}{{ block.settings.width }}, {{ block.settings.width | times: 2 | at_most: block.settings.logo.width }}{%- endcapture -%}
                 {%- capture style_attribute -%}--image-mobile-max-width: {{ block.settings.mobile_width }}px; --image-max-width: {{ block.settings.width }}px{%- endcapture -%}
@@ -70,10 +100,243 @@
             {%- endif -%}
           {%- endfor -%}
         </logo-list>
+
+        {%- if section.settings.techweise_marquee -%}
+          </marquee-text>
+        {%- endif -%}
       </div>
     </div>
   </div>
 {%- endif -%}
+{%- endunless -%}
+
+{% stylesheet %}
+  /* Techweise/het ontwerp "In de pers" (183:11352 desktop, 183:11363 mobiel).
+     Overgenomen uit de oude sections/tw-press.liquid, nu op de structuur van
+     deze theme-sectie. Alleen actief met de setting "Techweise style". */
+  /* `margin-inline: 0` heft de marge van .container op: die centreert al op
+     --container-max-width, en daar zou --tw-gutter dan nog eens bovenop komen.
+     Nu bepaalt alleen de gutter de contentlijn, dus exact 1280 op elke breedte. */
+  /* `padding-block` apart, want het theme zet die op deze klasse via
+     --section-vertical-spacing-block-start/-end; een shorthand-padding wordt
+     daar deels door overschreven en gaf op de productpagina 20px in plaats van
+     40/80. De extra class verhoogt de specificiteit boven theme.css, dat ná de
+     sectie-stylesheet laadt. */
+  /* De verticale ruimte staat op de wrapper en niet op .section-spacing: op de
+     productpagina bleef die op 20px hangen terwijl dezelfde regel op de homepage
+     wél 40/80 gaf. Op de wrapper is er geen concurrentie met het theme. */
+  .tw-presslogos {
+    padding-block: 40px 80px;
+  }
+
+  .tw-presslogos .section-spacing.section-spacing--loose.container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin-inline: 0;
+    padding-inline: var(--tw-gutter);
+    padding-block: 0;
+    max-width: none;
+  }
+
+  .tw-presslogos .section-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 40px;
+    width: 100%;
+  }
+
+  .tw-presslogos .prose {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0;
+  }
+
+  /* De subheading is een span met display:flex; zonder dit blijft hij links
+     staan, ook al zet .prose-justify-center wel text-align. */
+  .tw-presslogos .subheading {
+    justify-content: center;
+  }
+
+  /* Het theme zet een bolletje voor de subheading (settings.subheading_icon);
+     het ontwerp tekent alleen de tekst. Alleen hier weg, de globale instelling blijft. */
+  .tw-presslogos .subheading-badge--with-icon::before {
+    content: none;
+  }
+
+  .tw-presslogos .subheading {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    /* Donkerder dan het sand-800-token: dat haalde 2,8:1 op het zandvlak
+       en kleine tekst vraagt 4,5:1 (toegankelijkheidsaudit 20-08). */
+    color: #7a6045;
+    text-align: center;
+  }
+
+  .tw-presslogos .logo-list {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+    height: 60px;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Fade-uitloop links/rechts van de logobalk, exact uit het ontwerp: geen token
+     voor deze breedte, dus lokaal vastgelegd. */
+  .tw-presslogos .logo-list::before,
+  .tw-presslogos .logo-list::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 200px;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .tw-presslogos .logo-list::before {
+    left: 0;
+    background: linear-gradient(to right, rgb(var(--background)) 0%, transparent 100%);
+  }
+
+  .tw-presslogos .logo-list::after {
+    right: 0;
+    background: linear-gradient(to left, rgb(var(--background)) 0%, transparent 100%);
+  }
+
+  .tw-presslogos .logo-list__item {
+    flex-shrink: 0;
+    width: 129px;
+    height: 53px;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* theme.css zet globaal img { max-width: 100%; max-height: 100% }; dat kapt
+     de ontwerp-uitsnede af. */
+  .tw-presslogos .logo-list__item img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  /* ----------------------------------------- Doorlopende logobalk */
+  /* marquee-text kloont zijn eerste kind en zet de kopieën absoluut op ±100%,
+     dus de logo-list moet zijn eigen breedte houden (max-content) en mag niet
+     centreren. De fade hoort daarom op de marquee-wrapper, niet op de rij zelf:
+     die wordt namelijk mee gekloond. */
+  /* De strook is zo breed als één set logo's en staat gecentreerd — dus even
+     breed als de rij mét de toggle uit, niet de volle contentlijn. `max-content`
+     meet alleen het eerste kind: de kopieën die marquee-text erbij zet staan
+     absoluut en tellen niet mee. `max-width: 100%` houdt hem binnen de
+     contentlijn zodra er meer logo's bij komen dan er passen. */
+  .tw-presslogos .tw-presslogos__marquee {
+    position: relative;
+    width: max-content;
+    max-width: 100%;
+    margin-inline: auto;
+    overflow: clip;
+  }
+
+  .tw-presslogos .logo-list.tw-presslogos__track {
+    justify-content: flex-start;
+    width: max-content;
+    /* De gap zit ook tussen de laatste en de eerste kopie: padding-right vult
+       de naad, anders plakken de rijen bij het overrollen aan elkaar. */
+    padding-inline-end: 40px;
+  }
+
+  .tw-presslogos .logo-list.tw-presslogos__track::before,
+  .tw-presslogos .logo-list.tw-presslogos__track::after {
+    content: none;
+  }
+
+  /* De fade in verhouding tot de strook, niet in vaste pixels: die 200 was
+     afgestemd op de volle contentlijn van 1280 en at op een strook van 845 de
+     helft van de logo's op — op mobiel bleef er van 350 zelfs maar 110 scherp
+     over. 15% houdt de verhouding gelijk op elke breedte. */
+  .tw-presslogos .tw-presslogos__marquee::before,
+  .tw-presslogos .tw-presslogos__marquee::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 15%;
+    max-width: 200px;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .tw-presslogos .tw-presslogos__marquee::before {
+    left: 0;
+    background: linear-gradient(to right, rgb(var(--background)) 0%, transparent 100%);
+  }
+
+  .tw-presslogos .tw-presslogos__marquee::after {
+    right: 0;
+    background: linear-gradient(to left, rgb(var(--background)) 0%, transparent 100%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tw-presslogos .tw-presslogos__marquee::part(scroller) {
+      animation: none !important;
+    }
+  }
+
+  @media screen and (max-width: 999px) {
+    /* Compacter op mobiel. De band stond op 40 boven de kop, 40 tussen kop en
+       logobalk en 40 eronder: samen 200px hoog op een scherm van 390, terwijl
+       de inhoud (kop 20 + logobalk 60) maar 80px is. Nu 20/20/20, dus 140px;
+       kop en logorij houden hun eigen hoogte en dus hun ademruimte.
+       De compound selector is nodig: tw-tokens zet deze sectie op mobiel met
+       `body .tw-presslogos` (0,1,1) op 40 en dat snippet laadt later, dus een
+       kale `.tw-presslogos` (0,1,0) verliest. `.color-scheme` staat op dezelfde
+       wrapper en tilt ons naar 0,2,0.
+       Op de productpagina wint main-product met een !important-regel (24/16);
+       die blijft staan, daar is de padding al krapper dan hier. */
+    .tw-presslogos.color-scheme {
+      padding-block: 20px;
+    }
+
+    /* De logobalk staat 20px onder de kop; desktop houdt de 40 uit het
+       ontwerp. Dit was de grootste post in de band en de enige die op elke
+       pagina meetelt, ook waar de sectiepadding elders wordt gezet. */
+    .tw-presslogos .section-stack {
+      gap: 20px;
+    }
+
+    /* Geen eigen fadebreedte meer op mobiel: de 15% hierboven schaalt zelf mee,
+       en een vaste 120 op een strook van 350 liet maar 110px scherp over. */
+
+    .tw-presslogos .section-spacing.section-spacing--loose.container {
+      margin-inline: 0;
+      padding-inline: var(--tw-gutter);
+      padding-block: 0;
+    }
+
+    .tw-presslogos .logo-list {
+      width: 100%;
+      overflow: clip;
+    }
+
+    .tw-presslogos .logo-list::before,
+    .tw-presslogos .logo-list::after {
+      width: 120px;
+    }
+  }
+{% endstylesheet %}
 
 {% schema %}
 {
@@ -81,9 +344,42 @@
   "class": "shopify-section--logo-list",
   "tag": "section",
   "disabled_on": {
-    "groups": ["header", "custom.overlay"]
+    "groups": [
+      "header",
+      "custom.overlay"
+    ]
   },
   "settings": [
+    {
+      "type": "text",
+      "id": "hide_countries",
+      "label": "Verberg in deze landen",
+      "info": "Landcodes van de markt, gescheiden door komma's, bijvoorbeeld DK,SE,FI. De UK heeft code GB. Leeg = overal tonen.",
+      "default": "DK,SE,FI,IE,GB,ES,IT,FR,CH"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Gecentreerde logobalk met een vervaging aan de linker- en rechterkant.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_marquee",
+      "label": "Logo's laten doorlopen",
+      "info": "Alleen met de aangepaste opmaak. De rij schuift oneindig door in plaats van stil te staan.",
+      "default": false
+    },
+    {
+      "type": "range",
+      "id": "techweise_marquee_speed",
+      "label": "Snelheid",
+      "min": 0.1,
+      "max": 1,
+      "step": 0.1,
+      "default": 0.2
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",
@@ -234,6 +530,17 @@
           "type": "url",
           "id": "link",
           "label": "t:global.text.link"
+        },
+        {
+          "type": "text",
+          "id": "logo_asset",
+          "label": "Of een bestandsnaam uit de theme-assets",
+          "info": "Bijvoorbeeld tw-press-rtl.png. Wordt alleen gebruikt als er geen logo gekozen is."
+        },
+        {
+          "type": "text",
+          "id": "alt",
+          "label": "Alt-tekst"
         }
       ]
     }

@@ -1,3 +1,36 @@
+{%- liquid
+  assign tw_story_verberg = false
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+  # Eigen voor-en-na-foto's per product (productvelden "Voor en na"): dan
+  # toont de sectie ook buiten de productlijst, met die foto's en die kop.
+  assign tw_ba_voor = blank
+  assign tw_ba_na = blank
+  if request.page_type == 'product'
+    assign tw_ba_voor = product.metafields.custom.voor_na_voor.value
+    assign tw_ba_na = product.metafields.custom.voor_na_na.value
+  endif
+  assign tw_ba_eigen = false
+  if tw_ba_voor != blank and tw_ba_na != blank
+    assign tw_ba_eigen = true
+  endif
+  if request.page_type == 'product' and section.settings.techweise_products.count > 0 and tw_ba_eigen == false
+    assign tw_product_toegestaan = false
+    for tw_gate_product in section.settings.techweise_products
+      if tw_gate_product.id == product.id
+        assign tw_product_toegestaan = true
+        break
+      endif
+    endfor
+    unless tw_product_toegestaan
+      assign tw_story_verberg = true
+    endunless
+  endif
+-%}
+{%- unless tw_story_verberg -%}
 {%- if request.design_mode or section.blocks.size > 0 -%}
   <style>
     #shopify-section-{{ section.id }} {
@@ -34,7 +67,7 @@
     {%- endif -%}
   </style>
 
-  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_style %} tw-ba{% endif %}">
     {%- if request.design_mode and section.blocks.size < 2 -%}
       <div class="container section-spacing">
         {%- assign error_message = 'sections.before_after.not_enough_blocks' | t -%}
@@ -42,14 +75,26 @@
       </div>
     {%- endif -%}
 
+    {%- liquid
+      assign tw_ba_titel = section.settings.title
+      assign tw_ba_tekst = section.settings.content
+      if tw_ba_eigen
+        if product.metafields.custom.voor_na_kop.value != blank
+          assign tw_ba_titel = product.metafields.custom.voor_na_kop.value | escape
+        endif
+        if product.metafields.custom.voor_na_tekst.value != blank
+          assign tw_ba_tekst = product.metafields.custom.voor_na_tekst.value | escape | newline_to_br | prepend: '<p>' | append: '</p>'
+        endif
+      endif
+    -%}
     {%- capture section_header_content -%}
-      {%- if section.settings.subheading != blank or section.settings.title != blank or section.settings.content != blank or section.settings.button_text != blank -%}
+      {%- if section.settings.subheading != blank or tw_ba_titel != blank or tw_ba_tekst != blank or section.settings.button_text != blank -%}
         <div class="prose {% if section.settings.layout == 'stacked' %}prose-justify-center{% endif %}">
           {%- render 'subheading', content: section.settings.subheading -%}
-          {%- render 'heading', content: section.settings.title, balance_text: true, style: section.settings.title_tag, html_tag: 'h2' -%}
+          {%- render 'heading', content: tw_ba_titel, balance_text: true, style: section.settings.title_tag, html_tag: 'h2' -%}
 
           <div class="max-w-sm">
-            {{- section.settings.content -}}
+            {{- tw_ba_tekst -}}
           </div>
 
           {%- render 'button', content: section.settings.button_text, href: section.settings.button_url, style: section.settings.button_style -%}
@@ -78,8 +123,20 @@
               endif
             -%}
 
-            {%- if block.settings.image != blank -%}
-              {% render 'media' with block.settings.image, mobile_media: block.settings.mobile_image, sizes: sizes, widths: '300,400,500,600,800,1000,1200,1400,1600,1800,2000,2200,2400', draggable: false, class: image_class  %}
+            {%- liquid
+              assign tw_ba_beeld = block.settings.image
+              assign tw_ba_mobiel = block.settings.mobile_image
+              if tw_ba_eigen
+                assign tw_ba_mobiel = blank
+                if block.type == 'before'
+                  assign tw_ba_beeld = tw_ba_voor
+                else
+                  assign tw_ba_beeld = tw_ba_na
+                endif
+              endif
+            -%}
+            {%- if tw_ba_beeld != blank -%}
+              {% render 'media' with tw_ba_beeld, mobile_media: tw_ba_mobiel, sizes: sizes, widths: '300,400,500,600,800,1000,1200,1400,1600,1800,2000,2200,2400', draggable: false, class: image_class  %}
             {%- else -%}
               {%- capture placeholder_image -%}{% cycle 'collection-apparel-1', 'collection-apparel-2' %}{%- endcapture -%}
               {{- placeholder_image | placeholder_svg_tag: 'block w-full' -}}
@@ -134,17 +191,163 @@
         <div class="before-after__cursor" tabindex="0">
           <span class="sr-only">{{ 'sections.before_after.cursor_accessibility_text' | t }}</span>
           
-          <svg role="presentation" focusable="false" fill="none" width="68" height="68" viewBox="0 0 68 68">
-            <g {% if section.settings.cursor_direction == 'vertical' %}transform="rotate(90, 34, 34)"{% endif %}>
-              <rect width="60" height="60" x="4" y="2" fill="{{ section.settings.cursor_background }}" rx="30"/>
-              <path fill="{{ section.settings.cursor_arrows_color }}" d="M28 26h1.5v12H28zM33 26h1.5v12H33zM38 26h1.5v12H38z"/>
-            </g>
-          </svg>
+          {%- if section.settings.techweise_style -%}
+            <span class="tw-ba__greep" aria-hidden="true">
+              <img src="{{ 'tw-ba-chevron.svg' | asset_url }}" width="24" height="24" alt="" decoding="async" draggable="false">
+            </span>
+          {%- else -%}
+            <svg role="presentation" focusable="false" fill="none" width="68" height="68" viewBox="0 0 68 68">
+              <g {% if section.settings.cursor_direction == 'vertical' %}transform="rotate(90, 34, 34)"{% endif %}>
+                <rect width="60" height="60" x="4" y="2" fill="{{ section.settings.cursor_background }}" rx="30"/>
+                <path fill="{{ section.settings.cursor_arrows_color }}" d="M28 26h1.5v12H28zM33 26h1.5v12H33zM38 26h1.5v12H38z"/>
+              </g>
+            </svg>
+          {%- endif -%}
         </div>
       </before-after>
     {%- endcapture -%}
     
-    {%- if section.settings.layout == 'stacked' -%}
+    {%- if section.settings.techweise_style -%}
+      {%- comment -%}
+        Lichte sectie: kop en subregel gecentreerd, daaronder één kaart van
+        800 breed (radius 24) met de vergelijker bovenin en een zandkleurig
+        paneel eronder met drie kenmerken (icoon in een wit vak, titel,
+        subregel). Onder 1000px staan de kenmerken als rijen. De beweging
+        (fade bij in beeld komen, één korte greep-beweging) zit in het
+        javascript-blok onderaan; zonder script of met beperkte beweging
+        staat alles direct zichtbaar.
+      {%- endcomment -%}
+      <div class="tw-ba__band" data-tw-ba-band>
+        <div class="tw-ba__inhoud">
+          {%- assign tw_header_check = section_header_content | strip -%}
+          {%- if tw_header_check != blank -%}
+            <div class="tw-ba__reveal tw-ba__reveal--1">
+              {{- section_header_content -}}
+            </div>
+          {%- endif -%}
+
+          {%- liquid
+            # Kenmerken: op een productpagina wint het productveld van de
+            # vergelijker (1 = Druk, 2 = Accessoires, 3 = Stoomtijd); de
+            # instelling is de terugval. Uit de veldwaarde ('2,6 bar',
+            # '26 stuks', '40 min') komt het eerste woord met een cijfer;
+            # een waarde zonder cijfer ('Onbeperkt') staat als woord.
+            assign tw_stat_velden = 'druk|accessoires|stoomtijd' | split: '|'
+            assign tw_cijfers = '0123456789' | split: ''
+            assign tw_stat_waarden = ''
+            assign tw_stats_aanwezig = false
+            for i in (1..3)
+              assign tw_key_big = 'techweise_stat' | append: i | append: '_big'
+              assign tw_waarde = section.settings[tw_key_big] | strip
+              if request.page_type == 'product'
+                assign tw_veld = tw_stat_velden[forloop.index0]
+                assign tw_veldwaarde = product.metafields.compare[tw_veld].value | strip
+                # Het aantal accessoires komt bij voorkeur uit het veld
+                # "Aantal accessoires", zodat een gewisselde batch maar op een
+                # plek hoeft te worden aangepast.
+                if tw_veld == 'accessoires' and product.metafields.custom.aantal_accessoires.value != blank
+                  assign tw_veldwaarde = product.metafields.custom.aantal_accessoires.value | strip
+                endif
+                if tw_veldwaarde != blank
+                  assign tw_getal = ''
+                  assign tw_delen = tw_veldwaarde | split: ' '
+                  for tw_deel in tw_delen
+                    for tw_cijfer in tw_cijfers
+                      if tw_deel contains tw_cijfer
+                        assign tw_getal = tw_deel
+                        break
+                      endif
+                    endfor
+                    if tw_getal != blank
+                      break
+                    endif
+                  endfor
+                  if tw_getal != blank
+                    assign tw_waarde = tw_getal
+                  else
+                    assign tw_waarde = tw_veldwaarde
+                  endif
+                endif
+              endif
+              if tw_waarde == blank
+                assign tw_waarde = '__leeg__'
+              else
+                assign tw_stats_aanwezig = true
+              endif
+              assign tw_stat_waarden = tw_stat_waarden | append: tw_waarde | append: '|'
+            endfor
+            assign tw_stat_lijst = tw_stat_waarden | split: '|'
+            # De kenmerken (druk, accessoires, stoomtijd) horen bij de
+            # stoomreinigers; met eigen productfoto's blijft de balk weg.
+            if tw_ba_eigen
+              assign tw_stats_aanwezig = false
+            endif
+          -%}
+
+          <div class="tw-ba__kaart tw-ba__reveal tw-ba__reveal--2">
+            {{- section_main_content -}}
+
+            {%- if tw_stats_aanwezig -%}
+              <div class="tw-ba__stats">
+                {%- for i in (1..3) -%}
+                  {%- liquid
+                    assign tw_stat_groot = tw_stat_lijst[forloop.index0]
+                    assign tw_key_top = 'techweise_stat' | append: i | append: '_top'
+                    assign tw_key_bottom = 'techweise_stat' | append: i | append: '_bottom'
+                    assign tw_key_sub = 'techweise_stat' | append: i | append: '_sub'
+                    assign tw_key_icon = 'techweise_stat' | append: i | append: '_icon'
+                    assign tw_stat_onder = section.settings[tw_key_bottom]
+                    # Zonder cijfer in de waarde ('Onbeperkt') geldt het aparte
+                    # woord-erna (bv. 'gebruiksduur' in plaats van 'min gebruiksduur').
+                    assign tw_stat_is_tekst = true
+                    for tw_cijfer in tw_cijfers
+                      if tw_stat_groot contains tw_cijfer
+                        assign tw_stat_is_tekst = false
+                        break
+                      endif
+                    endfor
+                    if tw_stat_is_tekst
+                      assign tw_key_bottom_woord = 'techweise_stat' | append: i | append: '_bottom_woord'
+                      if section.settings[tw_key_bottom_woord] != blank
+                        assign tw_stat_onder = section.settings[tw_key_bottom_woord]
+                      endif
+                    endif
+                    # Titel: woord ervoor + waarde + woord erna, als één regel.
+                    assign tw_stat_titel = ''
+                    if section.settings[tw_key_top] != blank
+                      assign tw_stat_titel = section.settings[tw_key_top] | strip | append: ' '
+                    endif
+                    assign tw_stat_titel = tw_stat_titel | append: tw_stat_groot
+                    if tw_stat_onder != blank
+                      assign tw_stat_onder = tw_stat_onder | strip
+                      assign tw_stat_titel = tw_stat_titel | append: ' ' | append: tw_stat_onder
+                    endif
+                    assign tw_stat_titel = tw_stat_titel | strip
+                    assign tw_stat_sub = section.settings[tw_key_sub] | strip
+                    assign tw_stat_icon = section.settings[tw_key_icon] | strip
+                  -%}
+                  {%- if tw_stat_groot != '__leeg__' -%}
+                    <div class="tw-ba__stat">
+                      {%- if tw_stat_icon != blank -%}
+                        <span class="tw-ba__stat-icoon" aria-hidden="true">
+                          <img src="{{ tw_stat_icon | asset_url }}" width="24" height="24" alt="" loading="lazy" decoding="async">
+                        </span>
+                      {%- endif -%}
+                      <span class="tw-ba__stat-tekst">
+                        <span class="tw-ba__stat-titel">{{ tw_stat_titel | escape }}</span>
+                        {%- if tw_stat_sub != blank -%}
+                          <span class="tw-ba__stat-sub">{{ tw_stat_sub | escape }}</span>
+                        {%- endif -%}
+                      </span>
+                    </div>
+                  {%- endif -%}
+                {%- endfor -%}
+              </div>
+            {%- endif -%}
+          </div>
+        </div>
+      </div>
+    {%- elsif section.settings.layout == 'stacked' -%}
       <div class="container">
         <div class="section-spacing">
           <div class="section-stack">
@@ -169,6 +372,333 @@
     {%- endif -%}
   </div>
 {%- endif -%}
+{%- endunless -%}
+
+{% stylesheet %}
+  /* Afgeronde hoeken op het vergelijkingsvlak (merchant-feedback 17-08). */
+  .before-after {
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  /* Aangepaste opmaak (opt-in): lichte sectie met gecentreerde kop en
+     subregel, daaronder één kaart van 800 breed (radius 24) op Sand/100 met
+     de vergelijker bovenin (800x400, witte greep van 56 met chevrons, labels
+     als pills) en een paneel met drie kenmerken: icoon in een wit vak van 56
+     (radius 12), titel 16/20 medium en subregel 12/20 grijs. Onder 1000px
+     staat de kaart op de contentlijn, is de vergelijker 400 hoog en staan de
+     kenmerken als rijen met het icoon links. */
+  .tw-ba .tw-ba__band {
+    padding-block: 40px 80px;
+  }
+
+  .tw-ba .tw-ba__inhoud {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    row-gap: 32px;
+    padding-inline: var(--tw-gutter);
+  }
+
+  .tw-ba .tw-ba__reveal--1 {
+    width: 100%;
+    max-width: 800px;
+  }
+
+  .tw-ba .tw-ba__band .prose {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: none;
+    text-align: center;
+  }
+
+  .tw-ba .tw-ba__band .prose > * {
+    margin-block: 0;
+  }
+
+  .tw-ba .tw-ba__band .prose :is(h1, h2, h3, .h1, .h2, .h3) {
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.28px;
+    color: var(--tw-text-headings) !important;
+  }
+
+  .tw-ba .tw-ba__band .prose .max-w-sm {
+    max-width: none;
+    margin-inline: auto;
+  }
+
+  .tw-ba .tw-ba__band .prose .max-w-sm p {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: 28px;
+    color: var(--tw-text-body);
+    margin: 0;
+  }
+
+  .tw-ba .tw-ba__band .prose :is(.button, .button-group) {
+    margin-block-start: 16px;
+  }
+
+  /* De kaart: vergelijker plus kenmerkenpaneel in één afgerond vlak. */
+  .tw-ba .tw-ba__kaart {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 800px;
+    border-radius: 24px;
+    background: var(--tw-sand-100);
+    overflow: clip;
+  }
+
+  .tw-ba .tw-ba__kaart .before-after {
+    --before-after-cursor-size: 56px;
+    --before-after-content-margin: 24px;
+    border-radius: 24px;
+    overflow: hidden;
+  }
+
+  .tw-ba .before-after__image img.w-full {
+    aspect-ratio: 2 / 1;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+  }
+
+  .tw-ba .before-after__content {
+    margin: 24px;
+  }
+
+  .tw-ba .before-after__content p {
+    display: inline-flex;
+    align-items: center;
+    margin: 0;
+    padding: 4px 12px;
+    border-radius: var(--tw-radius-round);
+    background: rgba(18, 18, 18, 0.3);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    color: #ffffff;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* Greep: witte cirkel van 56 met de blauwe chevrons; de lijn van 2px komt
+     uit het theme (cursor_background). */
+  .tw-ba .before-after__cursor {
+    filter: none;
+  }
+
+  /* De greep en het icoon vangen zelf geen aanraking: de sleep hoort bij
+     het cursor-element van het theme. Zonder dit start een sleep op het
+     icoon de native beeld-sleep van de browser en blijft de schuif hangen. */
+  .tw-ba .tw-ba__greep {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--before-after-cursor-size);
+    height: var(--before-after-cursor-size);
+    border-radius: var(--tw-radius-round);
+    background: #ffffff;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .tw-ba .tw-ba__greep img {
+    display: block;
+    width: 24px;
+    height: 24px;
+    max-width: none;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+
+  .tw-ba .before-after--vertical .tw-ba__greep img {
+    transform: rotate(90deg);
+  }
+
+  /* Kenmerkenpaneel onder de vergelijker. */
+  .tw-ba__stats {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 80px;
+    width: 100%;
+    padding: 40px;
+  }
+
+  .tw-ba__stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    min-width: 0;
+    text-align: center;
+  }
+
+  .tw-ba__stat-icoon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 56px;
+    height: 56px;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+
+  .tw-ba__stat-icoon img {
+    display: block;
+    width: 24px;
+    height: 24px;
+    max-width: none;
+  }
+
+  .tw-ba__stat-tekst {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .tw-ba__stat-titel {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 500;
+    color: var(--tw-text-body);
+  }
+
+  .tw-ba__stat-sub {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 400;
+    color: var(--tw-text-muted);
+  }
+
+  /* Rustige binnenkomst: pas actief zodra het script de sectie bewapent, dus
+     zonder script (of met beperkte beweging) staat alles direct zichtbaar. */
+  @media (prefers-reduced-motion: no-preference) {
+    .tw-ba .tw-ba__band[data-tw-armed] .tw-ba__reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition:
+        opacity 0.9s cubic-bezier(0.22, 0.61, 0.36, 1),
+        transform 0.9s cubic-bezier(0.22, 0.61, 0.36, 1);
+    }
+
+    .tw-ba .tw-ba__band[data-tw-armed] .tw-ba__reveal--2 {
+      transition-delay: 0.15s;
+    }
+
+    .tw-ba .tw-ba__band[data-tw-armed].tw-ba--inview .tw-ba__reveal {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-ba .tw-ba__inhoud {
+      padding-inline: 20px;
+    }
+
+    /* Het ontwerp houdt de kop op mobiel op 28/32 (de mobiele h3-token is
+       kleiner). */
+    .tw-ba .tw-ba__band .prose :is(h1, h2, h3, .h1, .h2, .h3) {
+      font-size: 28px !important;
+      line-height: 32px !important;
+    }
+
+    .tw-ba .before-after__image img.w-full {
+      aspect-ratio: auto;
+      height: 400px;
+    }
+
+    /* Zijpadding 40 zoals het ontwerp op 390, maar op smallere telefoons
+       meekrimpend zodat de tekstkolom naast het icoon (56 + gap 24) altijd
+       minstens 180px houdt en de titel en subregel op één regel blijven. */
+    .tw-ba__stats {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 24px;
+      padding-block: 24px;
+      padding-inline: min(40px, calc((100% - 260px) / 2));
+    }
+
+    .tw-ba__stat {
+      flex-direction: row;
+      align-items: center;
+      text-align: left;
+    }
+
+    .tw-ba__stat-tekst {
+      align-items: flex-start;
+    }
+
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    const banden = document.querySelectorAll('[data-tw-ba-band]');
+    if (!banden.length) return;
+    if (!('IntersectionObserver' in window)) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    banden.forEach((band) => {
+      band.setAttribute('data-tw-armed', '');
+
+      const vergelijker = band.querySelector('before-after');
+      let sweepGestopt = false;
+      if (vergelijker) {
+        const stop = () => { sweepGestopt = true; };
+        ['pointerdown', 'touchstart', 'keydown'].forEach((type) => {
+          vergelijker.addEventListener(type, stop, { capture: true, passive: true, once: true });
+        });
+      }
+
+      const kijker = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        kijker.disconnect();
+        band.classList.add('tw-ba--inview');
+
+        if (!vergelijker) return;
+        // Na de fade en de eigen intro van de schuif: één rustige
+        // heen-en-terug-beweging met de greep, zodat zichtbaar is dat hij
+        // versleepbaar is. Stopt meteen zodra de bezoeker zelf sleept.
+        setTimeout(() => {
+          if (sweepGestopt) return;
+          const basis = parseFloat(getComputedStyle(vergelijker).getPropertyValue('--before-after-initial-cursor-position')) || 50;
+          const uitslag = 12;
+          const duur = 2200;
+          let start = null;
+          const stapje = (nu) => {
+            if (sweepGestopt) return;
+            if (start === null) start = nu;
+            const p = Math.min((nu - start) / duur, 1);
+            const golf = (1 - Math.cos(2 * Math.PI * p)) / 2;
+            vergelijker.style.setProperty('--before-after-cursor-position', (basis + uitslag * golf) + '%');
+            if (p < 1) requestAnimationFrame(stapje);
+          };
+          requestAnimationFrame(stapje);
+        }, 1400);
+      }, { threshold: 0.22 });
+
+      kijker.observe(band);
+    });
+  })();
+{% endjavascript %}
 
 {% schema %}
 {
@@ -179,6 +709,27 @@
     "groups": ["header", "custom.overlay"]
   },
   "settings": [
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_products",
+      "label": "Alleen tonen bij deze producten",
+      "info": "Leeg laten om de sectie bij elk product te tonen.",
+      "limit": 12
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Lichte sectie met de vergelijker als kaart en daaronder drie kenmerken met icoon, titel en subregel.",
+      "default": false
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",
@@ -309,6 +860,112 @@
     },
     {
       "type": "header",
+      "content": "Kenmerken onder de vergelijker (aangepaste opmaak)"
+    },
+    {
+      "type": "paragraph",
+      "content": "Drie kenmerken, elk met een icoon, een titel (woord ervoor, cijfer, woord erna) en een subregel. Op een productpagina komen de cijfers uit de productvelden Druk, Aantal accessoires en Stoomtijd (dezelfde als in de vergelijker); het cijfer dat je hier invult is de terugval als dat veld leeg is. Zijn veld én terugval leeg, dan verdwijnt dat kenmerk."
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat1_icon",
+      "label": "Kenmerk 1: icoon (assetnaam)",
+      "info": "Staat in een wit vak links van of boven de titel. Leeg = geen icoon.",
+      "default": "tw-ba-speedometer.svg"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat1_top",
+      "label": "Kenmerk 1: woord ervoor",
+      "default": "Tot"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat1_big",
+      "label": "Kenmerk 1 (terugval)",
+      "info": "Op een productpagina wint het productveld Druk (bijvoorbeeld '2,6 bar' geeft 2,6)."
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat1_bottom",
+      "label": "Kenmerk 1: woord erna",
+      "default": "bar druk"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat1_sub",
+      "label": "Kenmerk 1: subregel",
+      "default": "Voor het meest hardnekkige vuil"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat2_icon",
+      "label": "Kenmerk 2: icoon (assetnaam)",
+      "info": "Staat in een wit vak links van of boven de titel. Leeg = geen icoon.",
+      "default": "tw-ba-sparkles.svg"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat2_top",
+      "label": "Kenmerk 2: woord ervoor"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat2_big",
+      "label": "Kenmerk 2 (terugval)",
+      "info": "Op een productpagina wint het productveld Accessoires (bijvoorbeeld '26 stuks' geeft 26)."
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat2_bottom",
+      "label": "Kenmerk 2: woord erna",
+      "default": "accessoires"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat2_sub",
+      "label": "Kenmerk 2: subregel",
+      "default": "Voor iedere klus de juiste tools"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat3_icon",
+      "label": "Kenmerk 3: icoon (assetnaam)",
+      "info": "Staat in een wit vak links van of boven de titel. Leeg = geen icoon.",
+      "default": "tw-ba-infinity.svg"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat3_top",
+      "label": "Kenmerk 3: woord ervoor"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat3_big",
+      "label": "Kenmerk 3 (terugval)",
+      "info": "Op een productpagina wint het productveld Stoomtijd (bijvoorbeeld '50 min' geeft 50). Staat daar een woord zonder cijfer, zoals 'Onbeperkt', dan staat dat woord in de titel, gevolgd door het aparte woord erna hieronder."
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat3_bottom",
+      "label": "Kenmerk 3: woord erna",
+      "default": "min gebruiksduur"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat3_bottom_woord",
+      "label": "Kenmerk 3: woord erna bij een woord in plaats van een cijfer",
+      "info": "Bij een stoomtijd 'Onbeperkt' staat er dan 'Onbeperkt gebruiksduur'.",
+      "default": "gebruiksduur"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat3_sub",
+      "label": "Kenmerk 3: subregel",
+      "default": "Nooit meer tussendoor opladen"
+    },
+    {
+      "type": "header",
       "content": "t:sections.before_after.cursor_category"
     },
     {
@@ -377,7 +1034,7 @@
           "type": "inline_richtext",
           "id": "text",
           "label": "t:global.text.text",
-          "default": "Before"
+          "default": "Voor"
         },
         {
           "type": "select",
@@ -422,11 +1079,11 @@
           "options": [
             {
               "value": "start",
-              "label": "t:global.position.top",
+              "label": "t:global.position.top"
             },
             {
               "value": "end",
-              "label": "t:global.position.bottom",
+              "label": "t:global.position.bottom"
             }
           ],
           "default": "start"
@@ -460,7 +1117,7 @@
           "type": "inline_richtext",
           "id": "text",
           "label": "t:global.text.text",
-          "default": "After"
+          "default": "Na"
         },
         {
           "type": "select",
@@ -505,11 +1162,11 @@
           "options": [
             {
               "value": "start",
-              "label": "t:global.position.top",
+              "label": "t:global.position.top"
             },
             {
               "value": "end",
-              "label": "t:global.position.bottom",
+              "label": "t:global.position.bottom"
             }
           ],
           "default": "start"

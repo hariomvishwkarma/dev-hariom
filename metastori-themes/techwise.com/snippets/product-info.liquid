@@ -1,24 +1,38 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-PRODUCT INFO
-----------------------------------------------------------------------------------------------------------------------
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- doc -%}
 
 This snippet renders all the blocks of a given product. It uses the blocks of the section currently in use (there is
 no need to manually pass the section as it is globally available)
 
-********************************************
-Supported variables
-********************************************
-
-* product: the product on which to render the information (if blank, it renders placeholder information)
-* allow_blocks: a list of blocks name to include. If none is passed, assumes to show all the blocks
-* product_form_id: the ID of the product form
-* content_alignment: the alignment of the content
-* context: the context of the product info. Can be "main_product", "featured_product" or "quick_buy"
-{%- endcomment -%}
+@param {object} [product] - the product on which to render the information (if blank, it renders placeholder information)
+@param {array} [allow_blocks] - a list of blocks name to include. If none is passed, assumes to show all the blocks
+@param {string} [product_form_id] - the ID of the product form
+@param {string} [swatch_selector_size] - can be "sm" to make swatch smaller
+@param {string} [content_alignment] - the alignment of the content
+@param {string} [context] - the context of the product info. Can be "main_product", "featured_product" or "quick_buy"
+@param {object} [section]
+@param {object} [recommendations]
+@param {boolean} [has_product_page_disclosures] - if true, at least one disclosure targets the product_page surface
+{%- enddoc -%}
 
 {%- assign alignment = content_alignment | replace: 'left', 'start' | replace: 'right', 'end' | default: 'start' -%}
 
+{%- liquid
+  comment
+    In de carousel-galerijmodus verhuizen de uitklappers naar een eigen
+    grid-rij onder het koopdeel. De sticky galerij eindigt daardoor boven
+    de uitklappers, zodat een accordion-toggle de losgelaten galerij niet
+    meer kan verschuiven; dat gebeurde toen ze samen in een kolom stonden.
+  endcomment
+  assign tw_split_accs = false
+  if context == 'main_product' and section.settings.techweise_style and section.settings.desktop_media_layout == 'carousel'
+    assign tw_split_accs = true
+  endif
+  assign tw_acc_html = ''
+-%}
 <safe-sticky class="product-info text-{{ alignment }}">
   <div class="product-info__block-list">
     {%- liquid
@@ -62,7 +76,19 @@ Supported variables
         elsif block.type == 'description' and block.settings.collapse_content and product.description != blank and next_block.type == 'accordion'
           assign block_group_class = 'accordion-group'
           assign block_group_name = 'accordion-group'
-        elsif block.type == 'accordion' and next_block.type == 'description' and next_block.settings.collapse_content and product.description != blank 
+        elsif block.type == 'accordion' and next_block.type == 'description' and next_block.settings.collapse_content and product.description != blank
+          assign block_group_class = 'accordion-group'
+          assign block_group_name = 'accordion-group'
+        elsif block.type == 'disclosures' and block.settings.collapse_content and has_product_page_disclosures and next_block.type == 'accordion'
+          assign block_group_class = 'accordion-group'
+          assign block_group_name = 'accordion-group'
+        elsif block.type == 'accordion' and next_block.type == 'disclosures' and next_block.settings.collapse_content and has_product_page_disclosures
+          assign block_group_class = 'accordion-group'
+          assign block_group_name = 'accordion-group'
+        elsif block.type == 'description' and block.settings.collapse_content and product.description != blank and next_block.type == 'disclosures' and next_block.settings.collapse_content and has_product_page_disclosures
+          assign block_group_class = 'accordion-group'
+          assign block_group_name = 'accordion-group'
+        elsif block.type == 'disclosures' and block.settings.collapse_content and has_product_page_disclosures and next_block.type == 'description' and next_block.settings.collapse_content and product.description != blank
           assign block_group_class = 'accordion-group'
           assign block_group_name = 'accordion-group'
         else
@@ -96,12 +122,10 @@ Supported variables
                     {% assign toggleText = 'product-toggle-text-' | append: i %}
                     <div class="product-tabs-block-items">
                       {% if i == 1 %}
-                        <!-- Standard Tab -->
                         <a href="{{ standard_product.url }}" class="product-tab-item{% if product.id == standard_product.id %} active-tab{% endif %}">
                           {{ block.settings[toggleText] | escape }}
                         </a>
                       {% elsif i == 2 %}
-                        <!-- Pro Tab -->
                         <a href="{{ pro_product.url }}" class="product-tab-item{% if product.id == pro_product.id %} active-tab{% endif %}">
                           {{ block.settings[toggleText] | escape }}
                         </a>
@@ -131,7 +155,6 @@ Supported variables
                     {%- assign toggleColor = 'product-toggle-color-' | append: i -%}
                     <div class="product-color-tabs-block-items">
                       {% if i == 1 %}
-                        <!-- Standard Color Tab -->
                         <a href="{{ standard_product.url }}"
                           class="product-color-tab-item{% if product.id == standard_product.id %} active-tab{% endif %}"
                           style="background-color: {{ block.settings[toggleColor] }};"
@@ -139,7 +162,6 @@ Supported variables
                           <span class="product-color-tab-tooltip">{{ block.settings[toggleText] | escape }}</span>
                         </a>
                       {% elsif i == 2 %}
-                        <!-- Pro Color Tab -->
                         <a href="{{ pro_product.url }}"
                           class="product-color-tab-item{% if product.id == pro_product.id %} active-tab{% endif %}"
                           style="background-color: {{ block.settings[toggleColor] }};"
@@ -175,7 +197,7 @@ Supported variables
                   {% if block.settings.icon != 'none' %}
                     {% render 'icon', icon: block.settings.icon %}
                   {% elsif block.settings.custom_icon != blank %}
-                    <img src="{{ block.settings.custom_icon | image_url }}" alt="" width="" height=""/>
+                    <img src="{{ block.settings.custom_icon | image_url: width: 96 }}" alt="" width="" height="" loading="lazy"/>
                   {% endif %}
                   <div>
                     <h4 class="{% if block.settings.uppercase_title %}uppercase{% endif %}">
@@ -217,6 +239,28 @@ Supported variables
               </div>
             </div>
           {%- when 'drawer_details' -%}
+            {%- comment -%}
+              Het zijpaneel toont de doosinhoud uit het productveld; is dat
+              veld leeg voor dit product, dan rendert de rij niet.
+            {%- endcomment -%}
+            {%- comment -%}
+              Black Month-winnaar #11 (okt 2026): de variant verborg deze rij
+              op alle productpagina's; de doosinhoud zit dan in "Zie alles wat
+              in de doos zit" van de modelkiezer (#59).
+            {%- endcomment -%}
+            {%- liquid
+              assign tw_bm_doosrij_weg = false
+              if tw_camp_tests and settings.tw_bm_t11
+                assign tw_bm_doosrij_weg = true
+              endif
+            -%}
+            {%- if product.metafields.custom.product_content_blocks != blank -%}
+            {%- comment -%}
+              Alleen de rij gaat weg onder #11; het paneel blijft, want de
+              knop "Bekijk alle accessoires" in het promise-blok opent het
+              (zonder paneel viel die terug op de collectielink, Jeroen 09-11).
+            {%- endcomment -%}
+            {%- if tw_bm_doosrij_weg == false -%}
             <div class="drawer_details-wrapper">
               <div class="drawer_details-wrapper-item" data-block-id="{{ block.id }}" {{ block.shopify_attributes }}>
                 <div class="drawer_details-left">
@@ -232,19 +276,23 @@ Supported variables
                 </span>
               </div>
             </div>
-            <div class="drawer-detail" id="drawerDetails-{{ block.id }}" data-popup-id="{{ block.id }}">
+            {%- endif -%}
+            <div class="drawer-detail tw-uspdrawer tw-doosdrawer" id="drawerDetails-{{ block.id }}" data-popup-id="{{ block.id }}">
               <div class="drawer-detail-overlay"></div>
               <div class="drawer-detail-content">
-                <button class="drawer-detail-close">{%- render 'icon' with 'close', width: 10 -%}</button>
-                {% comment %} <h2>{{ block.settings.drawer-heading }}</h2> {% endcomment %}
+                <button class="drawer-detail-close" aria-label="{{ 'general.accessibility.close' | t }}">{%- render 'icon' with 'close', width: 10 -%}</button>
+                <h2 class="tw-uspdrawer__kop">{{ block.settings.title }}</h2>
                 {% if product.metafields.custom.product_content_blocks != blank %}
                   <div class="drawer_detail-container">
                     {% for block in product.metafields.custom.product_content_blocks.value %}
                       <div class="drawer_detail-box">
                         {% if block.image %}
-                          <img 
-                            src="{{ block.image | image_url: width: 191 }}" 
-                            alt="{{ block.heading_text | escape }}">
+                          <span class="drawer_detail-box-media">
+                            <img
+                              src="{{ block.image | image_url: width: 240 }}"
+                              alt="{{ block.heading_text | escape }}"
+                              loading="lazy">
+                          </span>
                         {% endif %}
                         <div class="drawer_detail-box-content">
                           {% if block.heading_text != blank %}
@@ -258,11 +306,12 @@ Supported variables
                           {% endif %}
                         </div>
                       </div>
-                    {% endfor %}                  
+                    {% endfor %}
                   </div>
                 {% endif %}
               </div>
             </div>
+            {%- endif -%}
           {%- when 'title' -%}
             {%- if product != blank -%}
               {%- assign product_title = product.title -%}
@@ -271,9 +320,51 @@ Supported variables
             {%- endif -%}
 
             {%- if request.page_type == 'product' and context == 'main_product' -%}
-              <h1 class="product-title {{ block.settings.heading_tag }}">
-                {{- product_title -}}
-              </h1>
+              {%- liquid
+                comment
+                  Titel-omkering: staat er een belofte (metafield
+                  custom.promise_title, anders de sectie-instelling), dan wordt
+                  die de grote kop en verhuist de productnaam naar een kleine
+                  regel erboven. Puur presentatie; de productnaam zelf blijft
+                  overal ongewijzigd. Leeg = de gewone titelweergave.
+                endcomment
+                assign tw_belofte = ''
+                if section.settings.techweise_style
+                  assign tw_belofte = product.metafields.custom.promise_title | default: section.settings.techweise_belofte
+                endif
+              -%}
+              {%- if tw_belofte != blank -%}
+                <p class="tw-pdp__eyebrow">{{ product_title }}</p>
+                <h1 class="product-title {{ block.settings.heading_tag }}">
+                  {{- tw_belofte | escape -}}
+                </h1>
+              {%- else -%}
+                <h1 class="product-title {{ block.settings.heading_tag }}">
+                  {{- product_title -}}
+                </h1>
+              {%- endif -%}
+
+              {%- comment -%}
+                Techweise: onder de productnaam staat één regel
+                ondertitel op 8px afstand. Die hoort visueel bij de titel, dus hij
+                komt uit een sectie-setting en niet uit een los blok — anders krijgt
+                hij de blokafstand van de lijst mee. Zonder de setting verandert er
+                niets aan de bestaande productpagina's. Bij een beloftekop blijft
+                de ondertitel achterwege: de kop zegt het al en de USP-vinkjes
+                eronder dekken de rest.
+              {%- endcomment -%}
+              {%- liquid
+                comment
+                  De korte omschrijving komt per product uit het productveld;
+                  zonder veld geen ondertitel. De vaste sectie-terugval is op
+                  24-08-2026 vervallen (klantbesluit: leeg toont niets, de
+                  vaste zin hoorde bij één model en stond onder elk product).
+                endcomment
+                assign tw_subtitle = product.metafields.custom.short_description
+              -%}
+              {%- if section.settings.techweise_style and tw_subtitle != blank and tw_belofte == blank -%}
+                <p class="tw-pdp__subtitle">{{ tw_subtitle | escape }}</p>
+              {%- endif -%}
             {%- else -%}
               <h2 class="product-title {% if context == 'quick_buy' %}h4{% else %}{{ block.settings.heading_tag }}{% endif %}">
                 <a href="{{ product.url }}">{{ product_title }}</a>
@@ -302,6 +393,7 @@ Supported variables
 
           {%- when 'price' -%}
             {%- if product.selected_or_first_available_variant != nil -%}
+              {%- assign shipping_policy_drawer_id = 'drawer-shipping-policy-' | append: block.id -%}
               {%- assign current_variant = product.selected_or_first_available_variant -%}
               <div class="v-stack gap-2">
 
@@ -312,15 +404,29 @@ Supported variables
                     alignment: alignment,
                     context: 'product'
                   -%}
-                  {% if settings.discount_badge_show_product_page == true %}
-                    {%- render 'discount-badge',
-                      product: product,
-                      variant: product.selected_or_first_available_variant,
-                      context: 'card'
+                  {%- comment -%}
+                    De actiebadge naast de prijs (winkelinstelling
+                    "discount_badge_*", tekst "Je maakt kans op 100% cashback")
+                    rendert hier niet meer (feedback 19-08: cashback weg). De
+                    instellingen blijven bestaan; de kaart- en
+                    winkelwagenvarianten stonden al uit.
+                  {%- endcomment -%}
+                  {%- if section.settings.techweise_style and current_variant.compare_at_price > current_variant.price -%}
+                    {%- liquid
+                      # Bespaarlabel naast de prijs (feedback klant 21-08), in
+                      # de donkerblauwe huisstijl. De winkelnotatie rendert
+                      # zonder valutateken, vandaar de eigen prefix.
+                      assign tw_bespaar = current_variant.compare_at_price | minus: current_variant.price | money_without_trailing_zeros
+                      unless tw_bespaar contains '€' or cart.currency.iso_code != 'EUR'
+                        assign tw_bespaar = '€ ' | append: tw_bespaar
+                      endunless
                     -%}
-                  {% endif %}
-                  
-                  
+                    {%- comment -%}
+                      Alleen het bespaarlabel; het "Black Month deal"-label
+                      staat hier niet meer (Diek 31-10, kaarten houden het wel).
+                    {%- endcomment -%}
+                    <span class="tw-prijsbadge">{{ 'product.general.discount_badge_html' | t: savings: tw_bespaar }}</span>
+                  {%- endif -%}
                 </div>
 
                 {%- if block.settings.show_taxes_notice -%}
@@ -331,12 +437,22 @@ Supported variables
                       {{ 'product.general.taxes_excluded' | t }}
                     {%- endif -%}
                     {%- if shop.shipping_policy.body != blank -%}
-                      {{ 'product.general.shipping_policy_html' | t: link: shop.shipping_policy.url }}
+                      {{ 'product.general.shipping_policy_html' | t: drawer_id: shipping_policy_drawer_id }}
                     {%- endif -%}
                   </p>
                 {%- endif -%}
 
               </div>
+
+              {%- if block.settings.show_taxes_notice and shop.shipping_policy.body != blank -%}
+                <x-drawer id="{{ shipping_policy_drawer_id }}" class="drawer color-scheme color-scheme--{{ settings.default_color_scheme.id }}">
+                  <h2 slot="header">{{ shop.shipping_policy.title }}</h2>
+
+                  <div class="prose">
+                    {{- shop.shipping_policy.body -}}
+                  </div>
+                </x-drawer>
+              {%- endif -%}
             {%- endif -%}
             
           {%- when 'discount_detail' -%}
@@ -715,6 +831,19 @@ Supported variables
               {%- endif -%}
             {%- endif -%}
 
+          {%- when 'disclosures' -%}
+            {%- if product != blank -%}
+              {%- render 'product-disclosures',
+                product: product,
+                collapse_content: block.settings.collapse_content,
+                uppercase_title: block.settings.uppercase_title,
+                custom_icon: block.settings.custom_icon,
+                icon: block.settings.icon,
+                alignment: alignment,
+                block: block
+              -%}
+            {%- endif -%}
+
           {%- when 'variant_picker' -%}
             {%- if product != blank -%}
               {%- render 'variant-picker',
@@ -865,6 +994,13 @@ Supported variables
             -%}
 
           {%- when 'buy_buttons' -%}
+            {%- comment -%}
+              Black Month-winnaar #59 (okt 2026): "Kies je model" als rijen
+              direct boven de koopknop (snippet rendert alleen op TS1/TS2/TS3).
+            {%- endcomment -%}
+            {%- if tw_camp_tests and settings.tw_bm_t59 -%}
+              {%- render 'tw-bm-modelkeuze', product: product -%}
+            {%- endif -%}
             {%- render 'buy-buttons',
                 product: product,
                 form_id: product_form_id,
@@ -876,7 +1012,11 @@ Supported variables
                 atc_button_background: block.settings.atc_button_background,
                 atc_button_text_color: block.settings.atc_button_text_color,
                 payment_button_background: block.settings.payment_button_background,
-                payment_button_text_color: block.settings.payment_button_text_color
+                payment_button_text_color: block.settings.payment_button_text_color,
+                techweise_note: block.settings.techweise_note,
+                techweise_note_dynamic: block.settings.techweise_note_dynamic,
+                techweise_note_kader: block.settings.techweise_note_kader,
+                techweise_note_variant: block.settings.techweise_note_variant
             -%}
 
           {%- when 'volume_pricing' -%}
@@ -888,6 +1028,31 @@ Supported variables
             {%- endif -%}
 
           {%- when 'complementary_products' -%}
+            {%- if section.settings.techweise_style -%}
+              {%- comment -%}
+                Aangepaste opmaak: gestapelde rij-kaartjes met een koopknop per
+                product, in plaats van de verticale kaartencarousel van het theme.
+              {%- endcomment -%}
+              <product-recommendations class="block tw-compl" hidden product="{{ product.id }}" limit="{{ block.settings.products_count }}" intent="complementary">
+                {%- if recommendations.performed? and recommendations.intent == 'complementary' and recommendations.products_count > 0 -%}
+                  <div class="tw-compl__stack">
+                    {%- if block.settings.title != blank -%}
+                      <p class="tw-compl__title">{{ block.settings.title }}</p>
+                    {%- endif -%}
+                    <ul class="tw-upslijst__rows unstyled-list" role="list">
+                      {%- for product in recommendations.products -%}
+                        {%- render 'tw-upsell-row', product: product -%}
+                      {%- endfor -%}
+                      {%- comment -%}
+                        De donkere "Techweise Care"-banner onder de aanraders
+                        rendert niet meer (feedback 19-08: weggehaald). De
+                        instellingen (techweise_care_*) blijven bestaan.
+                      {%- endcomment -%}
+                    </ul>
+                  </div>
+                {%- endif -%}
+              </product-recommendations>
+            {%- else -%}
             <product-recommendations class="block" hidden product="{{ product.id }}" limit="{{ block.settings.products_count }}" intent="complementary">
               {%- if recommendations.performed? and recommendations.intent == 'complementary' and recommendations.products_count > 0 -%}
                 {%- assign carousel_id = 'carousel-' | append: section.id | append: block.id -%}
@@ -927,6 +1092,7 @@ Supported variables
                 </div>
               {%- endif -%}
             </product-recommendations>
+            {%- endif -%}
 
           {%- when 'text' -%}
             {%- if block.settings.text != blank -%}
@@ -939,15 +1105,925 @@ Supported variables
             {%- liquid
               assign accordion_title = block.settings.title | default: block.settings.page.title
               assign accordion_content = block.settings.page.content | default: block.settings.content
+              comment
+                De inhoud kan per instelling uit het product komen in plaats
+                van uit de block-tekst: de productbeschrijving of een van de
+                twee productvelden. Is die bron leeg voor dit product, dan
+                blijft accordion_content leeg en rendert de hele rij niet.
+              endcomment
+              assign tw_acc_bron = block.settings.techweise_bron | default: 'eigen'
+              comment
+                De kop van de rij met het veld "Geschikt voor" komt per product
+                uit custom.geschikt_voor_kop (bijvoorbeeld "Geschikt voor deze
+                kleding" bij de kledingstomer); leeg = de bloktitel.
+              endcomment
+              if tw_acc_bron == 'geschikt' and product.metafields.custom.geschikt_voor_kop.value != blank
+                assign accordion_title = product.metafields.custom.geschikt_voor_kop.value
+              endif
+              comment
+                Rij over thuis uitproberen en retour: accessoires kunnen niet
+                retour (feedback 19-08), dus met de blokinstelling aan toont
+                de rij alleen bij de hoofdproducten (productveld
+                custom.pdp_story) of bij een accessoire dat wél retour mag
+                (productveld custom.toon_retour, zoals de dweilset).
+              endcomment
+              assign tw_acc_tonen = true
+              if block.settings.techweise_alleen_retour
+                assign tw_acc_tonen = false
+                if product.metafields.custom.pdp_story.value
+                  assign tw_acc_tonen = true
+                elsif product.metafields.custom.toon_retour.value
+                  assign tw_acc_tonen = true
+                endif
+              endif
+              comment
+                Alleen bij de hoofdproducten (feedback 25-08-2026: een
+                FAQ-rij over de vloer hoort niet op een accessoire-PDP). Met
+                deze blokinstelling aan telt alleen custom.pdp_story; de
+                retour-uitzondering hierboven geldt hier niet.
+              endcomment
+              if block.settings.techweise_alleen_hoofd
+                unless product.metafields.custom.pdp_story.value
+                  assign tw_acc_tonen = false
+                endunless
+              endif
+              comment
+                Productgrens (blokinstelling, zelfde opzet als de
+                voor-en-na-sectie): een vloerrij als "Blijft de vloer nat?"
+                hoort alleen bij de stoomreinigers; met een productlijst
+                gekozen verschijnt de rij alleen bij die producten, niet bij
+                een kledingstomer met verhaalsecties.
+              endcomment
+              if block.settings.techweise_products.count > 0
+                assign tw_product_toegestaan = false
+                for tw_gate_product in block.settings.techweise_products
+                  if tw_gate_product.id == product.id
+                    assign tw_product_toegestaan = true
+                    break
+                  endif
+                endfor
+                unless tw_product_toegestaan
+                  assign tw_acc_tonen = false
+                endunless
+              endif
+            -%}
+            {%- if tw_acc_bron == 'beschrijving' -%}
+              {%- assign accordion_content = product.description -%}
+            {%- elsif tw_acc_bron == 'specificaties' -%}
+              {%- assign tw_acc_bron_tekst = product.metafields.custom.specificaties.value -%}
+              {%- if tw_acc_bron_tekst == blank -%}
+                {%- assign accordion_content = '' -%}
+              {%- else -%}
+                {%- comment -%}
+                  Regels in het formaat "Label: waarde"; het deel voor de
+                  eerste dubbele punt wordt vet. De veldtekst is plat en
+                  wordt ge-escaped, de opmaak komt uit deze markup.
+                {%- endcomment -%}
+                {%- capture accordion_content -%}
+                  {%- assign tw_acc_regels = tw_acc_bron_tekst | strip | newline_to_br | split: '<br />' -%}
+                  {%- for tw_acc_regel in tw_acc_regels -%}
+                    {%- assign tw_acc_r = tw_acc_regel | strip -%}
+                    {%- if tw_acc_r == blank -%}{%- continue -%}{%- endif -%}
+                    {%- assign tw_acc_delen = tw_acc_r | split: ':' -%}
+                    {%- if tw_acc_delen.size > 1 and tw_acc_delen[0] != blank -%}
+                      {%- assign tw_acc_label = tw_acc_delen[0] | strip -%}
+                      {%- assign tw_acc_waarde = tw_acc_r | remove_first: tw_acc_delen[0] | remove_first: ':' | strip -%}
+                      <p class="tw-specregel"><strong>{{ tw_acc_label | escape }}:</strong> {{ tw_acc_waarde | escape }}</p>
+                    {%- else -%}
+                      <p class="tw-specregel">{{ tw_acc_r | escape }}</p>
+                    {%- endif -%}
+                  {%- endfor -%}
+                {%- endcapture -%}
+              {%- endif -%}
+            {%- elsif tw_acc_bron == 'geschikt' -%}
+              {%- assign tw_acc_bron_tekst = product.metafields.custom.geschikt_voor.value -%}
+              {%- if tw_acc_bron_tekst == blank -%}
+                {%- assign accordion_content = '' -%}
+              {%- else -%}
+                {%- comment -%}
+                  Een lege regel in het veld begint een nieuwe alinea;
+                  losse regels binnen een alinea blijven onder elkaar staan.
+                {%- endcomment -%}
+                {%- capture accordion_content -%}
+                  {%- assign tw_acc_regels = tw_acc_bron_tekst | strip | newline_to_br | split: '<br />' -%}
+                  {%- assign tw_acc_para_open = false -%}
+                  {%- for tw_acc_regel in tw_acc_regels -%}
+                    {%- assign tw_acc_r = tw_acc_regel | strip -%}
+                    {%- if tw_acc_r == blank -%}
+                      {%- if tw_acc_para_open -%}</p>{%- assign tw_acc_para_open = false -%}{%- endif -%}
+                    {%- elsif tw_acc_para_open -%}
+                      <br>{{ tw_acc_r | escape }}
+                    {%- else -%}
+                      <p>{{ tw_acc_r | escape }}{%- assign tw_acc_para_open = true -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  {%- if tw_acc_para_open -%}</p>{%- endif -%}
+                {%- endcapture -%}
+              {%- endif -%}
+            {%- endif -%}
+            {%- comment -%}
+              Een uitklaptekst mag [aantal] schrijven in plaats van een vast
+              getal accessoires; dat vult zich uit het productveld "Aantal
+              accessoires". Geldt voor de beschrijving en de specificaties.
+            {%- endcomment -%}
+            {%- if accordion_content contains '[aantal]' -%}
+              {%- capture tw_aantal_acc2 -%}{%- render 'tw-aantal-accessoires', product: product -%}{%- endcapture -%}
+              {%- assign accordion_content = accordion_content | replace: '[aantal]', tw_aantal_acc2 -%}
+            {%- endif -%}
+            {%- if accordion_title != blank and accordion_content != blank and tw_acc_tonen -%}
+              {%- if section.settings.techweise_style -%}
+                {%- comment -%}
+                  In de Techweise-opmaak opent de rij het zijpaneel in plaats
+                  van uit te klappen — zelfde rij-opmaak en mechaniek als
+                  "Wat zit er in de doos?".
+                {%- endcomment -%}
+                <div class="drawer_details-wrapper">
+                  <div class="drawer_details-wrapper-item" data-block-id="{{ block.id }}" {{ block.shopify_attributes }}>
+                    <div class="drawer_details-left">
+                      <span>{{ accordion_title }}</span>
+                    </div>
+                    <span class="drawer_details-arrow">
+                      <svg aria-hidden="true" focusable="false" width="11" class="icon icon-accordion-small-arrow" part="icon" fill="none" viewBox="0 0 11 7" translate="no">
+                        <path stroke="currentColor" stroke-width="1.5" d="M10 1 5.5 5.5 1 1"></path>
+                      </svg>
+                    </span>
+                  </div>
+                </div>
+                <div class="drawer-detail tw-uspdrawer" id="drawerDetails-{{ block.id }}" data-popup-id="{{ block.id }}">
+                  <div class="drawer-detail-overlay"></div>
+                  <div class="drawer-detail-content">
+                    <button class="drawer-detail-close" aria-label="{{ 'general.accessibility.close' | t }}">{%- render 'icon' with 'close', width: 10 -%}</button>
+                    <h2 class="tw-uspdrawer__kop">{{ accordion_title }}</h2>
+                    <div class="tw-uspdrawer__body prose">{{ accordion_content }}</div>
+                  </div>
+                </div>
+              {%- else -%}
+                {%- liquid
+                  if block.settings.custom_icon != blank
+                    render 'accordion', title: accordion_title, custom_icon: block.settings.custom_icon, content: accordion_content, uppercase_title: block.settings.uppercase_title, prose_content: true, block: block
+                  else
+                    render 'accordion', title: accordion_title, icon: block.settings.icon, content: accordion_content, uppercase_title: block.settings.uppercase_title, prose_content: true, block: block
+                  endif
+                -%}
+              {%- endif -%}
+            {%- endif -%}
 
-              if accordion_title != blank and accordion_content != blank
-                if block.settings.custom_icon != blank
-                  render 'accordion', title: accordion_title, custom_icon: block.settings.custom_icon, content: accordion_content, uppercase_title: block.settings.uppercase_title, prose_content: true, block: block
+          {%- when 'techweise_quiz' -%}
+            {%- comment -%}
+              Techweise — keuzehulp-tegel onder de bestelknop.
+              Zelfde bestemming als de tegel op de collectiepagina.
+              Accessoires hebben geen keuzehulp nodig (feedback 25-08-2026):
+              met de blokinstelling aan rendert de tegel alleen bij de
+              hoofdproducten (productveld custom.pdp_story).
+            {%- endcomment -%}
+            {%- assign tw_quiz_tonen = true -%}
+            {%- if block.settings.techweise_alleen_hoofd -%}
+              {%- assign tw_quiz_tonen = false -%}
+              {%- if product.metafields.custom.pdp_story.value -%}
+                {%- assign tw_quiz_tonen = true -%}
+              {%- endif -%}
+            {%- endif -%}
+            {%- comment -%}
+              Productgrens (blokinstelling, zelfde opzet als de
+              voor-en-na-sectie): de keuzehulp gaat over stoomreinigers, dus
+              met een productlijst gekozen verschijnt de tegel alleen bij die
+              producten en niet bij een ander soort product met
+              verhaalsecties, zoals de kledingstomer.
+            {%- endcomment -%}
+            {%- if block.settings.techweise_products.count > 0 -%}
+              {%- assign tw_product_toegestaan = false -%}
+              {%- for tw_gate_product in block.settings.techweise_products -%}
+                {%- if tw_gate_product.id == product.id -%}
+                  {%- assign tw_product_toegestaan = true -%}
+                  {%- break -%}
+                {%- endif -%}
+              {%- endfor -%}
+              {%- unless tw_product_toegestaan -%}
+                {%- assign tw_quiz_tonen = false -%}
+              {%- endunless -%}
+            {%- endif -%}
+            {%- if block.settings.label != blank and tw_quiz_tonen -%}
+              <div class="tw-pdp__quiz" {{ block.shopify_attributes }}>
+                <span class="tw-pdp__quiz-label">{{ block.settings.label | escape }}</span>
+                {%- if block.settings.link != blank and block.settings.link_label != blank -%}
+                  <a class="tw-pdp__quiz-link" href="{% render 'tw-localize-url', url: block.settings.link %}">{{ block.settings.link_label | escape }}</a>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'techweise_model_switch' -%}
+            {%- comment -%}
+              Zonder modelfamilie levert het snippet niets op; de wrapper
+              bleef dan als leeg blok in de kolomflow staan en pakte daar
+              een volle blokafstand. Alleen renderen met inhoud.
+            {%- endcomment -%}
+            {%- capture tw_switch_html -%}
+              {%- render 'tw-model-switch', product: product, block: block -%}
+            {%- endcapture -%}
+            {%- assign tw_switch_leeg = tw_switch_html | strip -%}
+            {%- if tw_switch_leeg != blank -%}
+              <div {{ block.shopify_attributes }}>{{ tw_switch_html }}</div>
+            {%- endif -%}
+
+          {%- when 'techweise_videos' -%}
+            {%- comment -%}
+              Zonder video's voor dit product levert het snippet een lege
+              wrapper op; die bleef als blok in de kolomflow staan en
+              verdubbelde daar de blokafstand. Alleen renderen met inhoud.
+            {%- endcomment -%}
+            {%- comment -%}
+              Black Month-winnaar #16 (okt 2026): het blok staat uit zolang de
+              thema-schakelaars "Winnende tests actief" en "#16" aan staan.
+            {%- endcomment -%}
+            {%- capture tw_videos_html -%}
+              {%- unless tw_camp_tests and settings.tw_bm_t16 -%}
+                {%- render 'tw-video-testimonials-block', product: product, heading: block.settings.heading -%}
+              {%- endunless -%}
+            {%- endcapture -%}
+            {%- if tw_videos_html contains 'tw-vtd' -%}
+              <div {{ block.shopify_attributes }}>
+                {{ tw_videos_html }}
+              </div>
+            {%- endif -%}
+
+          {%- when 'techweise_usp_rij' -%}
+            {%- comment -%}
+              Rendert niets op zijn eigen plek: het Guarantee-blok verzamelt
+              alle USP-regel-blokken en toont ze tussen de kaders.
+            {%- endcomment -%}
+
+          {%- when 'techweise_guarantee' -%}
+            {%- comment -%}
+              Techweise — garantiekaart direct onder de bestelknop, met
+              optioneel een tweede kader (keurmerk) eronder.
+            {%- endcomment -%}
+            {%- if block.settings.title != blank or block.settings.text != blank or block.settings.techweise_award_title != blank -%}
+              <div {{ block.shopify_attributes }}>
+                {%- liquid
+                  # Het groene kader vertelt stoomreiniger-taal; het
+                  # productveld 'Garantiekader tonen'
+                  # (custom.toon_garantiekader) beperkt het tot de
+                  # stoomreinigers. De USP-rijen eronder blijven overal staan.
+                  assign tw_kader_tonen = false
+                  if product.metafields.custom.toon_garantiekader.value
+                    if block.settings.title != blank or block.settings.text != blank
+                      assign tw_kader_tonen = true
+                    endif
+                  endif
+                -%}
+                {%- if tw_kader_tonen -%}
+                  {%- render 'tw-guarantee', title: block.settings.title, text: block.settings.text -%}
+                {%- endif -%}
+                {%- comment -%}
+                  De regels over betalen en garantie horen bij de apparaten;
+                  op een accessoirepagina houden ze de koopkolom onnodig lang
+                  (merchant 19-08). Zelfde productveld als de verhaalsecties.
+                  Sinds 24-08-2026 zijn de regels losse USP-regel-blokken
+                  (waren één textarea met |-scheiding, onwerkbaar in de
+                  editor); dit blok verzamelt ze zodat ze altijd tussen de
+                  groene kaart en het keurmerk-kader staan, in blokvolgorde.
+                {%- endcomment -%}
+                {%- assign tw_usp_blokken = section.blocks | where: 'type', 'techweise_usp_rij' -%}
+                {%- if tw_usp_blokken.size > 0 and product.metafields.custom.pdp_story.value -%}
+                  <ul class="tw-uspregels unstyled-list">
+                    {%- for usp_blok in tw_usp_blokken -%}
+                      {%- liquid
+                        assign r_tekst = usp_blok.settings.tekst | strip
+                        comment
+                          De bezorg-rij vult met JavaScript de echte
+                          leverdagen in ("woensdag 20 of donderdag 21
+                          augustus"), met dezelfde berekening en dezelfde
+                          instellingen als de regel onder de bestelknop.
+                          Zonder JavaScript blijft de vaste tekst uit de
+                          instelling staan.
+                        endcomment
+                        assign r_bezorg = false
+                        if r_tekst contains 'besteld' and r_tekst contains 'werkdagen'
+                          assign r_bezorg = true
+                        endif
+                        comment
+                          Levertijd en formulering zoals onder de koopknop:
+                          standaard uit Shipping, per product het veld
+                          custom.bezorgbelofte ("2-4"), en "Levertijd per land"
+                          gaat voor allebei. Het script vult de rij.
+                        endcomment
+                        assign r_min = settings.techweise_shipping_days_min | default: 1 | plus: 0
+                        assign r_max = settings.techweise_shipping_days_max | default: 2 | plus: 0
+                        assign r_bz = product.metafields.custom.bezorgbelofte.value | strip | replace: ' tot ', '-' | split: '-'
+                        if r_bz.size > 0
+                          assign r_p1 = r_bz[0] | strip | plus: 0
+                          assign r_p2 = r_bz[1] | strip | plus: 0
+                          if r_p1 > 0
+                            assign r_min = r_p1
+                            if r_p2 > 0
+                              assign r_max = r_p2
+                            else
+                              assign r_max = r_p1
+                            endif
+                          endif
+                        endif
+                        capture r_land_dagen
+                          render 'tw-levertijd-land'
+                        endcapture
+                        assign r_land_bz = r_land_dagen | strip | split: '-'
+                        if r_land_bz.size > 0
+                          assign r_l1 = r_land_bz[0] | strip | plus: 0
+                          assign r_l2 = r_land_bz[1] | strip | plus: 0
+                          if r_l1 > 0
+                            assign r_min = r_l1
+                            if r_l2 > 0
+                              assign r_max = r_l2
+                            else
+                              assign r_max = r_l1
+                            endif
+                          endif
+                        endif
+                        if r_max < r_min
+                          assign r_max = r_min
+                        endif
+                        assign r_variant = 'usp'
+                        if settings.techweise_shipping_formulering == 'werkdagen'
+                          assign r_variant = 'werkdagen'
+                        endif
+                        assign r_skip = ''
+                        if settings.techweise_shipping_skip_saturday
+                          assign r_skip = r_skip | append: 'Sat '
+                        endif
+                        if settings.techweise_shipping_skip_sunday
+                          assign r_skip = r_skip | append: 'Sun'
+                        endif
+                      -%}
+                      {%- if r_tekst != blank -%}
+                        {%- capture r_label -%}
+                          {%- if usp_blok.settings.icoon != blank -%}
+                            <img class="tw-uspregels__icoon" src="{{ usp_blok.settings.icoon | image_url: width: 40 }}" width="20" height="20" loading="lazy" alt="">
+                          {%- elsif usp_blok.settings.icoon_asset != blank -%}
+                            {%- assign r_icoon_asset = usp_blok.settings.icoon_asset | strip -%}
+                            <img class="tw-uspregels__icoon" src="{{ r_icoon_asset | asset_url }}" width="20" height="20" loading="lazy" alt="">
+                          {%- endif -%}
+                          <span class="tw-uspregels__tekst"{% if r_bezorg %} data-tw-bezorgbelofte data-variant="{{ r_variant }}" data-usp data-cutoff="{{ settings.techweise_shipping_cutoff | default: '17:00' }}" data-skip="{{ r_skip | strip }}" data-min="{{ r_min }}" data-max="{{ r_max }}"{% endif %}>{{ r_tekst | escape }}</span>
+                          <svg class="tw-uspregels__chevron" width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true"><path d="M1 1l6 6-6 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        {%- endcapture -%}
+                        {%- if usp_blok.settings.paneel_tekst != blank -%}
+                          {%- comment -%}
+                            De regel opent het zijpaneel van het theme (zelfde
+                            mechaniek als "Wat zit er in de doos?"): de
+                            triggerclass en het id-patroon zijn wat de
+                            paneel-JS in main-product verwacht.
+                          {%- endcomment -%}
+                          <li class="tw-uspregels__rij" {{ usp_blok.shopify_attributes }}>
+                            <button type="button" class="tw-uspregels__link tw-uspregels__knop drawer_details-wrapper-item" data-block-id="{{ usp_blok.id }}">
+                              {{ r_label }}
+                            </button>
+                            <div class="drawer-detail tw-uspdrawer" id="drawerDetails-{{ usp_blok.id }}" data-popup-id="{{ usp_blok.id }}">
+                              <div class="drawer-detail-overlay"></div>
+                              <div class="drawer-detail-content">
+                                <button class="drawer-detail-close" aria-label="{{ 'general.accessibility.close' | t }}">{%- render 'icon' with 'close', width: 10 -%}</button>
+                                <h2 class="tw-uspdrawer__kop">{{ usp_blok.settings.paneel_titel | default: r_tekst | escape }}</h2>
+                                <div class="tw-uspdrawer__body">{{ usp_blok.settings.paneel_tekst }}</div>
+                              </div>
+                            </div>
+                          </li>
+                        {%- else -%}
+                          <li class="tw-uspregels__rij" {{ usp_blok.shopify_attributes }}>
+                            {%- if usp_blok.settings.link != blank -%}<a class="tw-uspregels__link" href="{{ usp_blok.settings.link }}">{{ r_label }}</a>{%- else -%}{{ r_label }}{%- endif -%}
+                          </li>
+                        {%- endif -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                  </ul>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'techweise_keurmerk_kader' -%}
+            {%- comment -%}
+              Het keurmerk-kader hoort alleen bij producten die de award
+              wonnen; het productveld 'Keurmerk-kader tonen'
+              (custom.award_kader) bepaalt dat per product. Sinds 24-08-2026
+              een eigen blok (zat eerst als instelling op het Guarantee-blok).
+            {%- endcomment -%}
+            {%- if block.settings.titel != blank and product.metafields.custom.award_kader.value -%}
+              {%- liquid
+                if block.settings.zegel != blank
+                  assign tw_award_url = block.settings.zegel | image_url: width: 120
                 else
-                  render 'accordion', title: accordion_title, icon: block.settings.icon, content: accordion_content, uppercase_title: block.settings.uppercase_title, prose_content: true, block: block
+                  assign tw_award_url = 'tw-award-2026.png' | asset_url | append: '&width=120'
+                endif
+              -%}
+              <div class="tw-bestkader" {{ block.shopify_attributes }}>
+                <p class="tw-bestkader__titel">{{ block.settings.titel | escape }}</p>
+                <img class="tw-bestkader__award" src="{{ tw_award_url }}" width="57" height="80" loading="lazy" alt="">
+              </div>
+            {%- endif -%}
+
+          {%- when 'techweise_trustpilot' -%}
+            {%- comment -%}
+              Techweise — Trustpilot-regel bovenaan de koopkolom, in de plaats
+              van de Loox-rating: dezelfde sterren en het logo als in de navbar
+              (snippet tw-trustpilot), met de winkelbrede score als tekst.
+            {%- endcomment -%}
+            {%- comment -%}
+              Zonder eigen link scrolt de regel naar de reviewsectie op de
+              pagina (anker in tw-testimonials) in plaats van naar de externe
+              Trustpilot-pagina (klantverzoek 14-08-2026).
+            {%- endcomment -%}
+            {%- liquid
+              # De regel toont per product de eigen reviewscore (Loox vult
+              # loox.avg_rating en loox.num_reviews) en scrolt bij klik naar
+              # de reviewsectie onderaan de pagina. Producten zonder reviews
+              # tonen helemaal geen regel — de reviewsectie verbergt zichzelf
+              # daar ook al (techweise_hide_no_reviews).
+              assign tw_rev_n = product.metafields.loox.num_reviews.value | plus: 0
+              assign tw_rev_r = product.metafields.loox.avg_rating.value | plus: 0.0
+            -%}
+            {%- if tw_rev_n > 0 -%}
+              {%- if block.settings.link != blank -%}
+                <a class="tw-pdp__trustpilot" href="{{ block.settings.link }}" target="_blank" rel="noopener" {{ block.shopify_attributes }}>
+              {%- else -%}
+                <a class="tw-pdp__trustpilot" href="#looxReviews" {{ block.shopify_attributes }}>
+              {%- endif -%}
+                {%- render 'tw-trustpilot', label: '', rating: tw_rev_r, class: 'tw-trustpilot--pdp', hide_logo: true, star_style: 'loox' -%}
+                <span class="tw-pdp__trustpilot-text">{{ tw_rev_r }} | {{ 'techweise.based_on_reviews' | t: count: tw_rev_n }}</span>
+              </a>
+            {%- endif -%}
+
+          {%- when 'techweise_model_upsell' -%}
+            {%- comment -%}
+              Techweise — aanraadkaartje voor een zwaarder model, per product
+              beheerd via twee metafields: custom.upsell_model
+              (productverwijzing) en custom.upsell_model_reason (de zin
+              eronder). Zonder gevuld metafield rendert er niets.
+              Het TV-kaartje voor het topmodel rendert niet hier maar direct
+              onder de USP-vinkjes (icons_with_text-tak).
+            {%- endcomment -%}
+            {%- liquid
+              assign upsell_model = product.metafields.custom.upsell_model.value
+              assign upsell_reden = product.metafields.custom.upsell_model_reason.value
+            -%}
+            {%- if upsell_model != blank -%}
+              <a class="tw-modelupsell" href="{{ upsell_model.url }}" {{ block.shopify_attributes }}>
+                <span class="tw-modelupsell__beeld">
+                  {%- if upsell_model.featured_image -%}
+                    <img src="{{ upsell_model.featured_image | image_url: width: 128 }}" alt="" width="64" height="64" loading="lazy">
+                  {%- endif -%}
+                </span>
+                <span class="tw-modelupsell__tekst">
+                  <span class="tw-modelupsell__naam">{{ upsell_model.title | escape }}</span>
+                  {%- if upsell_reden != blank -%}
+                    <span class="tw-modelupsell__reden">{{ upsell_reden | escape }}</span>
+                  {%- endif -%}
+                </span>
+              </a>
+            {%- endif -%}
+
+          {%- when 'techweise_payment_icons' -%}
+            {%- comment -%}
+              Techweise — betaalmethodes onder de bestelknop; dezelfde assets
+              als in de footer en op de winkelwagenpagina.
+            {%- endcomment -%}
+            {%- liquid
+              comment
+                De Klarna-regel is een koopoverweging voor de hoofdproducten;
+                op accessoirepagina's (productveld custom.pdp_story niet aan)
+                blijft die weg (feedback 19-08). De betaaliconen-variant
+                verandert niet.
+              endcomment
+              assign tw_klarna_tonen = false
+              if block.settings.techweise_klarna_note != blank and product.metafields.custom.pdp_story.value
+                assign tw_klarna_tonen = true
+              endif
+            -%}
+            {%- if tw_klarna_tonen -%}
+              <div class="tw-pdp__paylist" {{ block.shopify_attributes }}>
+                <p class="tw-klarnaregel">
+                  <span>{{ block.settings.techweise_klarna_note | escape }}</span>
+                  <img src="{{ 'tw-pay-klarna.png' | asset_url }}" width="25" height="16" alt="Klarna" loading="lazy">
+                </p>
+              </div>
+            {%- elsif block.settings.techweise_klarna_note == blank -%}
+              <div class="tw-pdp__paylist" {{ block.shopify_attributes }}>
+                {%- render 'tw-payment-icons', compact: block.settings.techweise_compact, class: 'tw-paylist--buybox' -%}
+              </div>
+            {%- endif -%}
+
+          {%- when 'techweise_tv_kader' -%}
+            {%- comment -%}
+              Techweise: kaartje "Bekend van TV" (portret, kop, subregel),
+              meestal direct onder de USP-vinkjes. Alleen op de producten in
+              de productlijst van het blok; op elk ander product blijft de
+              wrapper leeg en verbergt de CSS hem. Eigen blok sinds
+              11-09-2026 (verzoek klant, zodat de merchant per product kiest);
+              daarvoor zat het kaartje in het vinkjesblok achter het
+              productveld custom.tv_kader.
+            {%- endcomment -%}
+            {%- liquid
+              assign tw_tv_toon = false
+              for tv_product in block.settings.producten
+                if tv_product.handle == product.handle
+                  assign tw_tv_toon = true
+                  break
+                endif
+              endfor
+            -%}
+            {%- if tw_tv_toon -%}
+              {%- render 'tw-tv-kader', block: block -%}
+            {%- endif -%}
+
+          {%- when 'techweise_popularity' -%}
+            {%- comment -%}
+              Techweise: populariteitslabel ("Populair — Snel uitverkocht!")
+              met tooltip, meestal direct onder de prijs. Op welke producten
+              het staat beslist de snippet zelf (producten, collecties, tags
+              of productveld). Een uitverkochte variant toont het label niet;
+              het blok staat daarom in block_types_allowing_partial_rerender,
+              zodat het meewisselt met de variantkeuze.
+            {%- endcomment -%}
+            {%- render 'tw-popularity-badge', block: block, product: product, alignment: alignment -%}
+
+          {%- when 'techweise_review_card' -%}
+            {%- comment -%}
+              Techweise: kaartje met een korte klantreview in Trustpilot-stijl,
+              direct onder de betaalmethodes. Tekst en naam komen per product
+              uit de productvelden "Review in koopblok" en "Review in koopblok:
+              naam"; zonder gevulde review verschijnt er geen kaartje.
+              Klantbesluit 24-08-2026: dit verving de schakelaar die één
+              opgeslagen Trustpilot-review winkelbreed toonde.
+
+              Toets op blank: een lege string valt door een default-filter heen.
+            {%- endcomment -%}
+            {%- liquid
+              comment
+                Alleen op de hoofdproducten (productveld custom.pdp_story):
+                op accessoirepagina's blijft het kaartje weg
+                (feedback 19-08).
+              endcomment
+              assign bb_review = product.metafields.custom.buybox_review.value
+              assign bb_author = product.metafields.custom.buybox_review_author.value
+              assign bb_rating = block.settings.rating
+            -%}
+            {%- if bb_review != blank and product.metafields.custom.pdp_story.value -%}
+              <div class="tw-reviewcard tw-reviewcard--trustpilot" {{ block.shopify_attributes }}>
+                <div class="tw-reviewcard__top">
+                  {%- render 'tw-trustpilot', label: '', rating: bb_rating, class: 'tw-trustpilot--reviewcard', logo_asset: 'tw-trustpilot-logo-dark.svg' -%}
+                  {%- if block.settings.link_label != blank -%}
+                    {%- comment -%}
+                      Zonder eigen link scrolt de knop naar de reviewsectie op
+                      de pagina, net als de sterrenregel boven de titel; een
+                      gevulde link-instelling blijft extern openen.
+                    {%- endcomment -%}
+                    {%- if block.settings.link != blank -%}
+                      <a class="tw-reviewcard__link" href="{{ block.settings.link }}" target="_blank" rel="noopener">{{ block.settings.link_label | escape }}</a>
+                    {%- else -%}
+                      <a class="tw-reviewcard__link" href="#looxReviews">{{ block.settings.link_label | escape }}</a>
+                    {%- endif -%}
+                  {%- endif -%}
+                </div>
+                <div class="tw-reviewcard__content">
+                  <p class="tw-reviewcard__text">{{ bb_review | escape | newline_to_br }}</p>
+                  {%- if bb_author != blank -%}
+                    <p class="tw-reviewcard__author">{{ bb_author | escape }}</p>
+                  {%- endif -%}
+                </div>
+              </div>
+            {%- endif -%}
+
+          {%- when 'techweise_sale_kader' -%}
+            {%- comment -%}
+              Techweise: kaart die een lopende actie uitlicht (bijvoorbeeld
+              een seizoenssale), direct onder de USP-vinkjes. De kleuren
+              komen per blok uit de instellingen; het blok staat standaard
+              uit en wordt aangezet zodra er een actie loopt.
+            {%- endcomment -%}
+            {%- liquid
+              # Met gekozen producten verschijnt de kaart alleen dáár
+              # (bijvoorbeeld de vier stoomreinigers); accessoires tonen dan
+              # niets. Zonder keuze geldt de kaart voor elk product.
+              assign tw_sale_tonen = true
+              assign tw_kader_lijst = block.settings.techweise_producten
+              if tw_kader_lijst != blank and tw_kader_lijst.count > 0
+                assign tw_sale_tonen = false
+                for tw_kader_p in tw_kader_lijst
+                  if tw_kader_p.handle == product.handle
+                    assign tw_sale_tonen = true
+                    break
+                  endif
+                endfor
+              endif
+
+              # Einddatum verstreken (het veld van dit blok, anders de
+              # winkelbrede einddatum): de actie is voorbij en het kader
+              # rendert niet meer. Alleen een datum betekent tot het eind
+              # van die dag, net als bij de balk bovenaan. Mist een
+              # gecachete pagina dit moment, dan haalt de klok het blok weg.
+              assign tw_kader_eind = block.settings.techweise_einddatum | default: '' | strip
+              if tw_kader_eind == blank
+                assign tw_kader_eind = settings.tw_actie_einde | default: '' | strip
+                # Een vaste einddatum van vóór de campagnestart hoort bij de vorige actie
+                # (bijv. Woonmaand t/m 31-10 23:59). Loopt de campagne, dan telt die niet
+                # meer mee; anders verdween de balk om 00:00 precies op het moment dat de
+                # Black Month-campagne begint. Een einddatum ná de campagnestart geldt wel.
+                if tw_kader_eind != blank and tw_camp_bm
+                  assign tw_kader_chk = tw_kader_eind
+                  if tw_kader_chk.size <= 10
+                    assign tw_kader_chk = tw_kader_chk | append: ' 23:59'
+                  endif
+                  assign tw_kader_chk_s = tw_kader_chk | date: '%s' | plus: 0
+                  assign tw_camp_start_s = settings.tw_campagne_start | strip | date: '%s' | plus: 0
+                  if tw_kader_chk_s > 1000000000 and tw_camp_start_s > 1000000000 and tw_kader_chk_s < tw_camp_start_s
+                    assign tw_kader_eind = ''
+                  endif
+                endif
+              endif
+              if tw_kader_eind != blank
+                if tw_kader_eind.size <= 10
+                  assign tw_kader_eind = tw_kader_eind | append: ' 23:59'
+                endif
+                assign tw_kader_eind_s = tw_kader_eind | date: '%s' | plus: 0
+                assign tw_kader_nu_s = 'now' | date: '%s' | plus: 0
+                if tw_kader_eind_s > 1000000000 and tw_kader_eind_s < tw_kader_nu_s
+                  assign tw_sale_tonen = false
                 endif
               endif
             -%}
+            {%- comment -%}
+              Black Month: het aftelkader pas tonen vanaf de thema-instelling
+              "Aftelkader tonen vanaf" (Pepijn 28-10: de timer niet vanaf dag
+              één). Leeg = vanaf de campagnestart; onleesbaar = niet tonen.
+            {%- endcomment -%}
+            {%- assign tw_bm_klok_aan = true -%}
+            {%- if tw_camp_bm and settings.tw_bm_timer_vanaf != blank -%}
+              {%- liquid
+                assign tw_bm_timer_nu = 'now' | date: '%s' | plus: 0
+                assign tw_bm_timer_s = settings.tw_bm_timer_vanaf | strip | date: '%s' | plus: 0
+                if tw_bm_timer_s == 0 or tw_bm_timer_nu < tw_bm_timer_s
+                  assign tw_bm_klok_aan = false
+                endif
+              -%}
+            {%- endif -%}
+            {%- if tw_sale_tonen and tw_bm_klok_aan -%}
+              <div class="tw-salekader{% if tw_camp_bm %} tw-salekader--bm{% endif %}" style="{% if block.settings.techweise_bg != blank %}--tw-salekader-bg: {{ block.settings.techweise_bg }};{% endif %}{% if block.settings.techweise_tekstkleur != blank %} --tw-salekader-tekst: {{ block.settings.techweise_tekstkleur }};{% endif %}" {{ block.shopify_attributes }}>
+                {%- if tw_camp_bm -%}
+                  {%- comment -%}
+                    Black Month-look (thema-instelling, groep Actielabels): het
+                    kader wordt de timer-kaart uit het ontwerp (481x186): donker
+                    vlak met lichtgloed, de titel "BLACK FRIDAY" groot bovenin
+                    (de klok telt af naar Black Friday; eigen instelling, los
+                    van de BLACK MONTH-titel op de collectiehero) en vier
+                    klokvakjes. Label, kop en tekst van het blok staan dan uit;
+                    de klok en de eindtijd blijven dezelfde.
+                  {%- endcomment -%}
+                  <span class="tw-bm-glow" aria-hidden="true"></span>
+                  {%- comment -%}
+                    De titel als SVG-tekst met vaste breedte, zoals de vector in
+                    het ontwerp (glyphs 51 hoog met de bovenkant op y=19,6, wit
+                    dat aan beide randen uitloopt naar 10 %). Het ontwerp tekent
+                    hem 500 breed op een kaart van 481 (x -7 tot 493), waardoor
+                    de B en de Y door de kaartrand lopen; Jeroen wil ruimte
+                    tussen titel en randjes (17-10), dus hij staat nu binnen de
+                    kaart op dezelfde marge als de vakjes: x 32 tot 449 (417
+                    breed). De viewBox schaalt mee met de kaart, dus de
+                    verhoudingen blijven op elke breedte gelijk.
+                  {%- endcomment -%}
+                  <svg class="tw-salekader__bm-titel" viewBox="0 0 481 76" aria-hidden="true" focusable="false">
+                    <defs>
+                      <linearGradient id="tw-bm-titel-{{ block.id }}" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" stop-color="#ffffff" stop-opacity="0.1"/>
+                        <stop offset="0.2" stop-color="#ffffff" stop-opacity="0.8"/>
+                        <stop offset="0.5" stop-color="#ffffff"/>
+                        <stop offset="0.8" stop-color="#ffffff" stop-opacity="0.8"/>
+                        <stop offset="1" stop-color="#ffffff" stop-opacity="0.1"/>
+                      </linearGradient>
+                    </defs>
+                    <text x="240.5" y="71" text-anchor="middle" data-tw-bm-titel fill="url(#tw-bm-titel-{{ block.id }})">{{ settings.tw_black_month_timer_titel | default: 'BLACK FRIDAY' | escape }}</text>
+                  </svg>
+                  <script>
+                    (function () {
+                      // De titel moet op elke breedte binnen de marge van de
+                      // vakjes vallen (417 van de 481 eenheden). Safari op iOS
+                      // negeert textLength zodra het webfont later laadt, dus
+                      // we meten zelf en verkleinen de lettergrootte waar nodig,
+                      // ook nog eens zodra alle fonts geladen zijn.
+                      var svg = document.currentScript && document.currentScript.previousElementSibling;
+                      var tekst = svg && svg.querySelector('[data-tw-bm-titel]');
+                      if (!tekst || !tekst.getComputedTextLength) return;
+                      var pas = function () {
+                        tekst.style.fontSize = '';
+                        var breed = tekst.getComputedTextLength();
+                        if (breed > 417) tekst.style.fontSize = Math.floor(72 * 417 / breed) + 'px';
+                      };
+                      pas();
+                      if (document.fonts && document.fonts.ready) document.fonts.ready.then(pas);
+                    })();
+                  </script>
+                {%- endif -%}
+                {%- liquid
+                  # Campagnecopy (thema-instellingen "Aftelkader productpagina",
+                  # groep Actielabels) vervangt label, kop en tekst van het blok
+                  # alleen zolang de campagne loopt; leeg veld = bloktekst.
+                  assign tw_kader_label = block.settings.techweise_label
+                  assign tw_kader_kop = block.settings.techweise_kop
+                  assign tw_kader_tekst = block.settings.techweise_tekst
+                  if tw_camp_bm
+                    if settings.tw_bm_kader_label != blank
+                      assign tw_kader_label = settings.tw_bm_kader_label
+                    endif
+                    if settings.tw_bm_kader_kop != blank
+                      assign tw_kader_kop = settings.tw_bm_kader_kop
+                    endif
+                    if settings.tw_bm_kader_tekst != blank
+                      assign tw_kader_tekst = settings.tw_bm_kader_tekst
+                    endif
+                  endif
+                -%}
+                {%- if tw_kader_label != blank -%}
+                  <span class="tw-salekader__label">{{ tw_kader_label | escape }}</span>
+                {%- endif -%}
+                {%- if tw_kader_kop != blank -%}
+                  <span class="tw-salekader__kop">{{ tw_kader_kop | escape }}</span>
+                {%- endif -%}
+                {%- if tw_kader_tekst != blank -%}
+                  <span class="tw-salekader__tekst">{{ tw_kader_tekst | escape }}</span>
+                {%- endif -%}
+                {%- comment -%}
+                  Mini-aftelklok: dezelfde klok-elementen als de actieband op
+                  de sale-pagina, in een compacte maat. De flip-class van het
+                  theme levert de cijfermechaniek.
+
+                  De tijd komt uit een van drie bronnen, in deze volgorde:
+                  het einddatumveld van dit blok, dan de winkelbrede
+                  einddatum uit de thema-instellingen (groep Actielabels),
+                  en anders de rollende cyclus van zoveel dagen. Zo tonen de
+                  balk bovenaan, de collectiepagina en dit kader hetzelfde
+                  aftelmoment, en verzet de merchant het op een plek.
+
+                  Bij de rollende cyclus staat er geen vast tijdstip in de
+                  HTML: dat verschuift per bezoek, en de pagina wordt
+                  gecachet. Het tijdstip komt daar van het script. Het
+                  attribuut expires-at staat er dan leeg bij: zonder
+                  attribuut rekent de theme-klok met 1970, ziet een
+                  verlopen actie en haalt het hele blok uit de pagina.
+                {%- endcomment -%}
+                {%- liquid
+                  assign tw_kader_dagen = settings.tw_actie_dagen | default: 0
+                  assign tw_kader_klok = false
+                  if tw_kader_eind != blank
+                    assign tw_kader_klok = true
+                  elsif tw_kader_dagen > 0
+                    assign tw_kader_klok = true
+                  endif
+                -%}
+                {%- if tw_kader_klok -%}
+                  {%- liquid
+                    if tw_kader_eind != blank
+                      assign tw_sale_afloop = tw_kader_eind | date: format: 'date_at_time'
+                      assign tw_sale_aria = 'sections.countdown_timer.expires_accessibility_text' | t: expiration_date: tw_sale_afloop
+                    else
+                      assign tw_sale_aria = 'sections.countdown_timer.days_long' | t
+                    endif
+                  -%}
+                  <countdown-timer
+                    class="tw-salekader__klok"
+                    role="timer"
+                    aria-label="{{ tw_sale_aria | escape }}"
+                    {% if tw_kader_eind != blank %}expires-at="{{ tw_kader_eind | date: '%FT%T%:z' | escape }}"{% else %}expires-at="" data-tw-actie-klok data-tw-actie-dagen="{{ tw_kader_dagen }}"{% endif %}
+                    expiration-behavior="hide">
+                    <div class="tw-salekader__klokvak" aria-hidden="true">
+                      <countdown-timer-flip type="days" animate class="countdown__timer-flip tw-salekader__cijfer">00</countdown-timer-flip>
+                      <span class="tw-salekader__eenheid">{{ 'sections.countdown_timer.days_long' | t }}</span>
+                    </div>
+                    <div class="tw-salekader__klokvak" aria-hidden="true">
+                      <countdown-timer-flip type="hours" animate class="countdown__timer-flip tw-salekader__cijfer">00</countdown-timer-flip>
+                      <span class="tw-salekader__eenheid">{{ 'sections.countdown_timer.hours_long' | t }}</span>
+                    </div>
+                    <div class="tw-salekader__klokvak" aria-hidden="true">
+                      <countdown-timer-flip type="minutes" animate class="countdown__timer-flip tw-salekader__cijfer">00</countdown-timer-flip>
+                      <span class="tw-salekader__eenheid">{{ 'sections.countdown_timer.minutes_long' | t }}</span>
+                    </div>
+                    <div class="tw-salekader__klokvak" aria-hidden="true">
+                      <countdown-timer-flip type="seconds" animate class="countdown__timer-flip tw-salekader__cijfer">00</countdown-timer-flip>
+                      <span class="tw-salekader__eenheid">{{ 'sections.countdown_timer.seconds_long' | t }}</span>
+                    </div>
+                  </countdown-timer>
+                  {%- if tw_camp_bm and settings.tw_bm_timer_regel != blank -%}
+                    {%- comment -%}"Dit is het aanbod" onder de klok (call 28-10: op de PDP duidelijk maken dat dit het aanbod is).{%- endcomment -%}
+                    <span class="tw-salekader__bm-regel">{{ settings.tw_bm_timer_regel | escape }}</span>
+                  {%- endif -%}
+                  {%- comment -%}
+                    De klok tikt met een eigen script en niet met het
+                    aftelelement van het theme: dat element initialiseert op
+                    de storefront niet (het bleef op 00 staan; in de
+                    theme-editor werkte het wel, omdat de sectie daar opnieuw
+                    wordt ingevoegd). Zelfde aanpak als de balk bovenaan.
+
+                    Zonder vaste einddatum telt de klok af naar het einde van
+                    de lopende cyclus. Dat tijdstip verschilt per bezoek en
+                    mag dus niet in de gecachete HTML staan; het script zet
+                    het hier.
+                  {%- endcomment -%}
+                  <script>
+                    (function () {
+                      function vul(n) { return n < 10 ? '0' + n : String(n); }
+
+                      // De flip-vakken van het theme tekenen hun cijfers in een
+                      // shadow root; textContent op het vak zelf blijft onzichtbaar.
+                      function zet(vak, n) {
+                        if (!vak) return;
+                        if (typeof vak.updateValue === 'function') vak.updateValue(n);
+                        else vak.textContent = vul(n);
+                      }
+
+                      function eindTijd(klok) {
+                        var vast = klok.getAttribute('expires-at');
+                        if (vast) {
+                          var t = new Date(vast).getTime();
+                          if (!isNaN(t)) return t;
+                        }
+                        var dagen = parseInt(klok.getAttribute('data-tw-actie-dagen'), 10) || 3;
+                        var bron = window.TechweiseActieTimer || window.TechweiseRollingCountdown;
+                        if (bron && bron.getEindTijd) return bron.getEindTijd(dagen);
+                        if (bron && bron.getNextCycleEndTime) return bron.getNextCycleEndTime(dagen);
+                        // Zelfde cyclus als de balk bovenaan, zodat de klok
+                        // ook klopt als de gedeelde bron ontbreekt.
+                        var periode = dagen * 24 * 60 * 60 * 1000;
+                        var begin = new Date('2025-01-01T00:00:00').getTime();
+                        return begin + (Math.floor((Date.now() - begin) / periode) + 1) * periode;
+                      }
+
+                      function start(klok) {
+                        if (klok._twLoopt) return;
+                        klok._twLoopt = true;
+                        var vakken = {
+                          days: klok.querySelector('[type="days"]'),
+                          hours: klok.querySelector('[type="hours"]'),
+                          minutes: klok.querySelector('[type="minutes"]'),
+                          seconds: klok.querySelector('[type="seconds"]')
+                        };
+                        var eind = eindTijd(klok);
+
+                        function tik() {
+                          if (!klok.isConnected) { clearInterval(klok._twTik); return; }
+                          var over = eind - Date.now();
+                          if (over <= 0) {
+                            // Vaste datum voorbij: klok weg. Rollend: nieuwe ronde.
+                            if (klok.getAttribute('expires-at')) { klok.hidden = true; clearInterval(klok._twTik); return; }
+                            eind = eindTijd(klok);
+                            over = eind - Date.now();
+                          }
+                          var sec = Math.floor(over / 1000);
+                          zet(vakken.days, Math.floor(sec / 86400));
+                          zet(vakken.hours, Math.floor((sec % 86400) / 3600));
+                          zet(vakken.minutes, Math.floor((sec % 3600) / 60));
+                          zet(vakken.seconds, sec % 60);
+                        }
+
+                        tik();
+                        klok._twTik = setInterval(tik, 1000);
+                      }
+
+                      function zoek(wortel) {
+                        (wortel || document).querySelectorAll('.tw-salekader__klok').forEach(start);
+                      }
+
+                      zoek();
+                      document.addEventListener('shopify:section:load', function (e) { zoek(e.target); });
+                    })();
+                  </script>
+                {%- endif -%}
+                {%- if block.settings.techweise_link != blank and block.settings.techweise_link_label != blank -%}
+                  <a class="tw-salekader__link" href="{{ block.settings.techweise_link }}">{{ block.settings.techweise_link_label | escape }}</a>
+                {%- endif -%}
+              </div>
+            {%- endif -%}
+            {%- if tw_sale_tonen and tw_camp_bm -%}
+              {%- comment -%}
+                Black Month-stroken onder het aftelkader (call 28-10: wel op de
+                PDP, niet in de checkout). Zolang het kader nog niet toont
+                (tw_bm_timer_vanaf) staat de regel "Dit is het aanbod" als
+                eigen strook; daarna zit hij in het kader. Daaronder de actie
+                "elke 100e bestelling krijgt het aankoopbedrag terug". Copy in
+                de thema-instellingen; tekst leeg = geen strook.
+              {%- endcomment -%}
+              {%- if tw_bm_klok_aan == false and settings.tw_bm_timer_regel != blank -%}
+                <div class="tw-bm-refund tw-bm-aanbod">
+                  <span class="tw-bm-refund__icoon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>
+                  </span>
+                  <span class="tw-bm-refund__tekst"><strong>{{ settings.tw_black_month_titel | default: 'Black Month' | strip | newline_to_br | split: '<br />' | first | strip | escape }}:</strong> {{ settings.tw_bm_timer_regel | escape }}</span>
+                </div>
+              {%- endif -%}
+              {%- if settings.tw_bm_refund_tekst != blank -%}
+                <div class="tw-bm-refund">
+                  <span class="tw-bm-refund__icoon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7c-2-3-6-3-6 0 0 2 6 0 6 0zm0 0c2-3 6-3 6 0 0 2-6 0-6 0z"/></svg>
+                  </span>
+                  <span class="tw-bm-refund__tekst">
+                    {%- if settings.tw_bm_refund_kop != blank -%}<strong>{{ settings.tw_bm_refund_kop | escape }}</strong> {% endif -%}
+                    {{- settings.tw_bm_refund_tekst | escape -}}
+                  </span>
+                </div>
+              {%- endif -%}
+            {%- endif -%}
 
           {%- when 'liquid' -%}
             {%- if block.settings.liquid != blank -%}
@@ -970,7 +2046,6 @@ Supported variables
                 role="timer" 
                 expires-at="{{ block.settings.expiration_date | date: '%FT%T%:z' | escape }}" 
                 expiration-behavior="{{ block.settings.expiration_behavior }}"
-                aria-label="{{ accessibility_text | escape }}" 
               >
                 <div class="countdown-condensed__timer-item" aria-hidden="true">
                   <countdown-timer-flip type="days" class="subheading bold">00</countdown-timer-flip>
@@ -1025,7 +2100,17 @@ Supported variables
                 </p>
               {%- endif -%}
 
-              <div class="utb-display" role="timer" aria-label="{{ 'sections.countdown_timer.label' | t }}">
+              {%- comment -%}
+                Deze sleutel bestond niet, waardoor er letterlijk "Translation
+                missing: …" in de aria-label stond. Staat nu in `locales/nl.json`;
+                de terugval dekt talen waar hij ontbreekt (en.default.json zit op
+                Shopify's plafond van 3400 sleutels).
+              {%- endcomment -%}
+              {%- assign klok_label = 'sections.countdown_timer.label' | t -%}
+              {%- if klok_label contains 'Translation missing' -%}
+                {%- assign klok_label = 'Countdown' -%}
+              {%- endif -%}
+              <div class="utb-display" role="timer" aria-label="{{ klok_label | escape }}">
 
                 {%- if show_days -%}
                   <div class="utb-block">
@@ -1166,18 +2251,113 @@ Supported variables
               })();
             </script>
 
+          {%- when 'techweise_tags' -%}
+            {%- liquid
+              assign tag_regels = block.settings.labels | newline_to_br | split: '<br />'
+            -%}
+            {%- if block.settings.labels != blank -%}
+              <ul class="tw-pdp__tags unstyled-list" {{ block.shopify_attributes }}>
+                {%- for regel in tag_regels -%}
+                  {%- liquid
+                    assign tag_delen = regel | strip_html | split: '|'
+                    assign tag_tekst = tag_delen[0] | strip
+                    assign tag_icoon = tag_delen[1] | strip
+                  -%}
+                  {%- if tag_tekst != blank -%}
+                    <li class="tw-pdp__tag">
+                      {%- if tag_icoon != blank -%}
+                        <img class="tw-pdp__tag-icon" src="{{ tag_icoon | asset_url }}" width="16" height="16" alt="" loading="lazy" decoding="async">
+                      {%- endif -%}
+                      <span>{{ tag_tekst | escape }}</span>
+                    </li>
+                  {%- endif -%}
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+
           {%- when 'icons_with_text' -%}
+            {%- if block.settings.techweise_checks -%}
+              {%- liquid
+                comment
+                  De regels komen per product uit custom.usp_checks; zonder
+                  veld geen vinkjesrij. De settings-terugval is op 24-08-2026
+                  vervallen (klantbesluit: leeg toont niets; de vaste regels
+                  waren stoomreiniger-claims en stonden anders onder elk
+                  nieuw product). De iconenweergave hieronder houdt de
+                  settings gewoon als bron.
+                endcomment
+                assign tw_check_metafield = product.metafields.custom.usp_checks.value
+                assign tw_check_regels = ''
+                if tw_check_metafield and tw_check_metafield.size > 0
+                  for check_item in tw_check_metafield limit: 6
+                    assign tw_check_regels = tw_check_regels | append: '|||' | append: check_item
+                  endfor
+                endif
+                assign tw_check_lijst = tw_check_regels | remove_first: '|||' | split: '|||'
+              -%}
+              {%- comment -%}
+                Een regel mag [aantal] schrijven in plaats van een vast getal;
+                het aantal komt dan uit het productveld "Aantal accessoires".
+              {%- endcomment -%}
+              {%- capture tw_aantal_acc -%}{%- render 'tw-aantal-accessoires', product: product -%}{%- endcapture -%}
+              {%- capture check_regels -%}
+                {%- for check_tekst in tw_check_lijst -%}
+                  {%- if check_tekst != blank -%}
+                    <li class="tw-pdp__check">
+                      {%- comment -%}
+                        Inline en niet als asset: geen extra request, en via
+                        currentColor kleurt het vinkje met de huisstijl mee.
+                        Ontwerp Remco (Figma 838:7873, nov 2026): dun donker
+                        vinkje van 12px in een grijze cirkel van 24px; de
+                        cirkel zit in de CSS op het svg-element (padding 6px).
+                      {%- endcomment -%}
+                      <svg class="tw-pdp__check-icon" width="24" height="24" viewBox="0 0 12 12" fill="none" aria-hidden="true" focusable="false"><path d="M10 3L4.5 8.5L2 6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <span>{{ check_tekst | replace: '[aantal]', tw_aantal_acc }}</span>
+                    </li>
+                  {%- endif -%}
+                {%- endfor -%}
+              {%- endcapture -%}
+              {%- if check_regels != blank -%}
+                <ul class="tw-pdp__checks unstyled-list" {{ block.shopify_attributes }}>
+                  {{- check_regels -}}
+                </ul>
+              {%- endif -%}
+              {%- comment -%}
+                Bundels (Stoomduo): kaartje "Wat krijg je?" direct onder de
+                vinkjes, waar op andere PDP's het Kaching-blok staat. Toont
+                alleen met custom.toon_bundel_overzicht aan.
+              {%- endcomment -%}
+              {%- render 'tw-bundel-overzicht', product: product -%}
+            {%- else -%}
             {%- capture icons -%}
               {%- for i in (1..4) -%}
                 {%- liquid
                   assign icon_setting = 'icon_' | append: i
+                  assign icon_set_setting = 'icon_' | append: i | append: '_default'
+                  assign icon_asset_setting = 'icon_' | append: i | append: '_asset'
                   assign icon_width_setting = 'icon_' | append: i | append: '_width'
                   assign icon_text_setting = 'icon_' | append: i | append: '_text'
+                  assign icon_asset = block.settings[icon_asset_setting]
                 -%}
 
-                {%- if block.settings[icon_setting] != blank or block.settings[icon_text_setting] != blank -%}
+                {%- if block.settings[icon_set_setting] != 'none' or block.settings[icon_setting] != blank or icon_asset != blank or block.settings[icon_text_setting] != blank -%}
                   <div class="{% if block.settings.items_per_row == 3 %}v-stack gap-2.5 justify-items-center text-center{% else %}h-stack gap-3{% endif %}">
-                    {%- render 'icon', image: block.settings[icon_setting], width: block.settings[icon_width_setting] -%}
+                    {%- comment -%}
+                      Techweise: de ontwerp-iconen zitten als theme-asset in de repo en niet
+                      in de Shopify Files, dus een assetnaam wint van de picker. Geen
+                      `asset_url | image_tag` — dat crasht; een gewone img met breedte.
+                    {%- endcomment -%}
+                    {%- if icon_asset != blank -%}
+                      <img src="{{ icon_asset | asset_url }}" width="{{ block.settings[icon_width_setting] }}" alt="" loading="lazy" decoding="async">
+                    {%- else -%}
+                      {%- liquid
+                        if block.settings[icon_setting] != blank
+                          render 'icon', image: block.settings[icon_setting], width: block.settings[icon_width_setting]
+                        elsif block.settings[icon_set_setting] != blank
+                          render 'icon' with block.settings[icon_set_setting], width: block.settings[icon_width_setting]
+                        endif
+                      -%}
+                    {%- endif -%}
                     {{- block.settings[icon_text_setting] -}}
                   </div>
                 {%- endif -%}
@@ -1188,6 +2368,7 @@ Supported variables
               <div class="grid grid-cols-{{ block.settings.items_per_row }} justify-{{ alignment }} gap-3">
                 {{- icons -}}
               </div>
+            {%- endif -%}
             {%- endif -%}
 
           {%- when 'modal' -%}
@@ -1257,13 +2438,14 @@ Supported variables
         {%- endcase -%}
       {%- endcapture -%}
 
+      {%- capture tw_blok_uitvoer -%}
       {%- if allow_block_group and inside_block_group_context == false -%}
         {%- assign inside_block_group_context = true -%}
         <div class="product-info__block-group {{ block_group_class }}" data-group-type="{{ block_group_name }}">
       {%- endif -%}
 
       {%- liquid
-        assign block_types_allowing_partial_rerender = 'sku,badges,price,payment_terms,volume_pricing,variant_picker,inventory,buy_buttons,pickup_availability,liquid' | split: ','
+        assign block_types_allowing_partial_rerender = 'sku,badges,price,payment_terms,volume_pricing,variant_picker,inventory,buy_buttons,pickup_availability,liquid,techweise_popularity' | split: ','
         assign allow_partial_rerender = false
 
         if block_types_allowing_partial_rerender contains block.type
@@ -1278,6 +2460,13 @@ Supported variables
       {%- if inside_block_group_context and allow_block_group == false -%}
         {%- assign inside_block_group_context = false -%}
         </div>
+      {%- endif -%}
+      {%- endcapture -%}
+
+      {%- if tw_split_accs and block.type == 'accordion' or tw_split_accs and block.type == 'drawer_details' -%}
+        {%- assign tw_acc_html = tw_acc_html | append: tw_blok_uitvoer -%}
+      {%- else -%}
+        {{ tw_blok_uitvoer }}
       {%- endif -%}
     {%- endfor -%}
 
@@ -1300,6 +2489,12 @@ Supported variables
     {%- endform -%}
   {%- endunless -%}
 </safe-sticky>
+
+{%- if tw_split_accs and tw_acc_html != blank -%}
+  <div class="tw-pdp__accordions">
+    {{ tw_acc_html }}
+  </div>
+{%- endif -%}
 
 {%- if product.metafields.custom.us_image != blank and product.metafields.custom.them_image != blank -%}
   <section class="product-popup-section modal modal--age-verifier" handle-editor-events>
@@ -1325,18 +2520,18 @@ Supported variables
                 <div class="us-image">
                   {%- if product.metafields.custom.us_image != blank -%}
                     <img
-                      src="{{ product.metafields.custom.us_image | img_url: 'master' }}"
+                      src="{{ product.metafields.custom.us_image | img_url: '600x' }}"
                       alt="{{ product.metafields.custom.us_image.alt }}"
-                    >
+                     loading="lazy">
                   {%- endif -%}
                 </div>
                 <div class="middle-text"></div>
                 <div class="them-image">
                   {%- if product.metafields.custom.them_image != blank -%}
                     <img
-                      src="{{ product.metafields.custom.them_image | img_url: 'master' }}"
+                      src="{{ product.metafields.custom.them_image | img_url: '600x' }}"
                       alt="{{ product.metafields.custom.them_image.alt }}"
-                    >
+                     loading="lazy">
                   {%- endif -%}
                 </div>
               </div>
@@ -1367,7 +2562,7 @@ Supported variables
                               <div class="review-block">
                                 <div class="loox-rating" data-id="{{ standard_product.id }}" data-rating="{{ standard_product.metafields.loox.avg_rating }}" data-raters="{{ standard_product.metafields.loox.num_reviews }}" data-pattern="[count]"></div>
                                 {% comment %} {% if product.metafields.custom.standard_star_icon != blank %}
-                                  <img src="{{ product.metafields.custom.standard_star_icon | img_url: 'master' }}">
+                                  <img src="{{ product.metafields.custom.standard_star_icon | img_url: 'x48' }}" alt="" loading="lazy">
                                 {% endif %}
                                 <p>{{ product.metafields.custom.standard_prod_review_count }}</p> {% endcomment %}
                               </div>
@@ -1378,9 +2573,9 @@ Supported variables
                               </div>
                             {% endif %}
                             {%- if product.metafields.custom[usIcon] != blank -%}
-                              <img src="{{ product.metafields.custom[usIcon] | img_url: 'master' }}">
+                              <img src="{{ product.metafields.custom[usIcon] | img_url: 'x48' }}" alt="" loading="lazy">
                             {%- endif -%}
-                            <div class="us-text rte">{{ product.metafields.custom[usText] | metafield_tag }}</div>
+                            <div class="us-text rte">{{ product.metafields.custom[usText] | metafield_tag | replace: '<img ', '<img loading="lazy" ' }}</div>
                             {% if forloop.first and product.metafields.custom.us_badge != blank %}
                               <span class="badge_new">{{ product.metafields.custom.us_badge }}</span>
                             {% endif %}
@@ -1399,7 +2594,7 @@ Supported variables
                               <div class="review-block">
                                 <div class="loox-rating" data-id="{{ pro_product.id }}" data-rating="{{ pro_product.metafields.loox.avg_rating }}" data-raters="{{ pro_product.metafields.loox.num_reviews }}" data-pattern="[count]"></div>
                                 {% comment %} {% if product.metafields.custom.pro_star_icon != blank %}
-                                  <img src="{{ product.metafields.custom.pro_star_icon | img_url: 'master' }}">
+                                  <img src="{{ product.metafields.custom.pro_star_icon | img_url: 'x48' }}" alt="" loading="lazy">
                                 {% endif %}
                                 <p>{{ product.metafields.custom.pro_prod_review_count }}</p> {% endcomment %}
                               </div>
@@ -1410,9 +2605,9 @@ Supported variables
                               </div>
                             {% endif %}
                             {%- if product.metafields.custom[themIcon] != blank -%}
-                              <img src="{{ product.metafields.custom[themIcon] | img_url: 'master' }}">
+                              <img src="{{ product.metafields.custom[themIcon] | img_url: 'x48' }}" alt="" loading="lazy">
                             {%- endif -%}
-                            <div class="them-text rte">{{ product.metafields.custom[themText] | metafield_tag }}</div>
+                            <div class="them-text rte">{{ product.metafields.custom[themText] | metafield_tag | replace: '<img ', '<img loading="lazy" ' }}</div>
                             {% if forloop.first and product.metafields.custom.them_bagde != blank %}
                               <span class="badge_new">{{ product.metafields.custom.them_bagde }}</span> 
                             {% endif %}

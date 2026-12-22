@@ -1,0 +1,332 @@
+{%- comment -%}
+  Rogue Royalty — Homepage v2.1 footer.
+
+  Figma (Desktop 1920 / Mobile 390):
+    1. Newsletter band: "STAY ROGUE" + intro on the left, email field + white SUBSCRIBE on the right.
+       Stacks on mobile. A full-width rule sits below it.
+    2. Brand column (logo on a black square + tagline), then up to four menu columns (gold titles).
+       On mobile the menus become +/- accordions.
+    3. Bottom bar: copyright on the left, currency on the right.
+
+  Replaces the theme footer in group-footer.json. The old "footer" section is kept there, disabled,
+  so it can be switched back from the theme editor.
+{%- endcomment -%}
+
+{{ 'rr-footer.css' | asset_url | stylesheet_tag: preload: true }}
+<script src="{{ 'rr-footer.js' | asset_url }}" defer="defer"></script>
+
+{%- liquid
+  assign logo = section.settings.logo
+  assign form_id = 'RRFooterNewsletter-' | append: section.id
+
+  assign current_year = 'now' | date: '%Y'
+  assign shop_name = shop.name | escape
+
+  capture copyright
+    if section.settings.copyright_text != blank
+      echo section.settings.copyright_text | escape
+    else
+      echo '&copy; ' | append: current_year | append: ' ' | append: shop_name
+    endif
+  endcapture
+
+  capture currency_markup
+    if section.settings.show_currency
+      render 'cross-border', show_country_selector: true, currency_code_only: true
+    endif
+  endcapture
+-%}
+
+{%- style -%}
+  #RRFooter-{{ section.id }} {
+    --rr-footer-bg: {{ section.settings.color_bg }};
+    --rr-footer-text: {{ section.settings.color_text }};
+    --rr-footer-muted: {{ section.settings.color_muted }};
+    --rr-footer-accent: {{ section.settings.color_accent }};
+    --rr-footer-border: {{ section.settings.color_border }};
+    --rr-footer-logo-bg: {{ section.settings.logo_bg | default: 'transparent' }};
+  }
+{%- endstyle -%}
+
+<footer
+  id="RRFooter-{{ section.id }}"
+  class="rr-footer"
+  role="contentinfo"
+  data-section-id="{{ section.id }}"
+  data-section-type="rr-footer"
+>
+  {%- if section.settings.show_newsletter -%}
+    <div class="rr-footer__newsletter">
+      <div class="rr-footer__inner rr-footer__newsletter-grid">
+        <div class="rr-footer__intro">
+          {%- if section.settings.newsletter_heading != blank -%}
+            <h2 class="rr-footer__heading">{{ section.settings.newsletter_heading | escape }}</h2>
+          {%- endif -%}
+          {%- if section.settings.newsletter_text != blank -%}
+            <div class="rr-footer__intro-text">{{ section.settings.newsletter_text }}</div>
+          {%- endif -%}
+        </div>
+
+        {%- form 'customer', id: form_id, class: 'rr-footer__form' -%}
+          <input type="hidden" name="contact[tags]" value="newsletter">
+
+          <div class="rr-footer__field">
+            <label class="rr-footer__label" for="RRFooterEmail-{{ section.id }}">
+              {{- section.settings.email_label | escape -}}
+            </label>
+            <input
+              id="RRFooterEmail-{{ section.id }}"
+              class="rr-footer__input"
+              type="email"
+              name="contact[email]"
+              placeholder="{{ section.settings.email_placeholder | escape }}"
+              autocomplete="email"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+              {% if form.errors %}
+                aria-invalid="true" aria-describedby="{{ form_id }}-status"
+              {% endif %}
+            >
+          </div>
+
+          <button type="submit" class="rr-btn rr-btn--light rr-footer__submit">{{ section.settings.button_label | escape }}</button>
+
+          {%- if form.posted_successfully? -%}
+            <p id="{{ form_id }}-status" class="rr-footer__status" role="status">
+              {{- 'general.newsletter_form.newsletter_success' | t -}}
+            </p>
+          {%- elsif form.errors -%}
+            <p id="{{ form_id }}-status" class="rr-footer__status rr-footer__status--error" role="alert">
+              {{- 'general.newsletter_form.newsletter_error' | t -}}
+            </p>
+          {%- endif -%}
+        {%- endform -%}
+      </div>
+    </div>
+  {%- endif -%}
+
+  <div class="rr-footer__inner rr-footer__main">
+    <div class="rr-footer__grid">
+      <div class="rr-footer__brand">
+        {%- if logo != blank -%}
+          <a href="{{ routes.root_url }}" class="rr-footer__logo" aria-label="{{ shop_name }}">
+            {{
+              logo
+              | image_url: width: 252
+              | image_tag:
+                widths: '84, 168, 252',
+                sizes: '84px',
+                loading: 'lazy',
+                alt: '',
+                class: 'rr-footer__logo-image'
+            }}
+          </a>
+        {%- endif -%}
+        {%- if section.settings.tagline != blank -%}
+          <p class="rr-footer__tagline">{{ section.settings.tagline | escape }}</p>
+        {%- endif -%}
+      </div>
+
+      {%- comment -%}
+        Each column starts as <details open> so it shows without JS. rr-footer.js closes the
+        columns on mobile, keeps them open on desktop and blocks the summary toggle there.
+      {%- endcomment -%}
+      <rr-footer-menus class="rr-footer__menus">
+        {%- for block in section.blocks -%}
+          {%- assign menu = linklists[block.settings.menu] -%}
+          <details class="rr-footer__col" open {{ block.shopify_attributes }}>
+            <summary class="rr-footer__col-title">
+              <span>{{ block.settings.title | default: menu.title | escape }}</span>
+              {%- render 'rr-icon', icon: 'plus', class: 'rr-footer__plus' -%}
+            </summary>
+            {%- if menu.links.size > 0 -%}
+              <ul class="rr-footer__links" role="list">
+                {%- for link in menu.links -%}
+                  <li>
+                    <a
+                      href="{{ link.url }}"
+                      class="rr-footer__link"
+                      {% if link.current %}
+                        aria-current="page"
+                      {% endif %}
+                    >
+                      {{- link.title | escape -}}
+                    </a>
+                  </li>
+                {%- endfor -%}
+              </ul>
+            {%- endif -%}
+          </details>
+        {%- endfor -%}
+      </rr-footer-menus>
+    </div>
+
+    <div class="rr-footer__bottom">
+      <p class="rr-footer__copyright">{{ copyright }}</p>
+      {%- if section.settings.show_currency -%}
+        <div class="rr-footer__currency">
+          {%- if currency_markup != blank -%}
+            {{ currency_markup }}
+          {%- else -%}
+            {{ localization.country.currency.iso_code }}
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+    </div>
+  </div>
+</footer>
+
+{% schema %}
+{
+  "name": "RR Footer",
+  "class": "section-footer rr-footer-section",
+  "max_blocks": 4,
+  "settings": [
+    {
+      "type": "header",
+      "content": "Newsletter"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_newsletter",
+      "label": "Show newsletter",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "newsletter_heading",
+      "label": "Heading",
+      "default": "Stay Rogue"
+    },
+    {
+      "type": "richtext",
+      "id": "newsletter_text",
+      "label": "Text",
+      "default": "<p>New drops, restocks and sale dates, straight to your inbox.</p>"
+    },
+    {
+      "type": "text",
+      "id": "email_label",
+      "label": "Email label",
+      "default": "Email address"
+    },
+    {
+      "type": "text",
+      "id": "email_placeholder",
+      "label": "Email placeholder",
+      "default": "you@email.com"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Subscribe"
+    },
+    {
+      "type": "header",
+      "content": "Brand"
+    },
+    {
+      "type": "image_picker",
+      "id": "logo",
+      "label": "Logo"
+    },
+    {
+      "type": "color",
+      "id": "logo_bg",
+      "label": "Logo background",
+      "alpha": true,
+      "default": "#000000"
+    },
+    {
+      "type": "text",
+      "id": "tagline",
+      "label": "Tagline",
+      "default": "Premium, heavy-duty gear for big dogs."
+    },
+    {
+      "type": "header",
+      "content": "Bottom bar"
+    },
+    {
+      "type": "text",
+      "id": "copyright_text",
+      "label": "Copyright",
+      "info": "Leave blank to show © current year and store name"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_currency",
+      "label": "Show currency selector",
+      "default": true
+    },
+    {
+      "type": "header",
+      "content": "Colors"
+    },
+    {
+      "type": "color",
+      "id": "color_bg",
+      "label": "Background",
+      "default": "#0d0d0c"
+    },
+    {
+      "type": "color",
+      "id": "color_text",
+      "label": "Text",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "color_muted",
+      "label": "Secondary text",
+      "default": "#a29e97"
+    },
+    {
+      "type": "color",
+      "id": "color_accent",
+      "label": "Menu titles",
+      "default": "#a8834a"
+    },
+    {
+      "type": "color",
+      "id": "color_border",
+      "label": "Dividers",
+      "default": "#2c2b29"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "menu",
+      "name": "Menu column",
+      "settings": [
+        {
+          "type": "text",
+          "id": "title",
+          "label": "Title"
+        },
+        {
+          "type": "link_list",
+          "id": "menu",
+          "label": "Menu"
+        }
+      ]
+    }
+  ],
+  "enabled_on": {
+    "groups": ["footer"]
+  },
+  "presets": [
+    {
+      "name": "RR Footer",
+      "blocks": [
+        {"type": "menu", "settings": {"title": "Shop"}},
+        {"type": "menu", "settings": {"title": "Our company"}},
+        {"type": "menu", "settings": {"title": "Support"}},
+        {"type": "menu", "settings": {"title": "Policies"}}
+      ]
+    }
+  ]
+}
+{% endschema %}

@@ -1,3 +1,7 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
 {%- liquid
   assign open_dropdown_menu_in_sidebar = false
 
@@ -11,6 +15,40 @@
 
   if section.settings.desktop_dropdown_menu_style == 'sidebar' and section.settings.desktop_layout == 'logo_center_navigation_inline'
     assign open_dropdown_menu_in_sidebar = true
+  endif
+
+  comment
+    Techweise/het ontwerp restyle (01-08-2026): homepage-only overlay so the navbar floats
+    over the hero at y=0, directly below announcement-bar.liquid's topbar.
+  endcomment
+  assign header_overlay = false
+  comment
+    Overlay op paginatypes die met een ontwerp-hero beginnen. De collectiepagina
+    hoort daar sinds 03-08-2026 ook bij: die opent met de collectie-hero uit
+    collection-banner, en de balk hoort daaroverheen te liggen — niet op een
+    witte strook erboven.
+  endcomment
+  assign tw_overlay_types = 'index,collection' | split: ','
+  if section.settings.overlay_first_section and tw_overlay_types contains request.page_type
+    assign header_overlay = true
+  endif
+  comment
+    Landingstemplates: daar loopt de hero tot bovenaan de pagina, dus de balk
+    ligt eroverheen — zelfde gedrag als de homepage, herkend aan de
+    template-suffix (gewone pagina's blijven ongemoeid).
+  endcomment
+  assign tw_overlay_suffixes = 'a-landingspage' | split: ','
+  if section.settings.overlay_first_section and tw_overlay_suffixes contains template.suffix
+    assign header_overlay = true
+  endif
+
+  # Black Month-look (thema-instelling, groep Actielabels): op pagina's
+  # zonder hero (productpagina, cart, pagina's) wordt de balk het nachtblauwe
+  # vlak met drijvende lichtgloed uit het ontwerp. Boven een hero blijft het
+  # Tech Blue-glas zoals het was.
+  assign tw_bm_navbar = false
+  if tw_camp_bm and header_overlay == false
+    assign tw_bm_navbar = true
   endif
 -%}
 
@@ -84,15 +122,369 @@
     }
   }
 
-  {%- if section.settings.enable_sticky -%}
+  {%- comment -%}
+    Headergedrag 11-08-2026 (klant-spec): de balk is overal sticky. Op
+    pagina's met een hero eronder (overlay-modus) start hij volledig
+    transparant; elders start hij vol Tech Blue. Zodra de bezoeker van de
+    hero af is (of elders begint te scrollen) wordt hij Tech Blue op 15%
+    met blur. De omslag zet een klein script onderaan deze sectie via de
+    class `tw-nav-gescrold` op de wrapper. Dit vervangt zowel het
+    tweetonige licht/donker-glas als de sticky-reveal van het theme
+    (enable_sticky staat uit in header-group.json) — dat samenspel was het
+    "flippen" uit de klantmelding.
+  {%- endcomment -%}
+  {%- if header_overlay == false -%}
     #shopify-section-{{ section.id }} {
       position: sticky;
       top: calc(
         var(--announcement-bar-is-sticky, 0) * var(--announcement-bar-height, 0px)
         + var(--announcement-countdown-is-sticky, 0) * var(--announcement-countdown-height, 0px)
       );
+      /* 5 = de waarde die theme.css zelf aan `.shopify-section-group-header-group`
+         geeft; lager en de sticky formulierkolom van de PDP schuift eroverheen. */
+      z-index: 5;
     }
   {%- endif -%}
+
+  {%- if header_overlay -%}
+    #shopify-section-{{ section.id }} {
+      position: sticky;
+      top: 0;
+      left: 0;
+      right: 0;
+      /* Geen flow-hoogte: de hero hoort op y=0 onder de balken door te lopen.
+         display: flex breekt de margin-collapse van de frame-marge hieronder;
+         zonder dat zakte de hele pagina 38px omlaag (band boven de topbar). */
+      height: 0;
+      display: flex;
+      flex-direction: column;
+      z-index: 5;
+    }
+
+    /* In rust staat de balk onder de topbar (38 = de topbar-hoogte uit
+       announcement-bar.liquid, hard ontwerp-getal); geplakt schuift hij
+       strak tegen de bovenrand omdat de topbar dan is weggescrold. */
+    #shopify-section-{{ section.id }} .tw-navbar-frame {
+      /* Loopt mee met de scrollpositie: het script onderaan zet
+         --tw-topbar-rest op max(0, topbarhoogte - scrollY), zodat de balk aan
+         de topbar blijft plakken tot die uit beeld is en daarna op 0 staat.
+         Voorheen stond hier een vaste 38px tot de héle hero uit beeld was,
+         met een sprong van 38px als gevolg (mobiel het duidelijkst,
+         merchant-melding 25-08-2026). Geen transition: de waarde volgt elk
+         scroll-event. */
+      margin-top: var(--tw-topbar-rest, 38px);
+    }
+
+    #shopify-section-{{ section.id }}.tw-nav-gescrold .tw-navbar-frame {
+      margin-top: 0;
+    }
+  {%- endif -%}
+
+  /* ===================================================================
+     Techweise navbar restyle (01-08-2026). Scoped to this section instance only.
+     =================================================================== */
+
+  /* Outer frame: full-bleed width, establishes the 100px/68px collapse via
+     padding (16px vertical always; horizontal follows --tw-gutter above 1440,
+     fixed 56px at/under 1440). */
+  #shopify-section-{{ section.id }} .tw-navbar-frame {
+    position: relative;
+    width: 100%;
+    padding: 16px calc(var(--tw-gutter) - 24px);
+    /* het ontwerp tekent de navbar als 1440x100 (mobiel 390x100): 16 + balk 68 + 16.
+       De min-height is niet alleen cosmetisch — zonder die ondergrens ontstaat
+       op pagina's met een doorzichtige header (alle collectiepagina's) een
+       oneindige lus: <height-observer> meet deze wrapper en zet --header-height,
+       de sectie eronder rekent daarmee zijn ruimte uit, de wrapper krimpt naar
+       32 (alleen de padding), de observer meet opnieuw, enzovoort. Dat leverde
+       25 hoogtewisselingen per 12 seconden en een CLS van 29,9 — de pagina
+       trilde zichtbaar. Vastgeklemd op 100 heeft de lus geen tweede toestand.
+       Gemeten 03-08-2026. */
+    min-height: 100px;
+    box-sizing: border-box;
+  }
+
+  /* The translucent, blurred, rounded "pill" bar itself — always this look,
+     regardless of scroll position . */
+  #shopify-section-{{ section.id }} .header.tw-navbar-bar {
+    --header-padding-block: 24px;
+    --header-padding-inline: 24px;
+    {%- comment -%}
+      Kleurmodel 12-08-2026 (klant): boven een hero draagt de balk áltijd
+      het Tech Blue-glas van 15% met blur — ook in rust, vóór het scrollen
+      (dit verving de volledig transparante rust-staat van 11-08). Op
+      pagina's zonder hero start hij vol Tech Blue; de gescrolde glas-regel
+      onder dit blok zet hem daar bij het scrollen op hetzelfde glas.
+    {%- endcomment -%}
+    {%- if header_overlay -%}
+      background: rgba(24, 51, 69, 0.15);
+      -webkit-backdrop-filter: blur(16px) saturate(1.4);
+      backdrop-filter: blur(16px) saturate(1.4);
+    {%- else -%}
+      background: rgb(24, 51, 69);
+    {%- endif -%}
+    transition: background 0.25s ease;
+    border-radius: var(--tw-radius-lg);
+    column-gap: 20px;
+    line-height: 20px;
+    /* theme.css has an unconditional `x-header.header { border-bottom: .5px
+       solid ... }` under max-width:750px (a leftover transparent-header touch)
+       that isn't in the het ontwerp spec and pushes the bar 1px past 68px. */
+    {%- if header_overlay -%}
+    border-bottom: 0;
+    {%- endif -%}
+  }
+
+  /* Gescrold: overal hetzelfde Tech Blue-glas (klant-spec: 15% met blur).
+     De inhoud blijft wit; op lichte pagina's draagt de blur het contrast. */
+  #shopify-section-{{ section.id }}.tw-nav-gescrold .header.tw-navbar-bar {
+    background: rgba(24, 51, 69, 0.15);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
+  }
+
+  /* Bij een open paneel wordt de balk dicht Tech Blue: de scherm-brede dim
+     zou anders door de translucente vulling en de backdrop-blur schemeren
+     en de balk grijs kleuren. */
+  #shopify-section-{{ section.id }}:has(.tw-navmenu[open]) .tw-navbar-bar,
+  #shopify-section-{{ section.id }}:has(header-menu-drawer.tw-navdrawer[open]) .tw-navbar-bar {
+    background: rgb(24, 51, 69);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  {%- if tw_bm_navbar -%}
+  /* Black Month (ontwerp PDP-navbar 1440x68): nachtblauw vlak met de
+     drijvende lichtgloed (tw-black-month.js tekent in .tw-bm-glow). De gloed
+     is een kind met z-index -1 binnen de eigen stapellaag van de balk en
+     ligt zo onder alle knoppen en menu's. Blijft ook gescrold en bij een
+     open paneel donker. */
+  #shopify-section-{{ section.id }} .header.tw-navbar-bar,
+  #shopify-section-{{ section.id }}.tw-nav-gescrold .header.tw-navbar-bar,
+  #shopify-section-{{ section.id }}:has(.tw-navmenu[open]) .tw-navbar-bar,
+  #shopify-section-{{ section.id }}:has(header-menu-drawer.tw-navdrawer[open]) .tw-navbar-bar {
+    position: relative;
+    isolation: isolate;
+    background: #06061a;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navbar-bar > .tw-bm-glow {
+    z-index: -1;
+  }
+  {%- endif -%}
+
+  #shopify-section-{{ section.id }} .header__logo-image,
+  #shopify-section-{{ section.id }} .header__logo-image--transparent {
+    display: block;
+    height: 15px;
+    width: auto;
+    max-width: none;
+    max-height: none;
+  }
+
+  /* Desktop: het ontwerp centreert het logo absoluut op de navbar, los van de breedte
+     van het menu links en de trustpilot/iconen rechts — eerder gevonden bug bij
+     een flex-gebaseerde aanpak. Vandaar position:absolute, net als tw-header. */
+  #shopify-section-{{ section.id }} .header__logo {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 1;
+    /* On homepage this is an <h1> — its ambient line-height still reserves a
+       strut once it becomes a normal grid item again on mobile (below). */
+    line-height: 0;
+  }
+
+  #shopify-section-{{ section.id }} .header__primary-nav {
+    column-gap: 20px;
+    row-gap: 20px;
+  }
+
+  #shopify-section-{{ section.id }} .header__primary-nav a.link-reversed {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    color: var(--tw-text-inverse);
+    /* Vendor default adds padding-block:2px, growing the row past de 68px bar height — neutralised so the 20px icon boxes set the height. */
+    padding-block: 0;
+  }
+
+
+  #shopify-section-{{ section.id }} .header__menu-chevron {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 10px;
+    height: 6px;
+    margin-inline-start: 8px;
+  }
+
+  #shopify-section-{{ section.id }} .header__menu-chevron img {
+    display: block;
+    max-width: none;
+    max-height: none;
+  }
+
+  #shopify-section-{{ section.id }} a[aria-expanded="true"] .header__menu-chevron img {
+    transform: rotate(180deg);
+  }
+
+  #shopify-section-{{ section.id }} .header__hamburger-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #shopify-section-{{ section.id }} .header__hamburger-icon img {
+    display: block;
+    max-width: none;
+    max-height: none;
+  }
+
+  #shopify-section-{{ section.id }} .header__secondary-nav {
+    column-gap: 16px;
+  }
+
+  /* header__search-link/header__cart-link are <li> (display:list-item), which
+     reserves an ambient line-height "strut" for their inline-level content and
+     grows the row past de 68px — display:flex on the <li> itself (and its
+     <a>) removes it so only the 20px icon box sets the height. */
+  #shopify-section-{{ section.id }} .header__search-link,
+  #shopify-section-{{ section.id }} .header__cart-link {
+    display: flex;
+    align-items: center;
+  }
+
+  #shopify-section-{{ section.id }} .header__search-link > a,
+  #shopify-section-{{ section.id }} .header__cart-link > a,
+  #shopify-section-{{ section.id }} .header__trustpilot-link {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  #shopify-section-{{ section.id }} .header__trustpilot-wrap {
+    display: flex;
+    align-items: center;
+    margin-inline-end: 24px;
+  }
+
+  /* Tussen 1000 en 1280 is de balk te krap voor menu, gecentreerd logo én de
+     Trustpilot-widget: gemeten overlapte de widget het logo tot 1279 en het
+     menu het logo tot ~1150. De widget gaat als eerste weg (de topbar meldt
+     "Uitstekend beoordeeld" al); tot 1150 krimpen menu en logo daarnaast iets.
+     Dit blok hoort ná de display-flex-regel hierboven, anders wint die op
+     positie. */
+  @media screen and (min-width: 1000px) and (max-width: 1279px) {
+    #shopify-section-{{ section.id }} .header__trustpilot-wrap {
+      display: none;
+    }
+  }
+
+  @media screen and (min-width: 1000px) and (max-width: 1149px) {
+    #shopify-section-{{ section.id }} .header__primary-nav {
+      column-gap: 12px;
+    }
+
+    #shopify-section-{{ section.id }} .header__primary-nav a.link-reversed {
+      font-size: 13px;
+    }
+
+    /* Schalen gaat via de hoogte: de basisregel zet height 15 met width auto,
+       een max-width kapt het woordmerk af in plaats van het te verkleinen. */
+    #shopify-section-{{ section.id }} .header__logo-image,
+    #shopify-section-{{ section.id }} .header__logo-image--transparent {
+      height: 11px;
+    }
+  }
+
+  #shopify-section-{{ section.id }} .header__icon-visual {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+  }
+
+  #shopify-section-{{ section.id }} .header__icon-visual img {
+    display: block;
+    max-width: none;
+    max-height: none;
+  }
+
+  /* het ontwerp doesn't show a customer-account icon in the navbar; keep the vendor
+     markup/functionality intact (a merchant can re-enable via custom CSS), just
+     hide it here so the right side matches the het ontwerp spec exactly. */
+  #shopify-section-{{ section.id }} .header__account-link {
+    display: none;
+  }
+
+  @media screen and (max-width: 999px) {
+    #shopify-section-{{ section.id }} .tw-navbar-frame {
+      padding: 16px 16px;
+    }
+
+    /* het ontwerp tekent de mobiele navbar als hamburger + logo links en
+       zoeken + mandje rechts — geen Trustpilot. Zonder deze regel bleef de
+       widget staan (266px breed in een balk van 358) en liep hij dwars door
+       het logo heen. */
+    #shopify-section-{{ section.id }} .header__trustpilot-wrap {
+      display: none;
+    }
+
+    /* het ontwerp tekent menu-03 als een 20x20 icoondoos met het logo 16px erna
+       (Brand op x=36 binnen de Left-frame). Het glyph zelf is 17x12; zonder
+       vaste doos bepaalt het glyph de breedte en schuift het logo op. */
+    #shopify-section-{{ section.id }} .header__hamburger-icon {
+      width: 20px;
+      height: 20px;
+    }
+
+    /* Mobiel staat het logo naast de hamburger, niet los gecentreerd.
+       De balk zet hierboven een harde column-gap van 20px voor desktop (waar
+       het logo absoluut gecentreerd is en de gap alleen de navkolommen scheidt);
+       mobiel tekent het ontwerp 16px tussen icoondoos en logo. Zelfde selector nodig,
+       anders wint de 20px op specificiteit. */
+    #shopify-section-{{ section.id }} .header.tw-navbar-bar {
+      column-gap: 16px;
+    }
+
+    /* Mobiel staat het woordmerk links naast de hamburger, met zoeken en
+       winkelmandje samen rechts (merchant-besluit 19-08, verving de
+       gecentreerde variant van 14-08). De balk-gap van 16px levert de
+       afstand hamburger-logo; de rechtergroep houdt zijn eigen 16px. */
+    #shopify-section-{{ section.id }} .header.tw-navbar-bar {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    #shopify-section-{{ section.id }} .header__logo {
+      position: static;
+      transform: none;
+      justify-self: start;
+      line-height: 0;
+      min-width: 0;
+    }
+
+    #shopify-section-{{ section.id }} .header__primary-nav {
+      justify-self: start;
+    }
+
+    #shopify-section-{{ section.id }} .header__secondary-nav {
+      justify-self: end;
+    }
+
+    /* Woordmerk op de ontwerpmaat voor mobiel: 178,5 x 15 op een scherm van
+       390. Op bredere telefoons groeit de balk mee, dus het merk schaalt mee
+       in dezelfde verhouding (3,85vw = 15px op 390) met een bovengrens, zodat
+       het niet tegen de iconen aan loopt op tabletbreedte. */
+    #shopify-section-{{ section.id }} .header__logo-image,
+    #shopify-section-{{ section.id }} .header__logo-image--transparent {
+      height: clamp(15px, 3.85vw, 20px);
+    }
+  }
 
   {%- if section.settings.logo != blank -%}
     #shopify-section-{{ section.id }} {
@@ -105,10 +497,690 @@
       }
     }
   {%- endif -%}
+
+  /* --------------------------------------------------------------------------
+     Techweise mega-menu  — wit paneel 8px onder de navbar-balk.
+     De balk zelf is `position: relative`, dus het paneel spant de balkbreedte.
+     -------------------------------------------------------------------------- */
+  #shopify-section-{{ section.id }} .mega-menu.tw-navmenu {
+    display: none;
+    flex-direction: column;
+    width: max-content;
+    min-width: 480px;
+    max-width: 100%;
+    padding: 0;
+    border-radius: var(--tw-radius-lg, 8px);
+    background: rgb(var(--background));
+    inset-block-start: calc(100% + 8px);
+    overflow: hidden;
+  }
+
+  #shopify-section-{{ section.id }} .mega-menu.tw-navmenu[open] {
+    display: flex;
+  }
+
+  /* De page-overlay van het theme dimt met plus-lighter (licht); het ontwerp tekent
+     een zwarte overlay over de hele pagina, ook over de topbar. Die dim kan
+     niet vanuit de balk komen: de balk draagt `backdrop-filter`, waardoor
+     `position: fixed` erbinnen tegen de BALK rekent in plaats van tegen de
+     viewport. De sectie-wrapper (z-index 1, geen filter) is wél een schone
+     drager: een ::before op de open-staat ligt met z -1 achter de balk maar
+     boven de rest van de pagina, inclusief de topbar. */
+  #shopify-section-{{ section.id }} .mega-menu.tw-navmenu:after {
+    content: none;
+  }
+
+  /* De dim ligt op -1 BINNEN de stapel van deze wrapper, dus hij komt nooit hoger
+     dan de wrapper zelf. Op de basiswaarde bleef daardoor alles met z >= die
+     waarde er dwars doorheen staan — op de PDP de hele formulierkolom (sticky,
+     z 1), de sticky add-to-cart (z 2) en de topbar (z 2, absoluut). Dat las als
+     "dingen lichten op over het donkere". De wrapper gaat daarom omhoog zodra er
+     een paneel open is: boven een sticky topbar (die staat op 100) en onder de
+     cart- en search-drawer (999), die over een open menu heen horen te komen.
+     Alleen in de open staat — permanent zou de header ook boven cookiebanners en
+     app-popups gaan liggen. */
+  #shopify-section-{{ section.id }}:has(.tw-navmenu[open]),
+  #shopify-section-{{ section.id }}:has(header-menu-drawer.tw-navdrawer[open]) {
+    /* Geen position hier. De wrapper is in élke modus al sticky (beide
+       header_overlay-takken bovenin); een `position: relative` uit de tijd
+       dat hij zonder overlay static was, overschreef die sticky zodra een
+       paneel openging — de balk sprong dan uit beeld zodra er gescrold was
+       en het paneel hing bovenaan afgekapt aan de weggescrolde balk. */
+    z-index: 101;
+  }
+
+  /* De dim dekt het volledige scherm, ook de topbar en de lucht rond de
+     balk: een strook die fel blijft leest als een witte band bovenaan de
+     gedimde pagina. Binnen de wrapper-stack ligt hij op -1, dus onder de
+     balk-inhoud; de wrapper zelf staat bij een open paneel op 101 en dus
+     boven alle content-secties. Dat de dim niet door het lichte glas mag
+     schemeren regelt de dichte open-achtergrond op de balk hieronder, niet
+     de vorm van de dim (een eerdere poging liet de dim pas onder de balk
+     beginnen — dan blijft de headerstrook fel). */
+  #shopify-section-{{ section.id }}:has(.tw-navmenu[open])::before,
+  #shopify-section-{{ section.id }}:has(header-menu-drawer.tw-navdrawer[open])::before {
+    content: "";
+    background: rgba(18, 18, 18, 0.4);
+    z-index: -1;
+    pointer-events: none;
+    position: fixed;
+    inset: 0;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__main {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+    padding: 40px 32px 24px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__cards {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__cards--grid {
+    display: grid;
+    grid-template-columns: repeat(2, 423px);
+    align-items: start;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    width: 423px;
+    padding: 0;
+    border-radius: var(--tw-radius-lg, 8px);
+    text-decoration: none;
+    color: var(--tw-text-body, #141414);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card:hover {
+    background: rgba(18, 18, 18, 0.02);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 100px;
+    width: 100px;
+    height: 100px;
+    padding: 10px;
+    border-radius: var(--tw-radius-lg, 8px);
+    /* Transparant, geen zandvlak (10-08-2026): in het witte paneel lazen de
+       tegels als grijze blokken. De winkel-JPG's dragen zelf een witte
+       achtergrond; de multiply op de img hieronder laat die wegvallen tegen
+       het paneelwit (en tegen de 2%-hovertint van de kaart). */
+    background: transparent;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    align-self: stretch;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card-title {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card-desc {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 400;
+    color: rgba(18, 18, 18, 0.6);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__card-title + .tw-navmenu__card-desc {
+    margin-block-start: -8px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__badges {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: var(--tw-radius-round, 999px);
+    background: var(--tw-bird-blue, #0075d5);
+    color: #fff;
+    font-family: var(--tw-font-body);
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 400;
+    white-space: nowrap;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__badge--dark {
+    background: var(--tw-natural-blue, #1d4260);
+  }
+
+  /* Bespaarlabel op de menukaarten, in de donkerblauwe huisstijl
+     (brand-guide, feedback klant 21-08-2026 — het gele Achaté-label is
+     bewust vervangen). */
+  #shopify-section-{{ section.id }} .tw-navmenu__badge--bespaar {
+    background: var(--tw-natural-blue, #1d4260);
+    color: #fff;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__lists {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 140px;
+    flex: 0 0 auto;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__list-title {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-muted, #707070);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__list ul {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__list a {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-body, #141414);
+    text-decoration: none;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__list a:hover {
+    text-decoration: underline;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__banner,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+    width: 213px;
+    height: 260px;
+    padding: 24px 16px 16px;
+    border-radius: var(--tw-radius-lg, 8px);
+    overflow: hidden;
+    text-decoration: none;
+    isolation: isolate;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__banner-bg,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    z-index: -1;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__banner-badge,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner-badge {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    width: 57px;
+    height: 80px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__banner-info,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  /* Subtiele donkere aanloop onderin de banner zodat de witte tekst op elke
+     foto leesbaar blijft. Zelfde z-laag als het beeld: bij gelijke z-index
+     wint de tekenvolgorde en ligt het pseudo-element over de img, terwijl
+     tekst en badge (z auto) erboven blijven. */
+  #shopify-section-{{ section.id }} .tw-navmenu__banner::after,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(transparent 45%, rgba(0, 0, 0, 0.55));
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  /* De extra banner-class in de selector is nodig: de donkere-inhoud-regel
+     van het lichte glas raakt elke span binnen de balk-DOM en wint anders
+     van een losse class (element telt lichter dan een class). */
+  #shopify-section-{{ section.id }} .tw-navmenu__banner .tw-navmenu__banner-eyebrow,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner .tw-navdrawer__banner-eyebrow {
+    font-family: var(--tw-font-body);
+    /* Bijschrift boven de productnaam; op de smalle bannerkolom moet het op
+       één regel passen (merchant 19-08). */
+    font-size: var(--tw-body-xs, 12px);
+    line-height: 16px;
+    white-space: nowrap;
+    font-weight: 500;
+    color: #fff;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__banner .tw-navmenu__banner-heading,
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner .tw-navdrawer__banner-heading {
+    font-family: var(--tw-font-heading);
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: #fff;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__footer {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 32px 24px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__footer-link,
+  #shopify-section-{{ section.id }} .tw-navdrawer__extra {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-body, #141414);
+    text-decoration: none;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navmenu__footer-link:hover,
+  #shopify-section-{{ section.id }} .tw-navdrawer__extra:hover {
+    text-decoration: underline;
+  }
+
+  /* Tussenbreedtes: het paneel wordt door zijn max-width op de balkbreedte
+     begrensd, maar de inhoud stond op vaste ontwerpmaten (kaartkolommen 423,
+     lijst 140, banner 213 — samen 1327). Onder de 1440 paste dat niet en
+     werden lijst en banner weggeknipt of staken ze buiten het paneel.
+     Alleen de kaartzone krimpt mee; lijst en banner houden hun maat. Vanaf
+     1440 is de balk breed genoeg en gelden de vaste maten ongewijzigd. */
+  @media screen and (min-width: 1000px) and (max-width: 1439px) {
+    #shopify-section-{{ section.id }} .mega-menu.tw-navmenu {
+      /* Te hoog voor het venster (één kaartkolom) → in het paneel scrollen;
+         de max-height komt uit theme.css. */
+      overflow: hidden auto;
+    }
+
+    #shopify-section-{{ section.id }} .tw-navmenu__cards {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    #shopify-section-{{ section.id }} .tw-navmenu__cards--grid {
+      grid-template-columns: repeat(2, minmax(0, 423px));
+    }
+
+    #shopify-section-{{ section.id }} .tw-navmenu__card {
+      width: auto;
+      max-width: 423px;
+      min-width: 0;
+    }
+
+    #shopify-section-{{ section.id }} .tw-navmenu__card-info {
+      min-width: 0;
+    }
+  }
+
+  /* Onder de 1280 is de kaartzone naast lijst en banner te smal voor twee
+     kolommen; de kaarten stapelen dan in één kolom. */
+  @media screen and (min-width: 1000px) and (max-width: 1279px) {
+    #shopify-section-{{ section.id }} .tw-navmenu__cards--grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Techweise mobiel menu  — zwevend paneel onder
+     de balk. De drawer zet zelf `--menu-offset-top` op de onderkant van de
+     balk; 8px erbij is de ontwerp-afstand. `::part()` moet het element zelf
+     meeselecteren, anders wint theme.css (zelfde les als de cart-drawer).
+     -------------------------------------------------------------------------- */
+  #shopify-section-{{ section.id }} .tw-navbtn-close {
+    display: none;
+  }
+
+  @media screen and (max-width: 999px) {
+    #shopify-section-{{ section.id }} button[aria-controls="menu-drawer"][aria-expanded="true"] .header__hamburger-icon > img {
+      display: none;
+    }
+
+    #shopify-section-{{ section.id }} button[aria-controls="menu-drawer"][aria-expanded="true"] .tw-navbtn-close {
+      display: flex;
+    }
+
+    /* De drawer wordt binnen de balk gerenderd en de balk is `position:
+       relative` met `backdrop-filter` — absolute positioneert dus tegen de
+       balk zelf. `inset-inline: 0` maakt het paneel exact balkbreed (358 op
+       390, zoals het ontwerp) en `calc(100% + 8px)` legt hem 8px onder de balk.
+       De container is TRANSPARANT en groeit met de inhoud: het witte vlak zit
+       op `.tw-navdrawer__sheet`, dat door de theme-JS sámen met de inhoud
+       infadet — met de achtergrond hier zag je eerst 0,4s een lege witte
+       rechthoek.
+
+       Scrollgedrag (klantmelding 10-08-2026): eerder werd de scroll-lock van
+       het theme voor dit menu opgeheven zodat een paneel dat langer is dan
+       het scherm via de pagina te lezen was, maar daardoor kon je bij een
+       open menu de hele achtergrondpagina doorscrollen. Nu blijft de lock
+       van het theme gewoon actief en scrolt het paneel in zichzelf: de
+       146px in de max-height is de paneel-top in de ruststand op de
+       overlay-pagina's (topbar 38 + framepadding 16 + balk 68 + lucht 8)
+       plus 16px marge onderaan. overscroll-behavior voorkomt dat de scroll
+       aan de randen alsnog naar de pagina doorlekt. */
+    header-menu-drawer.menu-drawer.tw-navdrawer::part(content) {
+      position: absolute;
+      inset-inline: 0;
+      inset-block-start: calc(100% + 8px);
+      width: auto;
+      max-width: none;
+      height: auto;
+      /* --tw-menu-top: gemeten paneel-top bij het openen (script onderin). Met een
+         actiebalk boven de topbar begon het paneel 72px lager en viel de
+         onderkant van het scherm (melding klant 22-09). */
+      max-height: calc(100dvh - var(--tw-menu-top, 130px) - 16px);
+      border-block-start: 0;
+      border-radius: 0;
+      background: transparent;
+      /* hidden, niet visible: naast overflow-y auto zou visible toch als
+         auto rekenen en krijgt de drawer tijdens de panelwissel (het
+         inschuivende paneel staat op translateX(100%)) een horizontale
+         scrollbar. */
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    /* De chatbot-pill prikt met een eigen z-index door de overlay; bij een
+       open menu hoort hij niet in beeld (klantverzoek 05-08-2026).
+       `display`, niet `visibility`: de app zet op de pill zelf weer
+       `visibility: visible`, en dat wint van een hidden op de voorouder. */
+    body:has(#shopify-section-{{ section.id }} header-menu-drawer.tw-navdrawer[open]) twini-chatbot,
+    body:has(#shopify-section-{{ section.id }} header-menu-drawer.tw-navdrawer[open]) .twini-base,
+    body:has(#shopify-section-{{ section.id }} .tw-navmenu[open]) twini-chatbot,
+    body:has(#shopify-section-{{ section.id }} .tw-navmenu[open]) .twini-base {
+      display: none !important;
+    }
+
+    /* De dim komt van de ::before op de sectie-wrapper (zie hierboven); deze
+       part blijft als transparante klikvanger voor klik-buiten-sluiten. De
+       negatieve insets rekken hem vanuit de balk (fixed = balk-relatief door
+       de backdrop-filter) tot exact de schermranden — de balk staat 16px van
+       de randen en 122px onder de schermtop. Verder oprekken (-100vw) laat de
+       vanger voorbij de documentrand steken en dat telt als horizontale
+       overflow, want binnen deze containing block gedraagt fixed zich als
+       absolute. */
+    header-menu-drawer.menu-drawer.tw-navdrawer::part(overlay) {
+      background: transparent;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      inset: -138px -16px -100dvh;
+    }
+  }
+
+  /* De body is een doorgeefluik (theme.css zet er padding en overflow-y: auto
+     op); het vlak, de padding en de indeling zitten op de sheet zodat vlak en
+     inhoud als één element in- en uitfaden. */
+  #shopify-section-{{ section.id }} .tw-navdrawer .menu-drawer__panel-body {
+    padding: 0;
+    overflow: visible;
+  }
+
+  /* `.color-scheme` zet een eigen achtergrond (theme.css:207); de subpanelen
+     dragen die class en kregen zo een vierkant wit vlak ACHTER de sheet — dat
+     nam de afgeronde hoeken weg en schoof als lelijke rechthoek mee bij de
+     panelwissel. Het vlak hoort alleen op de sheet. */
+  #shopify-section-{{ section.id }} .tw-navdrawer .menu-drawer__panel {
+    background: transparent;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__sheet {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 32px;
+    padding: 24px 16px 16px;
+    background: rgb(var(--background));
+    border-radius: var(--tw-radius-lg, 8px);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--tw-font-body);
+    font-size: 20px;
+    line-height: 30px;
+    font-weight: 600;
+    color: var(--tw-text-body, #141414);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__extras {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__secondary {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__secondary a {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-body, #141414);
+    text-decoration: none;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__banner {
+    width: 100%;
+    /* Compacter op mobiel (22-09): met de actiebalk erboven paste het menu
+       niet op een iPhone 13 (538px inhoud in 446px). Lagere kaart en minder
+       lucht tussen de blokken; letters en tikdoelen blijven gelijk. */
+    height: 180px;
+    padding-block-start: 16px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__sheet {
+    gap: 20px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__extras {
+    gap: 12px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-body, #141414);
+    cursor: pointer;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__back svg {
+    transform: scaleX(-1);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__cards {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* Op een echte telefoon oogden de bundelkaarten iets te ver naar rechts
+       (Mehmet 05-11): 4px naar links, breedte blijft gelijk. */
+    margin-inline: -4px 4px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    min-height: 80px;
+    padding: 12px;
+    padding-inline-end: 116px;
+    border-radius: var(--tw-radius-lg, 8px);
+    background: var(--tw-sand-light, #f9f8f6);
+    overflow: hidden;
+    text-decoration: none;
+    color: var(--tw-text-body, #141414);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__card-title {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 600;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__card-desc {
+    font-family: var(--tw-font-body);
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 400;
+    color: rgba(18, 18, 18, 0.6);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+  }
+
+  /* het ontwerp tekent vrijstaande renders met lucht eromheen; de winkel-JPG's zijn
+     strak bijgesneden, waardoor de ontwerp-maat (137x120 met overstek, 302:1544)
+     hier een uitvergrote uitsnede opleverde. Het beeld staat daarom nétjes
+     binnen de kaart, rechts, zoals het ontwerp oogt. */
+  #shopify-section-{{ section.id }} .tw-navdrawer__card-img {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    transform: translateY(-50%);
+    width: 96px;
+    height: 84px;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__group {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__group-title {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-muted, #707070);
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__group ul {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  #shopify-section-{{ section.id }} .tw-navdrawer__group a {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm, 14px);
+    line-height: 20px;
+    font-weight: 500;
+    color: var(--tw-text-body, #141414);
+    text-decoration: none;
+  }
 </style>
 
 <height-observer variable="header">
-  <x-header class="header color-scheme color-scheme--{{ section.settings.color_scheme.id }}" {% if section.settings.hide_on_scroll %}hide-on-scroll{% endif %}>
+  <div class="tw-navbar-frame">
+  <x-header class="header tw-navbar-bar color-scheme color-scheme--{{ section.settings.color_scheme.id }}" {% if section.settings.hide_on_scroll %}hide-on-scroll{% endif %}>
+    {%- if tw_bm_navbar -%}
+      <span class="tw-bm-glow" aria-hidden="true"></span>
+    {%- endif -%}
     {%- comment -%}
     --------------------------------------------------------------------------------------------------------------------
     LOGO AREA
@@ -129,17 +1201,22 @@
           {{- section.settings.transparent_logo | image_url: width: section.settings.transparent_logo.width | image_tag: sizes: sizes, widths: widths, class: 'header__logo-image header__logo-image--transparent' -}}
         {%- endif -%}
       {%- else -%}
-        <p class="header__logo-text heading">{{ shop.name }}</p>
+        {%- comment -%}
+          Techweise/het ontwerp (01-08-2026): fall back to the brand asset (matching
+          tw-header.liquid's logo_fallback pattern) instead of a plain-text shop
+          name, so the navbar keeps the het ontwerp look before a logo is picked.
+        {%- endcomment -%}
+        {%- assign tw_logo_fallback = section.settings.logo_fallback | default: 'tw-brand-logo.svg' -%}
+        <span class="sr-only">{{ shop.name }}</span>
+        <img src="{{ tw_logo_fallback | asset_url }}" width="179" height="15" alt="{{ shop.name | escape }}" class="header__logo-image" loading="eager" fetchpriority="high" decoding="async">
       {%- endif -%}
     {%- endcapture -%}
 
-    {%- if request.page_type == 'index' -%}
-      <h1 class="header__logo">
-        <a href="{{ routes.root_url }}">{{ logo_content }}</a>
-      </h1>
-    {% else %}
-      <a href="{{ routes.root_url }}" class="header__logo">{{ logo_content }}</a>
-    {% endif %}
+    {%- comment -%}
+      Ook op de homepage geen <h1> om het logo: de hero draagt daar al de
+      paginakop en twee h1's op een pagina is rommelige opbouw (audit 20-08).
+    {%- endcomment -%}
+    <a href="{{ routes.root_url }}" class="header__logo">{{ logo_content }}</a>
 
     {%- comment -%}
     --------------------------------------------------------------------------------------------------------------------
@@ -150,7 +1227,13 @@
     {%- assign menu = section.settings.menu -%}
     {%- assign sidebar_menu = section.settings.sidebar_menu -%}
 
-    {%- if menu.links.size > 0 or sidebar_menu.links.size > 0 -%}
+    {%- comment -%}
+      De winkel heeft geen linklist met de structuur van het ontwerp, dus de
+      topnav wordt rechtstreeks uit de mega_menu-blocks opgebouwd: elk block
+      met een menu-item en een gevulde `techweise_top_url` is een menu-item,
+      in blokvolgorde. Zelfde patroon als `fallback_links` in de footer.
+    {%- endcomment -%}
+
       {%- liquid
         assign primary_nav_extra_classes = ''
 
@@ -174,23 +1257,32 @@
           <span class="sr-only">{{ 'header.general.menu' | t }}</span>
 
           <div class="h-stack gap-3" aria-hidden="true">
-            <div class="header__hamburger">
-              <span></span>
-              <span></span>
-            </div>
+            <span class="header__hamburger-icon">
+              <img src="{{ 'tw-header-menu.svg' | asset_url }}" width="17" height="12" alt="" loading="eager" decoding="async">
+                {%- comment -%} het ontwerp: open menu = kruis op de plek van de hamburger. {%- endcomment -%}
+                <span class="tw-navbtn-close">{%- render 'icon' with 'close', width: 16 -%}</span>
+            </span>
 
-            <span class="subheading md-max:hidden">Menu</span>
+            <span class="subheading md-max:hidden">{{ 'header.general.menu' | t }}</span>
           </div>
         </button>
 
         {%- if section.settings.mobile_layout == 'logo_center_navigation_split' -%}
           <a href="{{ routes.search_url }}" class="header__search-link tap-area md:hidden" aria-controls="search-drawer">
             <span class="sr-only">{{ 'header.general.search' | t }}</span>
-            {%- render 'icon' with 'search', mobile_width: 16, width: section.settings.desktop_icon_size -%}
+            <span class="header__icon-visual">
+              <img src="{{ 'tw-header-search.svg' | asset_url }}" width="17" height="17" alt="" loading="eager" decoding="async">
+            </span>
           </a>
         {%- endif -%}
 
-        {%- if menu.links.size > 0 and section.settings.desktop_layout != 'drawer' -%}
+        {%- liquid
+          assign toon_topnav = false
+          if section.settings.desktop_layout != 'drawer'
+            assign toon_topnav = true
+          endif
+        -%}
+        {%- if toon_topnav -%}
           <ul class="contents unstyled-list md-max:hidden">
             {%- if open_dropdown_menu_in_sidebar -%}
               <li class="contents">
@@ -205,77 +1297,41 @@
               </li>
             {%- endif -%}
 
-            {%- for link in menu.links -%}
-              {% liquid
-                assign link_title_downcase = link.title | strip | downcase
-                assign mega_menu_block = ''
-
-                for block in section.blocks
-                  assign menu_item_downcase = block.settings.menu_item | strip | downcase
-
-                  if menu_item_downcase == link_title_downcase
-                    assign mega_menu_block = block
-                    break
-                  endif
-
-                endfor
-              %}
-
-              <li>
-                {%- liquid
-                  assign has_dropdown_menu = false
-                  assign menu_id = 'header-menu-dropdown-' | append: forloop.index
-                  
-                  if link.levels > 0 or mega_menu_block != ''
-                    assign has_dropdown_menu = true
-                  endif
-                -%}
-
-                <a href="{{ link.url }}" class="block subheading link-reversed" {% if link.current %}aria-current="page"{% endif %} {% if open_dropdown_menu_in_sidebar and has_dropdown_menu %}aria-expanded="false" aria-controls="menu-dropdown-sidebar" data-link-position="{{ forloop.index }}"{% elsif has_dropdown_menu %}aria-expanded="false" aria-controls="{{ menu_id }}" {% if section.settings.menu_open_trigger == 'hover' %}data-open-on-hover{% endif %}{% endif %}>
-                  {{- link.title -}}
-                </a>
-
-                {%- if has_dropdown_menu and open_dropdown_menu_in_sidebar == false -%}
-                  {%- if mega_menu_block == '' -%}
-                    <header-dropdown-menu class="header__dropdown-menu color-scheme color-scheme--{{ section.settings.color_scheme.id }}" id="{{ menu_id }}">
-                      <ul class="unstyled-list">
-                        {%- for sub_link in link.links -%}
-                          {%- assign sub_menu_id = menu_id | append: '-' | append: forloop.index -%}
-
-                          <li>
-                            <a href="{{ sub_link.url }}" class="subheading link-faded-reverse" {% if sub_link.current %}aria-current="page"{% endif %} {% if sub_link.levels > 0 %}aria-expanded="false" aria-controls="{{ sub_menu_id }}" {% if section.settings.menu_open_trigger == 'hover' %}data-open-on-hover{% endif %}{% endif %}>
-                              {{- sub_link.title -}}
-
-                              {%- if sub_link.levels > 0 -%}
-                                {%- render 'icon' with 'chevron-right', direction_aware: true -%}
-                              {%- endif -%}
-                            </a>
-
-                            {%- if sub_link.levels > 0 -%}
-                              <header-dropdown-menu class="header__dropdown-menu color-scheme color-scheme--{{ section.settings.color_scheme.id }}" id="{{ sub_menu_id }}">
-                                <ul class="unstyled-list">
-                                  {%- for sub_sub_link in sub_link.links -%}
-                                    <li>
-                                      <a href="{{ sub_sub_link.url }}" class="subheading link-faded-reverse" {% if sub_sub_link.current %}aria-current="page"{% endif %}>{{ sub_sub_link.title }}</a>
-                                    </li>
-                                  {%- endfor -%}
-                                </ul>
-                              </header-dropdown-menu>
-                            {%- endif -%}
-                          </li>
-                        {%- endfor -%}
-                      </ul>
-                    </header-dropdown-menu>
-                  {%- else -%}
-                    {%- render 'mega-menu', link: link, color_scheme: section.settings.color_scheme, id: menu_id, block: mega_menu_block -%}
-                  {%- endif -%}
+              {%- assign tw_nav_index = 0 -%}
+              {%- for block in section.blocks -%}
+                {%- if block.type == 'mega_menu' and block.settings.techweise_top_url != blank and block.settings.menu_item != blank -%}
+                  {%- assign tw_nav_index = tw_nav_index | plus: 1 -%}
+                  {%- assign menu_id = 'header-menu-dropdown-' | append: tw_nav_index -%}
+                  <li>
+                    {%- if block.settings.techweise_alleen_link -%}
+                    <a href="{% render 'tw-localize-url', url: block.settings.techweise_top_url %}" class="block subheading link-reversed" {{ block.shopify_attributes }}>{{- block.settings.menu_item -}}</a>
+                    {%- else -%}
+                    <a href="{% render 'tw-localize-url', url: block.settings.techweise_top_url %}" class="block subheading link-reversed" aria-expanded="false" aria-controls="{{ menu_id }}" {% if section.settings.menu_open_trigger == 'hover' %}data-open-on-hover{% endif %}>
+                      {{- block.settings.menu_item -}}
+                      <span class="header__menu-chevron" aria-hidden="true">
+                        <img src="{{ 'tw-header-chevron-down.svg' | asset_url }}" width="10" height="6" alt="" loading="eager" decoding="async">
+                      </span>
+                    </a>
+                    {%- render 'mega-menu', color_scheme: section.settings.color_scheme, id: menu_id, block: block -%}
+                    {%- endif -%}
+                  </li>
                 {%- endif -%}
-              </li>
-            {%- endfor -%}
+              {%- endfor -%}
+              {%- comment -%}
+                Black Month: extra menu-item naar de dealpagina (call 28-10:
+                "Black Month deals in het menu"), alleen binnen de campagne.
+                Label en link in de thema-instellingen; link leeg = geen item.
+              {%- endcomment -%}
+              {%- if tw_camp_bm and settings.tw_bm_menu_url != blank -%}
+                <li>
+                  <a href="{% render 'tw-localize-url', url: settings.tw_bm_menu_url %}" class="block subheading link-reversed tw-bm-navdeal">
+                    {{- settings.tw_bm_menu_label | default: 'Black Month deals' -}}
+                  </a>
+                </li>
+              {%- endif -%}
           </ul>
         {%- endif -%}
       </nav>
-    {%- endif -%}
 
     {%- comment -%}
     --------------------------------------------------------------------------------------------------------------------
@@ -284,48 +1340,17 @@
     {%- endcomment -%}
 
     <nav class="header__secondary-nav" aria-label="{{ 'header.general.secondary_navigation' | t | escape }}">
-      <!-- TrustBox widget - Micro Star -->
-      {% if template.name  == 'index' or template.name == 'collection' %}
-        <div class="custom-header-tp-wdgt hide-sticky">
-          <a href="https://nl.trustpilot.com/review/techweise.com?utm_medium=Trustbox&utm_source=EmailNewsletter1">
-            <svg width="256" height="26" viewBox="0 0 256 26" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <text x="0" y="18" fill="currentColor" font-size="20" style="font-size: 12px;font-weight: bold;">{{ 'header.general.trustpilot' | t }}</text>
-              <rect width="20" height="20" transform="translate(63.5 3)" fill="#219653"></rect>
-              <path d="M73.5 16.6761L76.5417 15.8616L77.8125 20L73.5 16.6761ZM80.5 11.327H75.1458L73.5 6L71.8542 11.327H66.5L70.8333 14.6289L69.1875 19.956L73.5208 16.6541L76.1875 14.6289L80.5 11.327Z" fill="white"></path>
-              <rect width="20" height="20" transform="translate(85.5 3)" fill="#219653"></rect>
-              <path d="M95.5 16.6761L98.5417 15.8616L99.8125 20L95.5 16.6761ZM102.5 11.327H97.1458L95.5 6L93.8542 11.327H88.5L92.8333 14.6289L91.1875 19.956L95.5208 16.6541L98.1875 14.6289L102.5 11.327Z" fill="white"></path>
-              <rect width="20" height="20" transform="translate(107.5 3)" fill="#219653"></rect>
-              <path d="M117.5 16.6761L120.542 15.8616L121.813 20L117.5 16.6761ZM124.5 11.327H119.146L117.5 6L115.854 11.327H110.5L114.833 14.6289L113.187 19.956L117.521 16.6541L120.187 14.6289L124.5 11.327Z" fill="white"></path>
-              <rect width="20" height="20" transform="translate(129.5 3)" fill="#219653"></rect>
-              <path d="M139.5 16.6761L142.542 15.8616L143.813 20L139.5 16.6761ZM146.5 11.327H141.146L139.5 6L137.854 11.327H132.5L136.833 14.6289L135.187 19.956L139.521 16.6541L142.187 14.6289L146.5 11.327Z" fill="white"></path>
-              <rect width="20" height="20" transform="translate(151.5 3)" fill="#219653"></rect>
-              <path d="M161.5 16.6761L164.542 15.8616L165.813 20L161.5 16.6761ZM168.5 11.327H163.146L161.5 6L159.854 11.327H154.5L158.833 14.6289L157.187 19.956L161.521 16.6541L164.187 14.6289L168.5 11.327Z" fill="white"></path>
-              <path d="M191.5 16.4792L194.542 15.7083L195.813 19.625L191.5 16.4792ZM198.5 11.4167H193.146L191.5 6.375L189.854 11.4167H184.5L188.833 14.5417L187.187 19.5833L191.521 16.4583L194.187 14.5417L198.5 11.4167Z" fill="#219653"></path>
-              <path d="M207.076 8.46875V17H205.324V8.46875H207.076ZM209.701 8.46875V9.8457H202.74V8.46875H209.701ZM211.875 12.043V17H210.188V10.6602H211.775L211.875 12.043ZM213.785 10.6191L213.756 12.1836C213.674 12.1719 213.574 12.1621 213.457 12.1543C213.344 12.1426 213.24 12.1367 213.146 12.1367C212.908 12.1367 212.701 12.168 212.525 12.2305C212.354 12.2891 212.209 12.377 212.092 12.4941C211.979 12.6113 211.893 12.7539 211.834 12.9219C211.779 13.0898 211.748 13.2812 211.74 13.4961L211.4 13.3906C211.4 12.9805 211.441 12.6035 211.523 12.2598C211.605 11.9121 211.725 11.6094 211.881 11.3516C212.041 11.0938 212.236 10.8945 212.467 10.7539C212.697 10.6133 212.961 10.543 213.258 10.543C213.352 10.543 213.447 10.5508 213.545 10.5664C213.643 10.5781 213.723 10.5957 213.785 10.6191ZM218.332 15.4824V10.6602H220.02V17H218.432L218.332 15.4824ZM218.52 14.1816L219.018 14.1699C219.018 14.5918 218.969 14.9844 218.871 15.3477C218.773 15.707 218.627 16.0195 218.432 16.2852C218.236 16.5469 217.99 16.752 217.693 16.9004C217.396 17.0449 217.047 17.1172 216.645 17.1172C216.336 17.1172 216.051 17.0742 215.789 16.9883C215.531 16.8984 215.309 16.7598 215.121 16.5723C214.938 16.3809 214.793 16.1367 214.688 15.8398C214.586 15.5391 214.535 15.1777 214.535 14.7559V10.6602H216.223V14.7676C216.223 14.9551 216.244 15.1133 216.287 15.2422C216.334 15.3711 216.398 15.4766 216.48 15.5586C216.562 15.6406 216.658 15.6992 216.768 15.7344C216.881 15.7695 217.006 15.7871 217.143 15.7871C217.49 15.7871 217.764 15.7168 217.963 15.5762C218.166 15.4355 218.309 15.2441 218.391 15.002C218.477 14.7559 218.52 14.4824 218.52 14.1816ZM224.736 15.248C224.736 15.127 224.701 15.0176 224.631 14.9199C224.561 14.8223 224.43 14.7324 224.238 14.6504C224.051 14.5645 223.779 14.4863 223.424 14.416C223.104 14.3457 222.805 14.2578 222.527 14.1523C222.254 14.043 222.016 13.9121 221.812 13.7598C221.613 13.6074 221.457 13.4277 221.344 13.2207C221.23 13.0098 221.174 12.7695 221.174 12.5C221.174 12.2344 221.23 11.9844 221.344 11.75C221.461 11.5156 221.627 11.3086 221.842 11.1289C222.061 10.9453 222.326 10.8027 222.639 10.7012C222.955 10.5957 223.311 10.543 223.705 10.543C224.256 10.543 224.729 10.6309 225.123 10.8066C225.521 10.9824 225.826 11.2246 226.037 11.5332C226.252 11.8379 226.359 12.1855 226.359 12.5762H224.672C224.672 12.4121 224.637 12.2656 224.566 12.1367C224.5 12.0039 224.395 11.9004 224.25 11.8262C224.109 11.748 223.926 11.709 223.699 11.709C223.512 11.709 223.35 11.7422 223.213 11.8086C223.076 11.8711 222.971 11.957 222.896 12.0664C222.826 12.1719 222.791 12.2891 222.791 12.418C222.791 12.5156 222.811 12.6035 222.85 12.6816C222.893 12.7559 222.961 12.8242 223.055 12.8867C223.148 12.9492 223.27 13.0078 223.418 13.0625C223.57 13.1133 223.758 13.1602 223.98 13.2031C224.438 13.2969 224.846 13.4199 225.205 13.5723C225.564 13.7207 225.85 13.9238 226.061 14.1816C226.271 14.4355 226.377 14.7695 226.377 15.1836C226.377 15.4648 226.314 15.7227 226.189 15.957C226.064 16.1914 225.885 16.3965 225.65 16.5723C225.416 16.7441 225.135 16.8789 224.807 16.9766C224.482 17.0703 224.117 17.1172 223.711 17.1172C223.121 17.1172 222.621 17.0117 222.211 16.8008C221.805 16.5898 221.496 16.3223 221.285 15.998C221.078 15.6699 220.975 15.334 220.975 14.9902H222.574C222.582 15.2207 222.641 15.4062 222.75 15.5469C222.863 15.6875 223.006 15.7891 223.178 15.8516C223.354 15.9141 223.543 15.9453 223.746 15.9453C223.965 15.9453 224.146 15.916 224.291 15.8574C224.436 15.7949 224.545 15.7129 224.619 15.6113C224.697 15.5059 224.736 15.3848 224.736 15.248ZM230.578 10.6602V11.8555H226.887V10.6602H230.578ZM227.801 9.0957H229.488V15.0898C229.488 15.2734 229.512 15.4141 229.559 15.5117C229.609 15.6094 229.684 15.6777 229.781 15.7168C229.879 15.752 230.002 15.7695 230.15 15.7695C230.256 15.7695 230.35 15.7656 230.432 15.7578C230.518 15.7461 230.59 15.7344 230.648 15.7227L230.654 16.9648C230.51 17.0117 230.354 17.0488 230.186 17.0762C230.018 17.1035 229.832 17.1172 229.629 17.1172C229.258 17.1172 228.934 17.0566 228.656 16.9355C228.383 16.8105 228.172 16.6113 228.023 16.3379C227.875 16.0645 227.801 15.7051 227.801 15.2598V9.0957ZM233.227 11.8789V19.4375H231.539V10.6602H233.104L233.227 11.8789ZM237.24 13.7598V13.8828C237.24 14.3438 237.186 14.7715 237.076 15.166C236.971 15.5605 236.814 15.9043 236.607 16.1973C236.4 16.4863 236.143 16.7129 235.834 16.877C235.529 17.0371 235.178 17.1172 234.779 17.1172C234.393 17.1172 234.057 17.0391 233.771 16.8828C233.486 16.7266 233.246 16.5078 233.051 16.2266C232.859 15.9414 232.705 15.6113 232.588 15.2363C232.471 14.8613 232.381 14.459 232.318 14.0293V13.707C232.381 13.2461 232.471 12.8242 232.588 12.4414C232.705 12.0547 232.859 11.7207 233.051 11.4395C233.246 11.1543 233.484 10.9336 233.766 10.7773C234.051 10.6211 234.385 10.543 234.768 10.543C235.17 10.543 235.523 10.6191 235.828 10.7715C236.137 10.9238 236.395 11.1426 236.602 11.4277C236.812 11.7129 236.971 12.0527 237.076 12.4473C237.186 12.8418 237.24 13.2793 237.24 13.7598ZM235.547 13.8828V13.7598C235.547 13.4902 235.523 13.2422 235.477 13.0156C235.434 12.7852 235.363 12.584 235.266 12.4121C235.172 12.2402 235.047 12.1074 234.891 12.0137C234.738 11.916 234.553 11.8672 234.334 11.8672C234.104 11.8672 233.906 11.9043 233.742 11.9785C233.582 12.0527 233.451 12.1602 233.35 12.3008C233.248 12.4414 233.172 12.6094 233.121 12.8047C233.07 13 233.039 13.2207 233.027 13.4668V14.2812C233.047 14.5703 233.102 14.8301 233.191 15.0605C233.281 15.2871 233.42 15.4668 233.607 15.5996C233.795 15.7324 234.041 15.7988 234.346 15.7988C234.568 15.7988 234.756 15.75 234.908 15.6523C235.061 15.5508 235.184 15.4121 235.277 15.2363C235.375 15.0605 235.443 14.8574 235.482 14.627C235.525 14.3965 235.547 14.1484 235.547 13.8828ZM240.07 10.6602V17H238.377V10.6602H240.07ZM238.271 9.00781C238.271 8.76172 238.357 8.55859 238.529 8.39844C238.701 8.23828 238.932 8.1582 239.221 8.1582C239.506 8.1582 239.734 8.23828 239.906 8.39844C240.082 8.55859 240.17 8.76172 240.17 9.00781C240.17 9.25391 240.082 9.45703 239.906 9.61719C239.734 9.77734 239.506 9.85742 239.221 9.85742C238.932 9.85742 238.701 9.77734 238.529 9.61719C238.357 9.45703 238.271 9.25391 238.271 9.00781ZM243.246 8V17H241.553V8H243.246ZM244.371 13.8945V13.7715C244.371 13.3066 244.438 12.8789 244.57 12.4883C244.703 12.0938 244.896 11.752 245.15 11.4629C245.404 11.1738 245.717 10.9492 246.088 10.7891C246.459 10.625 246.885 10.543 247.365 10.543C247.846 10.543 248.273 10.625 248.648 10.7891C249.023 10.9492 249.338 11.1738 249.592 11.4629C249.85 11.752 250.045 12.0938 250.178 12.4883C250.311 12.8789 250.377 13.3066 250.377 13.7715V13.8945C250.377 14.3555 250.311 14.7832 250.178 15.1777C250.045 15.5684 249.85 15.9102 249.592 16.2031C249.338 16.4922 249.025 16.7168 248.654 16.877C248.283 17.0371 247.857 17.1172 247.377 17.1172C246.896 17.1172 246.469 17.0371 246.094 16.877C245.723 16.7168 245.408 16.4922 245.15 16.2031C244.896 15.9102 244.703 15.5684 244.57 15.1777C244.438 14.7832 244.371 14.3555 244.371 13.8945ZM246.059 13.7715V13.8945C246.059 14.1602 246.082 14.4082 246.129 14.6387C246.176 14.8691 246.25 15.0723 246.352 15.248C246.457 15.4199 246.594 15.5547 246.762 15.6523C246.93 15.75 247.135 15.7988 247.377 15.7988C247.611 15.7988 247.812 15.75 247.98 15.6523C248.148 15.5547 248.283 15.4199 248.385 15.248C248.486 15.0723 248.561 14.8691 248.607 14.6387C248.658 14.4082 248.684 14.1602 248.684 13.8945V13.7715C248.684 13.5137 248.658 13.2715 248.607 13.0449C248.561 12.8145 248.484 12.6113 248.379 12.4355C248.277 12.2559 248.143 12.1152 247.975 12.0137C247.807 11.9121 247.604 11.8613 247.365 11.8613C247.127 11.8613 246.924 11.9121 246.756 12.0137C246.592 12.1152 246.457 12.2559 246.352 12.4355C246.25 12.6113 246.176 12.8145 246.129 13.0449C246.082 13.2715 246.059 13.5137 246.059 13.7715ZM254.52 10.6602V11.8555H250.828V10.6602H254.52ZM251.742 9.0957H253.43V15.0898C253.43 15.2734 253.453 15.4141 253.5 15.5117C253.551 15.6094 253.625 15.6777 253.723 15.7168C253.82 15.752 253.943 15.7695 254.092 15.7695C254.197 15.7695 254.291 15.7656 254.373 15.7578C254.459 15.7461 254.531 15.7344 254.59 15.7227L254.596 16.9648C254.451 17.0117 254.295 17.0488 254.127 17.0762C253.959 17.1035 253.773 17.1172 253.57 17.1172C253.199 17.1172 252.875 17.0566 252.598 16.9355C252.324 16.8105 252.113 16.6113 251.965 16.3379C251.816 16.0645 251.742 15.7051 251.742 15.2598V9.0957Z" fill="currentColor"></path>
-            </svg>
+      {%- if section.settings.show_trustpilot -%}
+        <div class="header__trustpilot-wrap">
+          <a href="https://nl.trustpilot.com/review/techweise.com?utm_medium=Trustbox&utm_source=EmailNewsletter1" class="header__trustpilot-link">
+            {%- comment -%}
+              De balk is in elke staat donker (vol Tech Blue, transparant boven
+              een hero, of glas na scroll), dus altijd het witte woordmerk.
+            {%- endcomment -%}
+            {%- render 'tw-trustpilot', label: section.settings.trustpilot_label, rating: section.settings.trustpilot_rating, logo_asset: 'tw-trustpilot-logo.svg' -%}
           </a>
         </div>
-      {% endif %}
-      <div class="custom-header-tp-wdgt show-sticky">
-        <a href="https://nl.trustpilot.com/review/techweise.com?utm_medium=Trustbox&utm_source=EmailNewsletter1">
-          <svg width="256" height="26" viewBox="0 0 256 26" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <text x="0" y="18" fill="currentColor" font-size="20" style="font-size: 12px;font-weight: bold;">{{ 'header.general.trustpilot' | t }}</text>
-            <rect width="20" height="20" transform="translate(63.5 3)" fill="#219653"></rect>
-            <path d="M73.5 16.6761L76.5417 15.8616L77.8125 20L73.5 16.6761ZM80.5 11.327H75.1458L73.5 6L71.8542 11.327H66.5L70.8333 14.6289L69.1875 19.956L73.5208 16.6541L76.1875 14.6289L80.5 11.327Z" fill="white"></path>
-            <rect width="20" height="20" transform="translate(85.5 3)" fill="#219653"></rect>
-            <path d="M95.5 16.6761L98.5417 15.8616L99.8125 20L95.5 16.6761ZM102.5 11.327H97.1458L95.5 6L93.8542 11.327H88.5L92.8333 14.6289L91.1875 19.956L95.5208 16.6541L98.1875 14.6289L102.5 11.327Z" fill="white"></path>
-            <rect width="20" height="20" transform="translate(107.5 3)" fill="#219653"></rect>
-            <path d="M117.5 16.6761L120.542 15.8616L121.813 20L117.5 16.6761ZM124.5 11.327H119.146L117.5 6L115.854 11.327H110.5L114.833 14.6289L113.187 19.956L117.521 16.6541L120.187 14.6289L124.5 11.327Z" fill="white"></path>
-            <rect width="20" height="20" transform="translate(129.5 3)" fill="#219653"></rect>
-            <path d="M139.5 16.6761L142.542 15.8616L143.813 20L139.5 16.6761ZM146.5 11.327H141.146L139.5 6L137.854 11.327H132.5L136.833 14.6289L135.187 19.956L139.521 16.6541L142.187 14.6289L146.5 11.327Z" fill="white"></path>
-            <rect width="20" height="20" transform="translate(151.5 3)" fill="#219653"></rect>
-            <path d="M161.5 16.6761L164.542 15.8616L165.813 20L161.5 16.6761ZM168.5 11.327H163.146L161.5 6L159.854 11.327H154.5L158.833 14.6289L157.187 19.956L161.521 16.6541L164.187 14.6289L168.5 11.327Z" fill="white"></path>
-            <path d="M191.5 16.4792L194.542 15.7083L195.813 19.625L191.5 16.4792ZM198.5 11.4167H193.146L191.5 6.375L189.854 11.4167H184.5L188.833 14.5417L187.187 19.5833L191.521 16.4583L194.187 14.5417L198.5 11.4167Z" fill="#219653"></path>
-            <path d="M207.076 8.46875V17H205.324V8.46875H207.076ZM209.701 8.46875V9.8457H202.74V8.46875H209.701ZM211.875 12.043V17H210.188V10.6602H211.775L211.875 12.043ZM213.785 10.6191L213.756 12.1836C213.674 12.1719 213.574 12.1621 213.457 12.1543C213.344 12.1426 213.24 12.1367 213.146 12.1367C212.908 12.1367 212.701 12.168 212.525 12.2305C212.354 12.2891 212.209 12.377 212.092 12.4941C211.979 12.6113 211.893 12.7539 211.834 12.9219C211.779 13.0898 211.748 13.2812 211.74 13.4961L211.4 13.3906C211.4 12.9805 211.441 12.6035 211.523 12.2598C211.605 11.9121 211.725 11.6094 211.881 11.3516C212.041 11.0938 212.236 10.8945 212.467 10.7539C212.697 10.6133 212.961 10.543 213.258 10.543C213.352 10.543 213.447 10.5508 213.545 10.5664C213.643 10.5781 213.723 10.5957 213.785 10.6191ZM218.332 15.4824V10.6602H220.02V17H218.432L218.332 15.4824ZM218.52 14.1816L219.018 14.1699C219.018 14.5918 218.969 14.9844 218.871 15.3477C218.773 15.707 218.627 16.0195 218.432 16.2852C218.236 16.5469 217.99 16.752 217.693 16.9004C217.396 17.0449 217.047 17.1172 216.645 17.1172C216.336 17.1172 216.051 17.0742 215.789 16.9883C215.531 16.8984 215.309 16.7598 215.121 16.5723C214.938 16.3809 214.793 16.1367 214.688 15.8398C214.586 15.5391 214.535 15.1777 214.535 14.7559V10.6602H216.223V14.7676C216.223 14.9551 216.244 15.1133 216.287 15.2422C216.334 15.3711 216.398 15.4766 216.48 15.5586C216.562 15.6406 216.658 15.6992 216.768 15.7344C216.881 15.7695 217.006 15.7871 217.143 15.7871C217.49 15.7871 217.764 15.7168 217.963 15.5762C218.166 15.4355 218.309 15.2441 218.391 15.002C218.477 14.7559 218.52 14.4824 218.52 14.1816ZM224.736 15.248C224.736 15.127 224.701 15.0176 224.631 14.9199C224.561 14.8223 224.43 14.7324 224.238 14.6504C224.051 14.5645 223.779 14.4863 223.424 14.416C223.104 14.3457 222.805 14.2578 222.527 14.1523C222.254 14.043 222.016 13.9121 221.812 13.7598C221.613 13.6074 221.457 13.4277 221.344 13.2207C221.23 13.0098 221.174 12.7695 221.174 12.5C221.174 12.2344 221.23 11.9844 221.344 11.75C221.461 11.5156 221.627 11.3086 221.842 11.1289C222.061 10.9453 222.326 10.8027 222.639 10.7012C222.955 10.5957 223.311 10.543 223.705 10.543C224.256 10.543 224.729 10.6309 225.123 10.8066C225.521 10.9824 225.826 11.2246 226.037 11.5332C226.252 11.8379 226.359 12.1855 226.359 12.5762H224.672C224.672 12.4121 224.637 12.2656 224.566 12.1367C224.5 12.0039 224.395 11.9004 224.25 11.8262C224.109 11.748 223.926 11.709 223.699 11.709C223.512 11.709 223.35 11.7422 223.213 11.8086C223.076 11.8711 222.971 11.957 222.896 12.0664C222.826 12.1719 222.791 12.2891 222.791 12.418C222.791 12.5156 222.811 12.6035 222.85 12.6816C222.893 12.7559 222.961 12.8242 223.055 12.8867C223.148 12.9492 223.27 13.0078 223.418 13.0625C223.57 13.1133 223.758 13.1602 223.98 13.2031C224.438 13.2969 224.846 13.4199 225.205 13.5723C225.564 13.7207 225.85 13.9238 226.061 14.1816C226.271 14.4355 226.377 14.7695 226.377 15.1836C226.377 15.4648 226.314 15.7227 226.189 15.957C226.064 16.1914 225.885 16.3965 225.65 16.5723C225.416 16.7441 225.135 16.8789 224.807 16.9766C224.482 17.0703 224.117 17.1172 223.711 17.1172C223.121 17.1172 222.621 17.0117 222.211 16.8008C221.805 16.5898 221.496 16.3223 221.285 15.998C221.078 15.6699 220.975 15.334 220.975 14.9902H222.574C222.582 15.2207 222.641 15.4062 222.75 15.5469C222.863 15.6875 223.006 15.7891 223.178 15.8516C223.354 15.9141 223.543 15.9453 223.746 15.9453C223.965 15.9453 224.146 15.916 224.291 15.8574C224.436 15.7949 224.545 15.7129 224.619 15.6113C224.697 15.5059 224.736 15.3848 224.736 15.248ZM230.578 10.6602V11.8555H226.887V10.6602H230.578ZM227.801 9.0957H229.488V15.0898C229.488 15.2734 229.512 15.4141 229.559 15.5117C229.609 15.6094 229.684 15.6777 229.781 15.7168C229.879 15.752 230.002 15.7695 230.15 15.7695C230.256 15.7695 230.35 15.7656 230.432 15.7578C230.518 15.7461 230.59 15.7344 230.648 15.7227L230.654 16.9648C230.51 17.0117 230.354 17.0488 230.186 17.0762C230.018 17.1035 229.832 17.1172 229.629 17.1172C229.258 17.1172 228.934 17.0566 228.656 16.9355C228.383 16.8105 228.172 16.6113 228.023 16.3379C227.875 16.0645 227.801 15.7051 227.801 15.2598V9.0957ZM233.227 11.8789V19.4375H231.539V10.6602H233.104L233.227 11.8789ZM237.24 13.7598V13.8828C237.24 14.3438 237.186 14.7715 237.076 15.166C236.971 15.5605 236.814 15.9043 236.607 16.1973C236.4 16.4863 236.143 16.7129 235.834 16.877C235.529 17.0371 235.178 17.1172 234.779 17.1172C234.393 17.1172 234.057 17.0391 233.771 16.8828C233.486 16.7266 233.246 16.5078 233.051 16.2266C232.859 15.9414 232.705 15.6113 232.588 15.2363C232.471 14.8613 232.381 14.459 232.318 14.0293V13.707C232.381 13.2461 232.471 12.8242 232.588 12.4414C232.705 12.0547 232.859 11.7207 233.051 11.4395C233.246 11.1543 233.484 10.9336 233.766 10.7773C234.051 10.6211 234.385 10.543 234.768 10.543C235.17 10.543 235.523 10.6191 235.828 10.7715C236.137 10.9238 236.395 11.1426 236.602 11.4277C236.812 11.7129 236.971 12.0527 237.076 12.4473C237.186 12.8418 237.24 13.2793 237.24 13.7598ZM235.547 13.8828V13.7598C235.547 13.4902 235.523 13.2422 235.477 13.0156C235.434 12.7852 235.363 12.584 235.266 12.4121C235.172 12.2402 235.047 12.1074 234.891 12.0137C234.738 11.916 234.553 11.8672 234.334 11.8672C234.104 11.8672 233.906 11.9043 233.742 11.9785C233.582 12.0527 233.451 12.1602 233.35 12.3008C233.248 12.4414 233.172 12.6094 233.121 12.8047C233.07 13 233.039 13.2207 233.027 13.4668V14.2812C233.047 14.5703 233.102 14.8301 233.191 15.0605C233.281 15.2871 233.42 15.4668 233.607 15.5996C233.795 15.7324 234.041 15.7988 234.346 15.7988C234.568 15.7988 234.756 15.75 234.908 15.6523C235.061 15.5508 235.184 15.4121 235.277 15.2363C235.375 15.0605 235.443 14.8574 235.482 14.627C235.525 14.3965 235.547 14.1484 235.547 13.8828ZM240.07 10.6602V17H238.377V10.6602H240.07ZM238.271 9.00781C238.271 8.76172 238.357 8.55859 238.529 8.39844C238.701 8.23828 238.932 8.1582 239.221 8.1582C239.506 8.1582 239.734 8.23828 239.906 8.39844C240.082 8.55859 240.17 8.76172 240.17 9.00781C240.17 9.25391 240.082 9.45703 239.906 9.61719C239.734 9.77734 239.506 9.85742 239.221 9.85742C238.932 9.85742 238.701 9.77734 238.529 9.61719C238.357 9.45703 238.271 9.25391 238.271 9.00781ZM243.246 8V17H241.553V8H243.246ZM244.371 13.8945V13.7715C244.371 13.3066 244.438 12.8789 244.57 12.4883C244.703 12.0938 244.896 11.752 245.15 11.4629C245.404 11.1738 245.717 10.9492 246.088 10.7891C246.459 10.625 246.885 10.543 247.365 10.543C247.846 10.543 248.273 10.625 248.648 10.7891C249.023 10.9492 249.338 11.1738 249.592 11.4629C249.85 11.752 250.045 12.0938 250.178 12.4883C250.311 12.8789 250.377 13.3066 250.377 13.7715V13.8945C250.377 14.3555 250.311 14.7832 250.178 15.1777C250.045 15.5684 249.85 15.9102 249.592 16.2031C249.338 16.4922 249.025 16.7168 248.654 16.877C248.283 17.0371 247.857 17.1172 247.377 17.1172C246.896 17.1172 246.469 17.0371 246.094 16.877C245.723 16.7168 245.408 16.4922 245.15 16.2031C244.896 15.9102 244.703 15.5684 244.57 15.1777C244.438 14.7832 244.371 14.3555 244.371 13.8945ZM246.059 13.7715V13.8945C246.059 14.1602 246.082 14.4082 246.129 14.6387C246.176 14.8691 246.25 15.0723 246.352 15.248C246.457 15.4199 246.594 15.5547 246.762 15.6523C246.93 15.75 247.135 15.7988 247.377 15.7988C247.611 15.7988 247.812 15.75 247.98 15.6523C248.148 15.5547 248.283 15.4199 248.385 15.248C248.486 15.0723 248.561 14.8691 248.607 14.6387C248.658 14.4082 248.684 14.1602 248.684 13.8945V13.7715C248.684 13.5137 248.658 13.2715 248.607 13.0449C248.561 12.8145 248.484 12.6113 248.379 12.4355C248.277 12.2559 248.143 12.1152 247.975 12.0137C247.807 11.9121 247.604 11.8613 247.365 11.8613C247.127 11.8613 246.924 11.9121 246.756 12.0137C246.592 12.1152 246.457 12.2559 246.352 12.4355C246.25 12.6113 246.176 12.8145 246.129 13.0449C246.082 13.2715 246.059 13.5137 246.059 13.7715ZM254.52 10.6602V11.8555H250.828V10.6602H254.52ZM251.742 9.0957H253.43V15.0898C253.43 15.2734 253.453 15.4141 253.5 15.5117C253.551 15.6094 253.625 15.6777 253.723 15.7168C253.82 15.752 253.943 15.7695 254.092 15.7695C254.197 15.7695 254.291 15.7656 254.373 15.7578C254.459 15.7461 254.531 15.7344 254.59 15.7227L254.596 16.9648C254.451 17.0117 254.295 17.0488 254.127 17.0762C253.959 17.1035 253.773 17.1172 253.57 17.1172C253.199 17.1172 252.875 17.0566 252.598 16.9355C252.324 16.8105 252.113 16.6113 251.965 16.3379C251.816 16.0645 251.742 15.7051 251.742 15.2598V9.0957Z" fill="currentColor"></path>
-          </svg>
-        </a>
-      </div>
-      <!-- End TrustBox widget -->
+      {%- endif -%}
       <ul class="contents unstyled-list">
         {%- if show_country_selector or show_locale_selector -%}
           <li class="hidden md:contents">
@@ -360,10 +1385,12 @@
 
         {%- if shop.customer_accounts_enabled -%}
           <li class="header__account-link md-max:hidden">
-            <a href="{{ routes.account_url }}" class="tap-area">
-              <span class="sr-only">{% if customer %}{{ 'header.general.account' | t }}{% else %}{{ 'header.general.login' | t }}{% endif %}</span>
-              {%- render 'icon' with 'account', mobile_width: 16, width: section.settings.desktop_icon_size -%}
-            </a>
+            <shopify-account menu="{{ section.settings.customer_account_menu }}">
+              <div slot="signed-out-avatar" class="tap-area">
+                <span class="sr-only">{{ 'header.general.login' | t }}</span>
+                {%- render 'icon' with 'account', mobile_width: 16, width: section.settings.desktop_icon_size -%}
+              </div>
+            </shopify-account>
           </li>
         {%- endif -%}
 
@@ -377,16 +1404,25 @@
         </li>
 
         <li class="header__search-link {% if section.settings.mobile_layout == 'logo_center_navigation_split' %}md-max:hidden{% endif %}">
-          <a href="{{ routes.search_url }}" class="tap-area" aria-controls="search-drawer">
+          <a href="{{ routes.search_url }}" class="block tap-area" aria-controls="search-drawer">
             <span class="sr-only">{{ 'header.general.search' | t }}</span>
-            {%- render 'icon' with 'search', mobile_width: 16, width: section.settings.desktop_icon_size -%}
+            <span class="header__icon-visual">
+              <img src="{{ 'tw-header-search.svg' | asset_url }}" width="17" height="17" alt="" loading="eager" decoding="async">
+            </span>
           </a>
         </li>
 
         <li class="header__cart-link relative">
-          <a href="{{ routes.cart_url }}" class="tap-area" {% if settings.cart_type != 'page' and request.page_type != 'cart' %}aria-controls="cart-drawer"{% endif %} data-no-instant>
+          {%- comment -%}
+            Alleen bij de expliciete drawer-keuze opent het icoon de drawer;
+            bij message en page navigeert hij gewoon naar de winkelwagen
+            (klantkeuze 10-08-2026: melding bij toevoegen, pagina bij klik).
+          {%- endcomment -%}
+          <a href="{{ routes.cart_url }}" class="block tap-area" {% if settings.cart_type == 'drawer' and request.page_type != 'cart' %}aria-controls="cart-drawer"{% endif %}{% if request.page_type != 'cart' %} data-ab2-cart-link{% endif %} data-no-instant>
             <span class="sr-only">{{ 'header.general.cart' | t }}</span>
-            {%- render 'icon' with 'cart', mobile_width: 16, width: section.settings.desktop_icon_size -%}
+            <span class="header__icon-visual">
+              <img src="{{ 'tw-header-cart.svg' | asset_url }}" width="17" height="18" alt="" loading="eager" decoding="async">
+            </span>
           </a>
 
           <cart-count class="header__active-dot" {%- if cart.empty? -%}hidden{% endif %}>
@@ -417,10 +1453,8 @@
     -----------------------------------------------------------------------------------------------------------------
     {%- endcomment -%}
 
-    {%- assign primary_menu = section.settings.drawer_menu | default: section.settings.menu -%}
 
-    {%- render 'main-menu-drawer', 
-      primary_menu: primary_menu, 
+    {%- render 'main-menu-drawer',
       secondary_menu: section.settings.secondary_menu,
       show_nested_menu_indicator: section.settings.drawer_show_nested_menu_indicator,
       show_country_selector: show_country_selector,
@@ -428,7 +1462,9 @@
       show_country_flag: section.settings.show_country_flag,
       show_locale_selector: show_locale_selector,
       color_scheme: section.settings.color_scheme,
-      trustpilot_label: section.settings.trustpilot_label
+      trustpilot_label: section.settings.trustpilot_label,
+      techweise_secondary_links: section.settings.techweise_secondary_links,
+      section: section
     -%}
 
     {%- comment -%}
@@ -448,10 +1484,102 @@
       -%}
     {%- endif -%}
   </x-header>
+  </div>
 </height-observer>
 
 <script>
-  document.documentElement.style.setProperty('--header-height', `${Math.round(document.getElementById('shopify-section-{{ section.id }}').clientHeight)}px`);
+  /* .toFixed(2) en niet Math.round: de HeightObserver van het theme
+     (theme.js:675) schrijft ~145ms later dezelfde waarde als "100.00px". Met
+     "100px" verschilt de string, en een custom property op :root die van string
+     verandert invalideert het hele document — je betaalt dan een tweede
+     documentbrede style-recalc voor niets. Gelijke string = no-op. */
+  document.documentElement.style.setProperty('--header-height', `${document.getElementById('shopify-section-{{ section.id }}').clientHeight.toFixed(2)}px`);
+</script>
+
+{%- comment -%}
+  Instagger van de mega-menu-inhoud, met de Motion-bibliotheek uit de importmap
+  ("vendor") die het theme zelf ook gebruikt. Module, want een javascript-blok
+  wordt tot één klassiek script gebundeld en kent geen `import`. Let op: de
+  openingstag van zo'n blok mag hier niet letterlijk in een comment staan —
+  de sectie-bundelaar leest hem dan als echt blokbegin en de commenttekst
+  belandt als kapotte code in de sitebrede scripts-bundel.
+{%- endcomment -%}
+<script type="module" src="{{ 'tw-nav-motion.js' | asset_url }}"></script>
+
+<script>
+  // Zet .tw-nav-gescrold op de sectiewrapper: op hero-pagina's zodra de
+  // eerste sectie (de hero) uit beeld is, elders zodra er gescrold wordt.
+  // De CSS bovenin dit bestand koppelt daar de glas-staat aan.
+  (function () {
+    var start = function () {
+      var wrapper = document.getElementById('shopify-section-{{ section.id }}');
+      if (!wrapper || wrapper.dataset.twNavGedrag) return;
+      wrapper.dataset.twNavGedrag = '1';
+      var zet = function (aan) { wrapper.classList.toggle('tw-nav-gescrold', aan); };
+      // Mobiel menu: de paneelhoogte in de CSS rekent met waar het paneel
+      // begint. Dat verschilt per pagina en per scrollstand (topbar, actiebalk),
+      // dus meten bij het openen en bij scroll/resize zolang het open staat.
+      var lade = wrapper.querySelector('header-menu-drawer.tw-navdrawer');
+      if (lade) {
+        var meetLade = function () {
+          if (!lade.hasAttribute('open')) return;
+          var paneel = lade.shadowRoot && lade.shadowRoot.querySelector('[part~="content"]');
+          if (!paneel) return;
+          var top = Math.max(0, Math.round(paneel.getBoundingClientRect().top));
+          wrapper.style.setProperty('--tw-menu-top', top + 'px');
+        };
+        new MutationObserver(function () { setTimeout(meetLade, 50); }).observe(lade, { attributes: true, attributeFilter: ['open'] });
+        addEventListener('scroll', meetLade, { passive: true });
+        addEventListener('resize', meetLade);
+      }
+      {%- if header_overlay -%}
+        // Topbar-marge laten meelopen met het scrollen (zie de CSS-toelichting
+        // bij .tw-navbar-frame): topbarhoogte uit de DOM, terugval 38.
+        var topbar = document.querySelector('.announcement-bar__topbar');
+        var salebalk = document.querySelector('.announcement-countdown');
+        var topbarHoogte = 38;
+        var salebalkHoogte = 0;
+        var meetTopbar = function () {
+          if (topbar) topbarHoogte = topbar.getBoundingClientRect().height || 38;
+          // De actiebalk met aftelklok staat in de flow bóven de absolute
+          // topbar; de marge van de navbar moet hem meetellen, anders kruipt
+          // de balk al onder de topbar terwijl die nog vol in beeld staat.
+          salebalkHoogte = salebalk ? salebalk.getBoundingClientRect().height : 0;
+        };
+        var rust = function () {
+          // iOS laat scrollY bij hard terugscrollen even onder 0 zakken
+          // (rubber band); zonder de klem groeide de marge dan tot boven de
+          // topbarhoogte en veerde de balk zichtbaar mee (melding 25-08).
+          var y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+          var rest = Math.min(topbarHoogte, Math.max(0, topbarHoogte + salebalkHoogte - y));
+          wrapper.style.setProperty('--tw-topbar-rest', rest + 'px');
+        };
+        meetTopbar();
+        rust();
+        addEventListener('scroll', rust, { passive: true });
+        addEventListener('resize', function () { meetTopbar(); rust(); });
+
+        var hero = document.querySelector('main .shopify-section');
+        if (hero && 'IntersectionObserver' in window) {
+          new IntersectionObserver(function (entries) {
+            zet(!entries[0].isIntersecting);
+          }, { rootMargin: '-100px 0px 0px 0px' }).observe(hero);
+          return;
+        }
+      {%- endif -%}
+      var toets = function () { zet(scrollY > 8); };
+      addEventListener('scroll', toets, { passive: true });
+      toets();
+    };
+    // Dit script staat in de header-sectie en draait dus vóórdat <main>
+    // geparsed is; direct starten laat de hero-observer altijd op de
+    // scroll-fallback terugvallen. Vandaar wachten tot de DOM er is.
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', start, { once: true });
+    } else {
+      start();
+    }
+  })();
 </script>
 
 {% schema %}
@@ -464,7 +1592,7 @@
       "type": "color_scheme",
       "id": "color_scheme",
       "label": "t:global.colors.scheme",
-      "default": "scheme-1"
+      "default": "tw-tech-blue"
     },
     {
       "type": "checkbox",
@@ -477,6 +1605,23 @@
       "id": "hide_on_scroll",
       "label": "t:sections.header.hide_on_scroll",
       "default": false
+    },
+    {
+      "type": "header",
+      "content": "Navigatiebalk"
+    },
+    {
+      "type": "checkbox",
+      "id": "overlay_first_section",
+      "label": "Over de eerste sectie zweven",
+      "info": "De navigatiebalk ligt over het herobeeld, direct onder de bovenbalk.",
+      "default": true
+    },
+    {
+      "type": "textarea",
+      "id": "techweise_secondary_links",
+      "label": "Extra links in het mobiele menu",
+      "info": "Eén per regel: Tekst|/url. Vervangt het tweede menu in het mobiele paneel."
     },
     {
       "type": "select",
@@ -496,7 +1641,7 @@
           "label": "t:sections.header.mobile_layout_options.logo_center_navigation_split"
         }
       ],
-      "default": "logo_center_navigation_split"
+      "default": "logo_with_menu_left_navigation_right"
     },
     {
       "type": "select",
@@ -520,7 +1665,7 @@
           "label": "t:sections.header.desktop_layout_options.drawer"
         }
       ],
-      "default": "logo_left_navigation_inline"
+      "default": "logo_center_navigation_inline"
     },
     {
       "type": "header",
@@ -531,6 +1676,13 @@
       "id": "logo",
       "label": "t:global.image.image",
       "info": "t:sections.header.logo_size_recommendation"
+    },
+    {
+      "type": "text",
+      "id": "logo_fallback",
+      "label": "Logo fallback asset",
+      "info": "Bestandsnaam in de theme-bestanden; alleen gebruikt zolang er geen afbeelding is gekozen.",
+      "default": "tw-brand-logo.svg"
     },
     {
       "type": "range",
@@ -572,6 +1724,12 @@
       "id": "secondary_menu",
       "label": "t:sections.header.secondary_menu",
       "info": "t:sections.header.secondary_menu_info"
+    },
+    {
+      "type": "link_list",
+      "id": "customer_account_menu",
+      "label": "t:sections.header.customer_account_menu",
+      "default": "customer-account-main-menu"
     },
     {
       "type": "select",
@@ -680,10 +1838,29 @@
       "info": "t:sections.header.transparent_header_logo_size_recommendation"
     },
     {
+      "type": "header",
+      "content": "Trustpilot (navbar)"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_trustpilot",
+      "label": "Trustpilot-score tonen",
+      "default": true
+    },
+    {
       "type": "text",
       "id": "trustpilot_label",
       "label": "Trustpilot lable",
       "default": "Uitstekend"
+    },
+    {
+      "type": "range",
+      "id": "trustpilot_rating",
+      "label": "Trustpilot rating",
+      "min": 0,
+      "max": 5,
+      "step": 0.5,
+      "default": 4.5
     }
   ],
   "blocks": [
@@ -696,6 +1873,114 @@
           "id": "menu_item",
           "label": "t:sections.header.blocks.mega_menu.menu_item",
           "info": "t:sections.header.blocks.mega_menu.menu_item_info"
+        },
+        {
+          "type": "header",
+          "content": "Mega menu"
+        },
+        {
+          "type": "paragraph",
+          "content": "Wit paneel onder de navigatiebalk. Menu-items die naar een product linken worden productkaarten; submenu's worden linkkolommen. De productkeuzes hieronder vervangen de automatische kaarten."
+        },
+        {
+          "type": "url",
+          "id": "techweise_top_url",
+          "label": "Bestemming menu-item",
+          "info": "Waar het menu-item zelf naartoe gaat. Vereist als het menu uit de blokken wordt gebouwd."
+        },
+        {
+          "type": "checkbox",
+          "id": "techweise_alleen_link",
+          "label": "Alleen een link, geen uitklapmenu",
+          "default": false,
+          "info": "Aan = het item staat zonder pijltje in de balk en klikt direct door naar de bestemming; alles hieronder wordt genegeerd."
+        },
+        {
+          "type": "text",
+          "id": "techweise_list_heading",
+          "label": "Kop linkkolom",
+          "default": "Shop op activiteit"
+        },
+        {
+          "type": "link_list",
+          "id": "techweise_list_menu",
+          "label": "Menu voor de linkkolom",
+          "info": "Een menu uit Content → Menus. Vervangt het tekstveld hieronder."
+        },
+        {
+          "type": "textarea",
+          "id": "techweise_list_links",
+          "label": "Losse links",
+          "info": "Eén per regel: Tekst|/url. Alleen gebruikt zonder gekozen menu hierboven; vervangt de kolommen uit het submenu."
+        },
+        {
+          "type": "textarea",
+          "id": "techweise_placeholder_cards",
+          "label": "Placeholder cards",
+          "info": "Eén per regel: Naam|Omschrijving|bestandsnaam|/url. Tijdelijke kaarten voor producten die nog niet in de winkel bestaan; ze staan na de echte kaarten."
+        },
+        {
+          "type": "image_picker",
+          "id": "techweise_banner_image",
+          "label": "Bannerafbeelding"
+        },
+        {
+          "type": "checkbox",
+          "id": "techweise_banner_show_label",
+          "label": "Keurmerk op de banner tonen",
+          "info": "Uit = het keurmerk-zegel verdwijnt van de banner; de tekstregels hieronder blijven gewoon staan.",
+          "default": true
+        },
+        {
+          "type": "text",
+          "id": "techweise_banner_asset",
+          "label": "Terugval bannerafbeelding (bestandsnaam)",
+          "default": "tw-nav-banner.png"
+        },
+        {
+          "type": "text",
+          "id": "techweise_banner_eyebrow",
+          "label": "Banner eyebrow",
+          "default": "Bekroond design"
+        },
+        {
+          "type": "text",
+          "id": "techweise_banner_heading",
+          "label": "Bannerkop"
+        },
+        {
+          "type": "url",
+          "id": "techweise_banner_url",
+          "label": "Bannerlink"
+        },
+        {
+          "type": "text",
+          "id": "techweise_banner_badge_asset",
+          "label": "Banner badge (asset filename)",
+          "default": "tw-award-2026.png"
+        },
+        {
+          "type": "text",
+          "id": "techweise_viewall_label",
+          "label": "Tekst van de Bekijk alle-link",
+          "info": "Empty = \"Bekijk alle\" + menu item title."
+        },
+        {
+          "type": "text",
+          "id": "techweise_extra_label",
+          "label": "Tekst extra link",
+          "default": "Help mij kiezen"
+        },
+        {
+          "type": "text",
+          "id": "techweise_extra_label_mobile",
+          "label": "Tekst extra link (mobiel)",
+          "info": "Leeg = hetzelfde als op desktop. Handig voor een langer label in het mobiele paneel."
+        },
+        {
+          "type": "url",
+          "id": "techweise_extra_url",
+          "label": "Extra link"
         },
         {
           "type": "select",

@@ -1,4 +1,61 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- liquid
+  assign tw_story_verberg = false
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+  comment
+    Belofte-modus zonder gekoppelde belofte: de hele sectie verdwijnt in
+    plaats van terug te vallen op de vaste template-inhoud, die bij één
+    model hoort en dus fout staat onder elk ander product (klantbesluit
+    24-08-2026). Een for-loop over een leeg of ontbrekend metafield doet
+    niets, dus dan blijft de gevonden belofte blank en verbergt de sectie.
+  endcomment
+  if tw_story_verberg == false and section.settings.techweise_promise_index > 0 and request.page_type == 'product'
+    assign tw_gate_promise = blank
+    for tw_gate_kandidaat in product.metafields.custom.promises.value
+      if forloop.index == section.settings.techweise_promise_index
+        assign tw_gate_promise = tw_gate_kandidaat
+        break
+      endif
+    endfor
+    if tw_gate_promise == blank
+      assign tw_story_verberg = true
+    endif
+  endif
+-%}
+{%- unless tw_story_verberg -%}
 <style>
+    /* Tekstlink-variant van de knop: label met pijl in Bird Blue. */
+    .tw-iwt-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 16px;
+        color: var(--tw-bird-blue, #0075d5);
+        font-size: 16px;
+        line-height: 20px;
+        font-weight: 500;
+        text-decoration: none;
+    }
+
+    .tw-iwt-link:hover span {
+        text-decoration: underline;
+    }
+
+    /* Zelfde tekstlink, maar als knop die het doosinhoud-paneel opent. */
+    button.tw-iwt-link {
+        background: none;
+        border: 0;
+        padding: 0;
+        font-family: inherit;
+        cursor: pointer;
+    }
+
     .new-image-with-text-section {
         width: 100%;
         transform: scale(0.9);
@@ -40,6 +97,34 @@
         line-height: 1.6;
     }
 
+    /* In de tw-schemes volgen kop en tekst de tokenschaal (kop h3, tekst 16/26).
+       Zonder de counters wint fonts.css met een eigen familie en klopgrootte;
+       buiten de tw-schemes blijft de bestaande opmaak staan. */
+    .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__heading {
+        font-family: var(--tw-font-heading) !important;
+        font-size: var(--tw-h3) !important;
+        line-height: var(--tw-h3-lh) !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.32px;
+        color: var(--tw-text-headings);
+    }
+
+    .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__subheading {
+        font-family: var(--tw-font-body);
+        font-size: var(--tw-body-md);
+        line-height: 26px;
+        color: var(--tw-text-body, #141414);
+    }
+
+    /* Het ontwerp zet de tekst op de volle kolombreedte; de inset van 100px
+       maakte de tekstkolom 392 in plaats van 600 en liet elke regel vroeg
+       omslaan. Alleen desktop: mobiel houdt de eigen gecentreerde opmaak. */
+    @media screen and (min-width: 769px) {
+        .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__content {
+            padding: 0;
+        }
+    }
+
     .image-with-text__button {
         margin-top: 2rem;
     }
@@ -57,7 +142,8 @@
         height: 100%;
     }
 
-    .image-with-text__image img {
+    .image-with-text__image img,
+    .image-with-text__image video {
         width: 100%;
         height: 100%;
         display: block;
@@ -73,6 +159,100 @@
     .new-image-with-text-section .color-scheme {
         overflow: hidden;
         border-radius: 20px;
+    }
+
+    /* Strook-variant (tw-scheme, de wrapper draagt dan zelf .color-scheme):
+       geen scroll-zoom — dat effect hoort bij het kaartvlak en flitst op een
+       rand-tot-rand strook witte randen (!important, want het scroll-script
+       zet de scale als inline style). Het binnenvlak clipt niet meer (die
+       clip gaf het beeld maar aan één kant ronde hoeken); het beeld draagt
+       zijn eigen ronding van 16 rondom, zoals het ontwerp. De -1px dicht de
+       subpixel-naad met de sectie erboven bij niet-gehele schermschaling. */
+    .new-image-with-text-section.color-scheme {
+        transform: none !important;
+        margin-block-start: -1px;
+    }
+
+    .new-image-with-text-section.color-scheme .color-scheme {
+        overflow: visible;
+        border-radius: 0;
+    }
+
+    .new-image-with-text-section.color-scheme .image-with-text__image img,
+    .new-image-with-text-section.color-scheme .image-with-text__image video {
+        border-radius: 16px;
+    }
+
+    /* Een staande video rekt het blok anders tot zijn eigen hoogte (1055px
+       gemeten); het ontwerp tekent het mediablok 600x500, dus de video houdt
+       dat kader en cropt daarbinnen, net als een foto. */
+    .new-image-with-text-section.color-scheme .image-with-text__image video {
+        aspect-ratio: 6 / 5;
+        height: auto;
+    }
+
+    /* Statistiek-glasvlak op de foto: maten uit het ontwerp (250 breed,
+       padding 30, radius 26, blur 13, donker glas 30%). Het vlak ligt in de
+       linkerbovenhoek BINNEN het beeld, met 16px marge tot de boven- en
+       linkerrand: dezelfde 16 als in het ontwerp, waar het beeldblok 600
+       breed is en het gerenderde beeld 576. Géén centrerende transform met
+       percentages: die rekende tegen een beeld met een andere verhouding dan
+       het ontwerp (3:2 in plaats van 6:5), waardoor het vlak 8px boven de
+       bovenrand uitstak en over de sectieachtergrond viel. */
+    .image-with-text__image {
+        position: relative;
+    }
+
+    .tw-iwt-stat {
+        position: absolute;
+        inset-block-start: 16px;
+        inset-inline-start: 16px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 250px;
+        /* Vangnet op een smal beeld: het vlak houdt links en rechts zijn
+           eigen marge en steekt nooit buiten het beeld. */
+        max-width: calc(100% - 32px);
+        padding: 30px;
+        border-radius: 26px;
+        background: rgba(18, 18, 18, 0.3);
+        backdrop-filter: blur(13px);
+        -webkit-backdrop-filter: blur(13px);
+        text-align: center;
+        color: #fff;
+    }
+
+    .tw-iwt-stat__klein {
+        font-family: var(--tw-font-body);
+        font-size: 18px;
+        line-height: 18px;
+        font-weight: 500;
+        letter-spacing: 0.18px;
+        white-space: nowrap;
+    }
+
+    .tw-iwt-stat__groot {
+        font-family: var(--tw-font-heading);
+        font-size: 64px;
+        line-height: 1.4;
+        font-weight: 700;
+        letter-spacing: 0.64px;
+    }
+
+    @media only screen and (max-width: 767px) {
+        .tw-iwt-stat {
+            inset-block-start: 12px;
+            inset-inline-start: 12px;
+            width: 200px;
+            max-width: calc(100% - 24px);
+            padding: 24px;
+        }
+
+        .tw-iwt-stat__groot {
+            font-size: 48px;
+        }
     }
     .iwt-drawer-button {
         display: flex;
@@ -115,20 +295,48 @@
         .image-with-text-container--reverse {
             direction: ltr;
         }
+        /* Mobiel eerst het beeld of de video, dan de tekst (feedback 17-08). */
         .image-with-text__content {
             padding: 50px;
             padding-top: 20px;
             width: 100%;
-            order: 1;
+            order: 2;
         }
         .image-with-text__image {
-            order:2;
+            order: 1;
         }
         .image-with-text__button {
             justify-self: anchor-center;
         }
     }
-    
+
+    /* In de tw-schemes staat de tekst op mobiel links op de volle
+       contentlijn: beeld boven, daaronder kop, tekst en tekstlink links.
+       De gecentreerde smalle kolom hierboven blijft gelden voor de
+       instanties zonder tw-scheme. */
+    @media screen and (max-width: 768px) {
+        .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text-container {
+            text-align: left;
+        }
+
+        .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__content {
+            padding: 16px 0 0;
+        }
+
+        .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__heading {
+            margin: 0 0 12px 0;
+        }
+
+        .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__subheading {
+            margin: 0 0 16px 0;
+        }
+
+        .new-image-with-text-section[class*="color-scheme--tw-"] .image-with-text__button {
+            margin-top: 0;
+            justify-self: start;
+        }
+    }
+
     /* Drawer details  */
     .iwt-drawer-detail-overlay {
         position: absolute;
@@ -250,38 +458,234 @@
     }
 </style>
 
-<div class="new-image-with-text-section section-{{ section.id }}" style="padding: {{ section.settings.padding_top }}px 0 {{ section.settings.padding_bottom }}px 0;">
+{%- comment -%}
+  Bij een tw-scheme draagt de hele strook de schemekleur (zoals de perssectie),
+  in plaats van alleen het afgeronde binnenvlak. De bestaande templates met
+  scheme-2 of zonder scheme houden het kaartvlak zoals het was. De
+  radius-regel op `.new-image-with-text-section .color-scheme` raakt de
+  wrapper zelf niet (descendant-combinator), dus de strook blijft vierkant.
+{%- endcomment -%}
+{%- assign tw_scheme_id = section.settings.color_scheme.id | append: '' -%}
+{%- liquid
+  comment
+    Belofte-modus: op een productpagina vult entry N uit custom.promises
+    (metaobject product_promise) kop, tekst, media en link. Zonder metafield
+    of buiten productpagina's rendert de sectie exact op zijn settings.
+  endcomment
+  assign tw_promise = blank
+  if section.settings.techweise_promise_index > 0 and request.page_type == 'product'
+    assign tw_promise_lijst = product.metafields.custom.promises.value
+    if tw_promise_lijst and tw_promise_lijst.size > 0
+      for tw_promise_kandidaat in tw_promise_lijst
+        if forloop.index == section.settings.techweise_promise_index
+          assign tw_promise = tw_promise_kandidaat
+          break
+        endif
+      endfor
+    endif
+  endif
+  assign tw_promise_media = blank
+  if tw_promise
+    assign tw_promise_media = tw_promise.media.value
+  endif
+
+  comment
+    Black Month-winnaar #3 (okt 2026): Jeroens feeling-copy in de drie
+    tekstblokken onderaan de PDP van TS3, TS2 en TS Compact, met de beelden
+    die de variant wisselde (TS2: blok 1 en 3 ruilen van beeld; Compact: blok
+    2 en 3 ruilen, en blok 3 krijgt de dweilkit-foto). Alleen zolang de
+    thema-schakelaars "Winnende tests actief" en "#3" aan staan; daarbuiten
+    gelden de beloften uit custom.promises zoals ze zijn.
+  endcomment
+  assign tw_bm3_kop = blank
+  assign tw_bm3_tekst = blank
+  assign tw_bm3_foto = blank
+  if tw_camp_tests and settings.tw_bm_t3 and request.page_type == 'product'
+    assign tw_bm3_i = section.settings.techweise_promise_index
+    assign tw_bm3_media_i = tw_bm3_i
+    case product.handle
+      when 'ts3-edge-stoomreiniger'
+        case tw_bm3_i
+          when 1
+            assign tw_bm3_kop = 'Eindelijk weg met vuil dat je maar niet weg krijgt'
+            assign tw_bm3_tekst = 'Gekleurde aanslag op voegen, vastgekoekt vet en hardnekkige aanslag blijven vaak zitten, hoeveel je ook poetst. Met deze stoomreiniger is dat verleden tijd. De hete en krachtige stoom van 4,2 bar weekt het vuil makkelijk los, zodat jij het alleen nog hoeft weg te vegen.'
+          when 2
+            assign tw_bm3_kop = 'Eén apparaat voor je hele huis dankzij de 24 accessoires'
+            assign tw_bm3_tekst = 'Met natte én droge stoom en 24 accessoires reinig je meer dan 100 oppervlakken: van vloeren, voegen en sanitair tot ramen, matrassen, banken en de auto. Daar heb je alleen water voor nodig. Dus geen kast vol flessen en geen schoonmaakmiddel op plekken waar je kind speelt of je huisdier loopt.'
+          when 3
+            assign tw_bm3_kop = 'Opgewarmd binnen een minuut. Een stoomtijd van uren.'
+            assign tw_bm3_tekst = 'Binnen 60 seconden is de TS3 klaar voor gebruik. Is het water bijna op, dan vul je gewoon bij terwijl je doorgaat. afkoelen of wachten hoeft niet meer. Zo maak je ook een groot huishouden of een flinke deep-clean in één keer af.'
+        endcase
+      when 'ts2-performance-stoomreiniger'
+        case tw_bm3_i
+          when 1
+            assign tw_bm3_kop = 'Met de stoomtijd van 50 minuten maak je je hele huis in één keer schoon'
+            assign tw_bm3_tekst = 'Niets is zo frustrerend als een stoomreiniger die stopt terwijl je pas halverwege de schoonmaak bent. Dankzij het reservoir van 1,6 liter stoom je met de TS2 tot 50 minuten op één tank. Genoeg om je badkamer, keuken en vloeren in één keer grondig schoon te maken.'
+            assign tw_bm3_media_i = 3
+          when 2
+            assign tw_bm3_kop = 'Met de 26 accessoires reinig je alles met één apparaat'
+            assign tw_bm3_tekst = 'Veel stoomreinigers lijken compleet, totdat je ontdekt dat precies het opzetstuk dat je nodig hebt ontbreekt. Bij de TS2 krijg je standaard 26 accessoires voor onder andere vloeren, voegen, ovens, ramen, meubels en tapijten. Zo pak je iedere schoonmaakklus met hetzelfde apparaat aan, zonder achteraf extra sets te moeten bijkopen.'
+          when 3
+            assign tw_bm3_kop = 'De krachtige stoomdruk van 4 Bar verwijdert vet, vuil en aanslag binnen seconden'
+            assign tw_bm3_tekst = 'Na jarenlang dweilen, sprayen en schrobben kunnen verkleurde voegen voorgoed verloren lijken. De TS2 combineert 1800 W vermogen met 4 bar stoomdruk, waardoor diep ingetrokken vuil binnen seconden loskomt.'
+            assign tw_bm3_media_i = 1
+        endcase
+      when 'ts-compact-handstoomreiniger'
+        case tw_bm3_i
+          when 1
+            assign tw_bm3_kop = 'Krachtige stoom van 2,6 bar, gewoon in handformaat'
+            assign tw_bm3_tekst = 'Met 2,6 bar druk en stoom tot 130 °C weekt de TS Compact hardnekkig vet, vuil en aanslag los zonder dat je hard hoeft te schrobben. Via de unieke Nat & Droog-functie kies je voor ieder oppervlak precies de juiste stoom.'
+          when 2
+            assign tw_bm3_kop = 'Binnen 10 seconden klaar voor gebruik'
+            assign tw_bm3_tekst = 'De TS Compact weegt leeg slechts 1,3 kilo, past makkelijk in de kast en is binnen 10 seconden klaar voor gebruik. Daardoor pak je hem er net zo makkelijk bij voor vetspatten op het fornuis als voor kalkaanslag in de douche. Is de tank leeg? Dan vul je gewoon bij tijdens gebruik.'
+            assign tw_bm3_media_i = 3
+          when 3
+            assign tw_bm3_kop = 'Breid hem uit tot een volwaardige vloerstoomreiniger'
+            assign tw_bm3_tekst = 'Met de optionele dweilkit verander je de TS Compact binnen enkele seconden in een complete vloerstoomreiniger. De hete stoom weekt vuil los en desinfecteert je vloer, terwijl de microvezeldoek het vuil opneemt en strepen voorkomt.'
+            assign tw_bm3_foto = 'https://cdn.shopify.com/s/files/1/0650/2114/9437/files/19_1_1.png?v=1789618859&width=1200&height=1000&crop=center&format=pjpg'
+        endcase
+    endcase
+    if tw_bm3_kop != blank and tw_bm3_media_i != tw_bm3_i
+      for tw_bm3_kandidaat in product.metafields.custom.promises.value
+        if forloop.index == tw_bm3_media_i
+          assign tw_promise_media = tw_bm3_kandidaat.media.value
+          break
+        endif
+      endfor
+    endif
+  endif
+-%}
+<div class="new-image-with-text-section section-{{ section.id }}{% if tw_scheme_id contains 'tw-' %} color-scheme color-scheme--{{ tw_scheme_id }}{% endif %}" style="padding: {{ section.settings.padding_top }}px 0 {{ section.settings.padding_bottom }}px 0;">
     <div class="container">
         <div class="w-full max-w-2xl mx-auto color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
             <div class="image-with-text-container {% if section.settings.layout == 'text_first' %}image-with-text-container--reverse{% endif %}">
                 <div class="image-with-text__content">
-                    {%- if section.settings.heading != blank -%}
+                    {%- liquid
+                      assign tw_p_heading = section.settings.heading
+                      assign tw_p_subheading = section.settings.subheading
+                      assign tw_p_button_label = section.settings.button_label
+                      assign tw_p_button_url = section.settings.techweise_button_url
+                      if tw_promise
+                        if tw_promise.heading.value != blank
+                          assign tw_p_heading = tw_promise.heading.value
+                        endif
+                        if tw_promise.text.value != blank
+                          assign tw_p_subheading = tw_promise.text.value | newline_to_br
+                        endif
+                        if tw_promise.link_label.value != blank
+                          assign tw_p_button_label = tw_promise.link_label.value
+                          assign tw_p_button_url = tw_promise.link_url.value
+                        endif
+                      endif
+                      if tw_bm3_kop != blank
+                        assign tw_p_heading = tw_bm3_kop
+                        assign tw_p_subheading = tw_bm3_tekst
+                      endif
+                      # Op een bundel (collectie "Bundel en bespaar") geen
+                      # accessoire-link: de doos-lade toont daar de bundelinhoud,
+                      # niet de accessoires van één model (Mehmet 29-10-2026).
+                      for tw_p_collectie in product.collections
+                        if tw_p_collectie.id == 622051361117
+                          assign tw_p_button_label = blank
+                          break
+                        endif
+                      endfor
+                    -%}
+                    {%- comment -%}
+                      Kop en tekst mogen [aantal] schrijven in plaats van een
+                      vast getal accessoires; dat vult zich uit het productveld
+                      "Aantal accessoires" van het product op deze pagina.
+                    {%- endcomment -%}
+                    {%- capture tw_p_aantal -%}{%- render 'tw-aantal-accessoires', product: product -%}{%- endcapture -%}
+                    {%- liquid
+                      if tw_p_aantal != blank
+                        assign tw_p_heading = tw_p_heading | replace: '[aantal]', tw_p_aantal
+                        assign tw_p_subheading = tw_p_subheading | replace: '[aantal]', tw_p_aantal
+                      endif
+                    -%}
+                    {%- if tw_p_heading != blank -%}
                     <h2 class="image-with-text__heading h3">
-                        {{ section.settings.heading }}
+                        {{ tw_p_heading }}
                     </h2>
                     {%- endif -%}
 
-                    {%- if section.settings.subheading != blank -%}
+                    {%- if tw_p_subheading != blank -%}
                     <div class="image-with-text__subheading">
-                        {{ section.settings.subheading }}
+                        {{ tw_p_subheading }}
                     </div>
                     {%- endif -%}
 
-                    {%- if section.settings.button_label != blank -%}
+                    {%- if tw_p_button_label != blank -%}
                     <div class="image-with-text__button">
+                        {%- liquid
+                          # Klantverzoek 24-08-2026: de accessoire-link op de
+                          # productpagina opent het doosinhoud-paneel in plaats
+                          # van naar de collectie te gaan. Alleen als er een
+                          # paneel is; anders blijft het een gewone link.
+                          assign tw_p_doosknop = false
+                          if section.settings.techweise_button_doos and request.page_type == 'product' and product.metafields.custom.product_content_blocks != blank
+                            assign tw_p_doosknop = true
+                          endif
+                        -%}
+                        {%- if tw_p_doosknop -%}
+                        <button type="button" class="tw-iwt-link" data-tw-doosknop="{{ tw_p_button_url }}">
+                            <span>{{ tw_p_button_label }}</span>
+                            <svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true"><path d="M1 1l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                        {%- elsif tw_p_button_url != blank -%}
+                        <a class="tw-iwt-link" href="{{ tw_p_button_url }}">
+                            <span>{{ tw_p_button_label }}</span>
+                            <svg width="8" height="14" viewBox="0 0 8 14" fill="none" aria-hidden="true"><path d="M1 1l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </a>
+                        {%- else -%}
                         <button class="iwt-drawer-button iwt-drawer_details-wrapper-item" data-block-id="{{ section.id }}">
                             <span>
                                 <svg class="" aria-hidden="true" focusable="false" data-prefix="fak" data-icon="u0wmwjjv" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-fa-i2svg="" style="width: 1em;">
                                     <path fill="currentColor" d="M277.3 106.7l-42.7 0 0 128-128 0 0 42.7 128 0 0 128 42.7 0 0-128 128 0 0-42.7-128 0 0-128z"></path>
                                 </svg>
                             </span>
-                            <span>{{ section.settings.button_label }}</span>
+                            <span>{{ tw_p_button_label }}</span>
                         </button>
+                        {%- endif -%}
                     </div>
                     {%- endif -%}
                 </div>
                 <div class="image-with-text__image">
-                    {%- if section.settings.image != blank -%}
+                    {%- if tw_bm3_foto != blank -%}
+                    <img src="{{ tw_bm3_foto }}" alt="TS Compact met dweilkit als vloerstoomreiniger" loading="lazy" width="600" height="500" style="width:100%;height:auto;aspect-ratio:6/5;object-fit:cover;display:block;border-radius:16px;">
+                    {%- elsif tw_promise_media != blank and tw_promise_media.media_type == 'video' -%}
+                    {%- comment -%}
+                      Stille loop, mp4-bron vóór HLS: Chrome zegt "maybe" op
+                      HLS maar speelt het niet af.
+
+                      data-tw-autoplay-video: het javascript-blok onderaan deze
+                      sectie speelt hem alleen zolang hij in beeld is en start
+                      hem opnieuw zodra de bezoeker hem terugziet. Zonder dat
+                      script blijven de attributen hierboven gewoon werken.
+                    {%- endcomment -%}
+                    <video autoplay muted loop playsinline preload="metadata" data-tw-autoplay-video
+                           {% if tw_promise_media.preview_image %}poster="{{ tw_promise_media.preview_image | image_url: width: 1000 }}"{% endif %}
+                           width="600" height="500" aria-hidden="true">
+                        {%- for bron in tw_promise_media.sources -%}
+                            {%- if bron.format == 'mp4' -%}
+                                <source src="{{ bron.url }}" type="{{ bron.mime_type }}">
+                            {%- endif -%}
+                        {%- endfor -%}
+                        {%- for bron in tw_promise_media.sources -%}
+                            {%- unless bron.format == 'mp4' -%}
+                                <source src="{{ bron.url }}" type="{{ bron.mime_type }}">
+                            {%- endunless -%}
+                        {%- endfor -%}
+                    </video>
+                    {%- elsif tw_promise_media != blank -%}
+                    <img
+                        src="{{ tw_promise_media | image_url: width: 1000 }}"
+                        alt="{{ tw_promise_media.alt | escape }}"
+                        loading="lazy"
+                        width="{{ tw_promise_media.width | default: 600 }}"
+                        height="{{ tw_promise_media.height | default: 500 }}"
+                    >
+                    {%- elsif section.settings.image != blank -%}
                     <img
                         src="{{ section.settings.image | image_url: width: 1000 }}"
                         alt="{{ section.settings.image.alt | escape }}"
@@ -289,8 +693,32 @@
                         width="{{ section.settings.image.width }}"
                         height="{{ section.settings.image.height }}"
                     >
+                    {%- elsif section.settings.techweise_image_asset != blank -%}
+                    <img
+                        src="{{ section.settings.techweise_image_asset | asset_url }}"
+                        alt=""
+                        loading="lazy"
+                        width="600"
+                        height="500"
+                    >
                     {%- else -%}
                     {{ 'image' | placeholder_svg_tag: 'placeholder-svg' }}
+                    {%- endif -%}
+                    {%- if section.settings.techweise_stat_big != blank -%}
+                    {%- comment -%}
+                      Glasvlak met een uitgelichte statistiek over de foto
+                      (klein / groot / klein), zoals het ontwerp op de
+                      landingspagina tekent.
+                    {%- endcomment -%}
+                    <div class="tw-iwt-stat" aria-hidden="true">
+                      {%- if section.settings.techweise_stat_top != blank -%}
+                        <span class="tw-iwt-stat__klein">{{ section.settings.techweise_stat_top | escape }}</span>
+                      {%- endif -%}
+                      <span class="tw-iwt-stat__groot">{{ section.settings.techweise_stat_big | escape }}</span>
+                      {%- if section.settings.techweise_stat_bottom != blank -%}
+                        <span class="tw-iwt-stat__klein">{{ section.settings.techweise_stat_bottom | escape }}</span>
+                      {%- endif -%}
+                    </div>
                     {%- endif -%}
                 </div>
             </div>
@@ -301,7 +729,7 @@
     <div class="iwt-drawer-detail-overlay"></div>
     <div class="iwt-drawer-detail-content">
         <button class="iwt-drawer-detail-close">{%- render 'icon' with 'close', width: 10 -%}</button>
-        <h2>{{ section.settings.drawer-heading }}</h2>
+        {% if section.settings['drawer-heading'] != blank %}<h2>{{ section.settings['drawer-heading'] }}</h2>{% endif %}
         {% if product.metafields.custom.product_content_blocks != blank %}
             <div class="drawer_detail-container"> 
                 {% comment %} {% for block in section.blocks %}
@@ -413,12 +841,151 @@
     section.style.transform = `scale(${scale})`;
     });
 </script>
+<script>
+    // Opent bij een klik op de linkknop het zijpaneel met de doosinhoud.
+    // Het open-script van de koopkolom bindt alleen bij init en ziet deze
+    // knop niet (de sectie staat lager op de pagina), vandaar delegatie.
+    // Guard: de sectie kan meerdere keren op de pagina staan.
+    if (!window.twDoosknopGebonden) {
+        window.twDoosknopGebonden = true;
+        document.addEventListener('click', (e) => {
+            const knop = e.target.closest('[data-tw-doosknop]');
+            if (!knop) return;
+            const paneel = document.querySelector('.drawer-detail.tw-doosdrawer');
+            if (paneel) {
+                paneel.classList.add('active');
+                document.body.classList.add('drawer-detail-open');
+                document.body.style.overflow = 'hidden';
+            } else if (knop.dataset.twDoosknop) {
+                window.location.href = knop.dataset.twDoosknop;
+            }
+        });
+    }
+</script>
+{%- endunless -%}
 
+{%- comment -%}
+  Speelt de stille loop-video's alleen zolang ze in beeld zijn, en start ze
+  opnieuw zodra de bezoeker ze terugziet. Twee redenen:
+
+  1. iOS Safari staat maar een beperkt aantal video's tegelijk toe. Stonden er
+     zeven te spelen (galerij plus beloftes), dan knijpt het toestel er een paar
+     af; een zo gepauzeerde video hervat nooit vanzelf, want "loop" werkt alleen
+     zolang hij speelt. Melding 01-09-2026: de video's stopten na een keer.
+  2. Buiten beeld spelen kost data en accu zonder dat iemand het ziet.
+
+  Dit blok staat buiten de unless hierboven: een javascript-blok mag niet in
+  een andere tag genest zijn. Het wordt gebundeld en kent dus geen Liquid; de
+  koppeling loopt via het attribuut data-tw-autoplay-video op het video-element.
+  Zonder dit script blijven autoplay/loop/muted/playsinline gewoon werken.
+
+  Schrijf de openingstag hierboven nooit voluit in een comment: de bundelaar
+  zoekt die tekst letterlijk op en begint het script dan hier, waardoor deze
+  zin als code in de bundel belandt en de hele scripts.js stukloopt
+  (gemeten 01-09-2026: SyntaxError, geen enkel sectiescript draaide nog).
+{%- endcomment -%}
+{% javascript %}
+  (function () {
+    if (window.twVideoInBeeldGebonden) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    window.twVideoInBeeldGebonden = true;
+
+    var HOOK = '[data-tw-autoplay-video]';
+    var MARGE = '150px 0px';   // verticaal vooruitlopen, horizontaal niet: in een
+                               // carousel mag alleen de zichtbare cel spelen
+    var HERVAT_PAUZE = 600;    // ms tussen twee herstelpogingen op dezelfde video
+
+    var eigenPauze = new WeakSet();
+    var zichtbaar = new WeakSet();
+    var laatsteHervat = new WeakMap();
+
+    function speel(video) {
+      var belofte = video.play();
+      if (belofte && typeof belofte.catch === 'function') belofte.catch(function () {});
+    }
+
+    function pauzeer(video) {
+      if (video.paused) return;
+      eigenPauze.add(video);
+      video.pause();
+    }
+
+    var waarnemer = new IntersectionObserver(function (regels) {
+      for (var i = 0; i < regels.length; i++) {
+        var video = regels[i].target;
+        if (regels[i].isIntersecting) {
+          zichtbaar.add(video);
+          speel(video);
+        } else {
+          zichtbaar.delete(video);
+          pauzeer(video);
+        }
+      }
+    }, { rootMargin: MARGE, threshold: 0 });
+
+    function koppel(video) {
+      if (video.dataset.twVideoInit === '1') return;
+      video.dataset.twVideoInit = '1';
+      /* Vanaf hier stuurt dit script het afspelen. Het attribuut moet weg:
+         de browser start een autoplay-video pas als de bron genoeg geladen is,
+         dus ná onze eerste beslissing, en de waarnemer vuurt daarna niet meer
+         omdat er niets aan de zichtbaarheid verandert. Zo bleven drie video's
+         duizenden pixels onder de vouw spelen (gemeten 01-09-2026). Draait dit
+         script niet, dan blijft het attribuut staan en verandert er niets. */
+      video.removeAttribute('autoplay');
+      /* Vangnet voor een start die toch nog uit de browser zelf komt. */
+      video.addEventListener('play', function () {
+        if (!zichtbaar.has(video)) pauzeer(video);
+      });
+      // Deze video's hebben geen bediening, dus een pauze komt nooit van de
+      // bezoeker: is hij in beeld, dan is dit het toestel dat afknijpt.
+      video.addEventListener('pause', function () {
+        if (eigenPauze.has(video)) { eigenPauze.delete(video); return; }
+        if (!zichtbaar.has(video)) return;
+        var nu = Date.now();
+        if (nu - (laatsteHervat.get(video) || 0) < HERVAT_PAUZE) return;
+        laatsteHervat.set(video, nu);
+        speel(video);
+      });
+    }
+
+    function init(wortel) {
+      var lijst = (wortel && wortel.querySelectorAll ? wortel : document).querySelectorAll(HOOK);
+      for (var i = 0; i < lijst.length; i++) {
+        koppel(lijst[i]);
+        waarnemer.observe(lijst[i]);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { init(); });
+    } else {
+      init();
+    }
+    // De editor voegt een sectie na elke instellingswijziging opnieuw in.
+    document.addEventListener('shopify:section:load', function (e) { init(e.target); });
+    // Terug uit een andere tab of app: hervat wat de bezoeker voor zich ziet.
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) return;
+      var lijst = document.querySelectorAll(HOOK);
+      for (var i = 0; i < lijst.length; i++) {
+        if (zichtbaar.has(lijst[i])) speel(lijst[i]);
+      }
+    });
+  })();
+{% endjavascript %}
 
 {% schema %}
 {
   "name": "New image with Text",
   "settings": [
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",
@@ -447,6 +1014,51 @@
       "id": "button_label",
       "label": "Button Label",
       "default": "Take a look"
+    },
+    {
+      "type": "url",
+      "id": "techweise_button_url",
+      "label": "Knop-link",
+      "info": "Gevuld: de knop is een tekstlink met pijl naar deze bestemming, in plaats van de standaard popup-knop."
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_button_doos",
+      "label": "Knop opent \"Wat zit er in de doos?\"",
+      "info": "Alleen op een productpagina met gevulde doosinhoud: de knop opent dan het zijpaneel met alle accessoires in plaats van naar de link te gaan. Zonder doosinhoud werkt de knop als gewone link.",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "techweise_image_asset",
+      "label": "Afbeelding (assetnaam)",
+      "info": "Terugval als er geen afbeelding is gekozen."
+    },
+    {
+      "type": "range",
+      "id": "techweise_promise_index",
+      "label": "Productbelofte-nummer",
+      "info": "Groter dan 0: op een productpagina vullen kop, tekst, media en link zich uit belofte N van het product (productveld Product promises). Een video speelt als stille loop. 0 = uit.",
+      "min": 0,
+      "max": 6,
+      "step": 1,
+      "default": 0
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat_top",
+      "label": "Statistiek: regel boven",
+      "info": "Glasvlak over de afbeelding. Leeg = geen vlak."
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat_big",
+      "label": "Statistiek: groot getal"
+    },
+    {
+      "type": "text",
+      "id": "techweise_stat_bottom",
+      "label": "Statistiek: regel onder"
     },
     {
       "type": "select",
@@ -482,7 +1094,7 @@
       "type": "range",
       "id": "padding_bottom",
       "min": 0,
-      "max": 100,
+      "max": 160,
       "step": 4,
       "unit": "px",
       "label": "Padding Bottom",

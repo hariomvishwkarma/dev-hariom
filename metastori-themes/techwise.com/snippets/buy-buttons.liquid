@@ -1,26 +1,31 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-BUY BUTTONS
-----------------------------------------------------------------------------------------------------------------------
-
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- liquid
+  # Black Month-look (thema-instelling, groep Actielabels): de koopknop wordt
+  # het nachtblauwe vlak van 480x68 met blacklight-gloed uit het ontwerp
+  # (tw-black-month.css/.js). Leeg = de gewone knop.
+  assign tw_bm_knop = ''
+  if tw_camp_bm
+    assign tw_bm_knop = 'tw-bm-glowbtn tw-bm-atc'
+  endif
+-%}
+{%- doc -%}
 This component is used to show the buy buttons
 
-********************************************
-Supported variables
-********************************************
-
-* product: the product from which to show the buttons (if empty, a placeholder is displayed)
-* show_payment_button: if we show or not the dynamic checkout button
-* show_gift_card_recipient: for gift card products, an optional message/email to be sent to the recipient
-* show_quantity_selector: if true, the quantity selector is shown next to the add to cart button
-* add_quantity_selector_spacing: if true, spacing is added to separate the add to cart button to the quantity selector
-* atc_button_style: the style of the add to cart button. Can be "solid" or "outline"
-* atc_button_background: the background of the ATC button
-* atc_button_text_color: the color of the ATC button
-* payment_button_background: the background of the dynamic payment button
-* payment_button_background: the color of the dynamic payment button
-* form_id: if specified, define the form ID linked to this input
-{%- endcomment -%}
+@param {object} product - the product from which to show the buttons (if empty, a placeholder is displayed)
+@param {boolean} [show_payment_button] - if we show or not the dynamic checkout button
+@param {boolean} [show_gift_card_recipient] - for gift card products, an optional message/email to be sent to the recipient
+@param {boolean} [show_quantity_selector] - if true, the quantity selector is shown next to the add to cart button
+@param {boolean} [add_quantity_selector_spacing] - if true, spacing is added to separate the add to cart button to the quantity selector
+@param {string} [atc_button_style] - the style of the add to cart button. Can be "solid" or "outline"
+@param {string} [atc_button_background] - the background of the ATC button
+@param {string} [atc_button_text_color] - the color of the ATC button
+@param {string} [payment_button_background] - the background of the dynamic payment button
+@param {string} [payment_button_text_color] - the color of the dynamic payment button
+@param {string} [form_id] - if specified, define the form ID linked to this input
+{%- enddoc -%}
 
 {%- if product != blank -%}
   {%- liquid
@@ -47,12 +52,20 @@ Supported variables
       <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
 
       {%- assign ts3_edge_pre_order_active = 'false' -%}
-      {%- if template.suffix == 'ts3-edge' or product.template_suffix == 'ts3-edge' -%}
+      {%- if product.metafields.custom.pre_order.value == true -%}
         {%- capture ts3_edge_pre_order_active -%}
           {%- render 'ts3-edge-pre-order', product: product, variant: product.selected_or_first_available_variant, part: 'active' -%}
         {%- endcapture -%}
         {%- assign ts3_edge_pre_order_active = ts3_edge_pre_order_active | strip -%}
       {%- endif -%}
+      {%- liquid
+        # Verzenddatum van de pre-order uit het productveld custom.pre_order_verzenddatum
+        # (datum, per product in de admin). Leeg = knop en kenmerk zonder datum.
+        assign tw_po_datum = ''
+        if ts3_edge_pre_order_active == 'true' and product.metafields.custom.pre_order_verzenddatum.value != blank
+          assign tw_po_datum = product.metafields.custom.pre_order_verzenddatum.value | date: format: 'date'
+        endif
+      -%}
 
       {% liquid
         assign button_disabled = false
@@ -73,16 +86,245 @@ Supported variables
         endif
       %}
 
+      {%- comment -%}Pre-order-kenmerk op de bestelregel. Met de underscore ziet de klant het niet in winkelwagen, kassa en mail; in de Shopify-admin staat het wel op de order (klant 05-10).{%- endcomment -%}
       {%- if ts3_edge_pre_order_active == 'true' -%}
         <input
           type="hidden"
-          name="properties[{{ 'product.general.ts3_edge_pre_order_property_name' | t | escape }}]"
-          value="{{ 'product.general.ts3_edge_pre_order_property_value' | t | escape }}"
+          name="properties[_{{ 'product.general.ts3_edge_pre_order_property_name' | t | escape }}]"
+          value="{% if tw_po_datum != blank %}{{ 'product.general.ts3_edge_pre_order_property_value' | t: date: tw_po_datum | escape }}{% else %}{{ 'product.general.ts3_edge_pre_order_button' | t | escape }}{% endif %}"
           data-ts3-edge-pre-order-property
         >
       {%- endif -%}
 
       <div class="v-stack gap-4">
+        {%- comment -%}
+          Techweise: korte mededeling met de bezorgbelofte. Sinds 19-08
+          (merchant-feedback "shipping onder cta") staat hij direct ónder de
+          bestelknop: hier opgebouwd in een capture, en na de knop-stack
+          uitgeschreven. Bewust ín het formulier: Kaching Bundles injecteert
+          zijn kaarten vóór <product-form>, dus alles buiten het formulier
+          komt boven die kaarten terecht. Zonder de param rendert dit niets.
+        {%- endcomment -%}
+        {%- capture tw_note_html -%}
+        {%- if ts3_edge_pre_order_active == 'true' -%}
+          {%- comment -%}Pre-order: de verzenddatum uit het productveld in plaats van de leverdagen; zonder datum geen regel.{%- endcomment -%}
+          {%- if tw_po_datum != blank -%}
+            <p class="tw-buybox-note tw-buybox-note--pre-order">
+              <span class="tw-buybox-note__text">{{ 'product.general.ts3_edge_pre_order_delivery' | t: date: tw_po_datum }}</span>
+            </p>
+          {%- endif -%}
+        {%- elsif active_variant.available == false -%}
+          {%- comment -%}Uitverkocht: geen bezorgtekst onder de knop (klant 05-10).{%- endcomment -%}
+        {%- elsif techweise_note != blank -%}
+          {%- liquid
+            assign tw_skip_dagen = ''
+            if settings.techweise_shipping_skip_saturday
+              assign tw_skip_dagen = tw_skip_dagen | append: 'Sat '
+            endif
+            if settings.techweise_shipping_skip_sunday
+              assign tw_skip_dagen = tw_skip_dagen | append: 'Sun'
+            endif
+          -%}
+          {%- comment -%}
+            De formulering is een keuze van de merchant, zodat er met twee
+            varianten getest kan worden zonder de code aan te passen. De
+            variant staat als data-attribuut op het element; het script
+            hieronder leest die per element uit.
+          {%- endcomment -%}
+          {%- comment -%}
+            Levertijd in werkdagen: standaard uit de theme-instellingen
+            (Shipping, van/tot), per product te overschrijven met het
+            productveld custom.bezorgbelofte ("2-4"); "Levertijd per land"
+            (Shipping) gaat voor allebei. De formulering komt
+            ook uit Shipping (datums of werkdagen). Het script leest alles uit de
+            data-attributen; zonder JavaScript staat de tekst van de
+            instelling of de werkdagen-zin.
+          {%- endcomment -%}
+          {%- assign tw_bz =product.metafields.custom.bezorgbelofte.value | strip | replace: ' tot ', '-' | split: '-' -%}
+          {%- assign tw_min = settings.techweise_shipping_days_min | default: 1 | plus: 0 -%}
+          {%- assign tw_max = settings.techweise_shipping_days_max | default: 2 | plus: 0 -%}
+          {%- if tw_bz.size > 0 -%}
+            {%- assign tw_p1 = tw_bz[0] | strip | plus: 0 -%}
+            {%- assign tw_p2 = tw_bz[1] | strip | plus: 0 -%}
+            {%- if tw_p1 > 0 -%}
+              {%- assign tw_min = tw_p1 -%}
+              {%- if tw_p2 > 0 -%}{%- assign tw_max = tw_p2 -%}{%- else -%}{%- assign tw_max = tw_p1 -%}{%- endif -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- comment -%}Levertijd per land (Shipping → Levertijd per land) gaat voor de standaard en het productveld.{%- endcomment -%}
+          {%- capture tw_land_dagen -%}{%- render 'tw-levertijd-land' -%}{%- endcapture -%}
+          {%- assign tw_land_bz = tw_land_dagen | strip | split: '-' -%}
+          {%- if tw_land_bz.size > 0 -%}
+            {%- assign tw_l1 = tw_land_bz[0] | strip | plus: 0 -%}
+            {%- assign tw_l2 = tw_land_bz[1] | strip | plus: 0 -%}
+            {%- if tw_l1 > 0 -%}
+              {%- assign tw_min = tw_l1 -%}
+              {%- if tw_l2 > 0 -%}{%- assign tw_max = tw_l2 -%}{%- else -%}{%- assign tw_max = tw_l1 -%}{%- endif -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- if tw_max < tw_min -%}{%- assign tw_max = tw_min -%}{%- endif -%}
+          {%- if tw_min == tw_max -%}{%- assign tw_label = tw_min -%}{%- else -%}{%- assign tw_label = tw_min | append: '-' | append: tw_max -%}{%- endif -%}
+          {%- assign tw_note_variant = settings.techweise_shipping_formulering | default: 'datums' -%}
+          {%- assign tw_cutoff = settings.techweise_shipping_cutoff | default: '17:00' -%}
+          {%- capture tw_note_data -%}
+            {%- if techweise_note_dynamic -%}
+              data-tw-bezorgbelofte data-cutoff="{{ tw_cutoff }}" data-skip="{{ tw_skip_dagen | strip }}" data-variant="{{ tw_note_variant }}" data-min="{{ tw_min }}" data-max="{{ tw_max }}"
+            {%- endif -%}
+          {%- endcapture -%}
+          {%- if techweise_note_kader -%}
+            <div class="tw-bezorgkader" {{ tw_note_data }}>
+              <span class="tw-bezorgkader__kop" data-tw-kop>{{ 'techweise.bezorg.kop_werkdagen' | t: label: tw_label }}</span>
+              <p class="tw-buybox-note tw-bezorgkader__regel">
+                <span class="tw-buybox-note__text">{%- if tw_note_variant == 'werkdagen' -%}{{ 'techweise.bezorg.besteld_voor' | t: cutoff: tw_cutoff }}{%- else -%}{{- techweise_note -}}{%- endif -%}</span>
+              </p>
+              {%- if product.selected_or_first_available_variant.available -%}
+                <span class="tw-bezorgkader__voorraad">{{ 'techweise.bezorg.op_voorraad' | t }}</span>
+              {%- endif -%}
+            </div>
+          {%- else -%}
+            <p class="tw-buybox-note" {{ tw_note_data }}>
+              <span class="tw-buybox-note__text">{%- if tw_note_variant == 'werkdagen' -%}{{ 'techweise.bezorg.regel_werkdagen_html' | t: cutoff: tw_cutoff, label: tw_label }}{%- else -%}{{- techweise_note -}}{%- endif -%}</span>
+            </p>
+          {%- endif -%}
+          {%- if techweise_note_dynamic -%}
+            {%- comment -%}
+              Client-side, want de server-HTML kan gecachet zijn en dan klopt
+              een Liquid-datum rond de cutoff of middernacht niet meer. Zonder
+              JavaScript blijft de vaste tekst uit de setting staan. De
+              berekening: na de cutoff schuift de verzenddag een dag op, en op
+              zondag wordt niet verzonden of bezorgd. Tijd en datums in
+              Europe/Amsterdam, zodat een bezoeker in een andere tijdzone de
+              Nederlandse cutoff ziet. De MutationObserver dekt de
+              variantwissel: die herrendert de koopkolom zonder scripts
+              opnieuw uit te voeren.
+            {%- endcomment -%}
+            <script>
+              window.twBezorgT = {
+                locale: {{ request.locale.iso_code | json }},
+                kopWerkdagen: {{ 'techweise.bezorg.kop_werkdagen' | t: label: '__L__' | json }},
+                besteldVoor: {{ 'techweise.bezorg.besteld_voor' | t: cutoff: '__C__' | json }},
+                regelWerkdagen: {{ 'techweise.bezorg.regel_werkdagen_html' | t: cutoff: '__C__', label: '__L__' | json }},
+                regelDatums: {{ 'techweise.bezorg.regel_datums_html' | t: cutoff: '__C__', dagen: '__D__' | json }},
+                kopDatums: {{ 'techweise.bezorg.kop_datums' | t: dagen: '__D__' | json }},
+                uspDatums: {{ 'techweise.bezorg.usp_datums' | t: cutoff: '__C__', dagen: '__D__' | json }},
+                of: {{ 'techweise.bezorg.of' | t | json }}
+              };
+              if (!window.twBezorgbelofte) {
+                window.twBezorgbelofte = true;
+                (function () {
+                  var T = window.twBezorgT;
+                  var LOC = T.locale || 'nl';
+                  var tpl = function (s, m) { return s.replace(/__([LCD])__/g, function (_, k) { return m[k] || ''; }); };
+                  var dagIn = function (d) {
+                    return new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'Europe/Amsterdam' }).format(d);
+                  };
+                  var vul = function () {
+                    document.querySelectorAll('[data-tw-bezorgbelofte]:not([data-tw-klaar])').forEach(function (el) {
+                      // De bezorg-rij in de garantielijst draagt het
+                      // attribuut op de tekst-span zelf; de regel onder de
+                      // bestelknop heeft een aparte tekst-span erbinnen.
+                      var isUsp = el.getAttribute('data-variant') === 'usp' || el.hasAttribute('data-usp');
+                      var span = isUsp ? el : el.querySelector('.tw-buybox-note__text');
+                      if (!span) return;
+                      var cutoffRuw = (el.getAttribute('data-cutoff') || '17:00').split(':');
+                      var cutoffUur = parseInt(cutoffRuw[0], 10);
+                      var cutoffMin = parseInt(cutoffRuw[1] || '0', 10);
+                      if (isNaN(cutoffUur)) { cutoffUur = 17; cutoffMin = 0; }
+                      if (isNaN(cutoffMin)) { cutoffMin = 0; }
+                      var cutoffLabel = ('0' + cutoffUur).slice(-2) + ':' + ('0' + cutoffMin).slice(-2);
+                      var kop = el.querySelector('[data-tw-kop]');
+                      // Variant zonder datums: alleen de levertijd. De
+                      // berekening hieronder is dan overbodig.
+                      var minDagen = parseInt(el.getAttribute('data-min') || '1', 10);
+                      var maxDagen = parseInt(el.getAttribute('data-max') || '2', 10);
+                      if (isNaN(minDagen) || minDagen < 1) minDagen = 1;
+                      if (isNaN(maxDagen) || maxDagen < minDagen) maxDagen = minDagen;
+                      var label = minDagen === maxDagen ? String(minDagen) : minDagen + '-' + maxDagen;
+                      if ((el.getAttribute('data-variant') || 'datums') === 'werkdagen') {
+                        if (kop) {
+                          kop.textContent = tpl(T.kopWerkdagen, { L: label });
+                          span.textContent = tpl(T.besteldVoor, { C: cutoffLabel });
+                        } else if (isUsp) {
+                          span.textContent = tpl(T.regelWerkdagen, { C: cutoffLabel, L: label }).replace(/<[^>]+>/g, '');
+                        } else {
+                          span.innerHTML = tpl(T.regelWerkdagen, { C: cutoffLabel, L: label });
+                        }
+                        el.setAttribute('data-tw-klaar', '1');
+                        return;
+                      }
+                      var nu = new Date();
+                      var delen = new Intl.DateTimeFormat('nl-NL', { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Amsterdam' }).formatToParts(nu);
+                      var uur = 0;
+                      var minuut = 0;
+                      delen.forEach(function (d) {
+                        if (d.type === 'hour') uur = parseInt(d.value, 10);
+                        if (d.type === 'minute') minuut = parseInt(d.value, 10);
+                      });
+                      var skip = (el.getAttribute('data-skip') || 'Sun').split(/\s+/).filter(Boolean);
+                      var overgeslagen = function (d) { return skip.indexOf(dagIn(d)) !== -1; };
+                      var dag = 24 * 60 * 60 * 1000;
+                      var verzend = new Date(nu.getTime());
+                      if (uur * 60 + minuut >= cutoffUur * 60 + cutoffMin) verzend = new Date(verzend.getTime() + dag);
+                      while (overgeslagen(verzend)) verzend = new Date(verzend.getTime() + dag);
+                      // Werkdagen tellen vanaf de verzenddag: elke stap
+                      // slaat de niet-leverdagen over.
+                      var plusWerkdagen = function (van, n) {
+                        var d = new Date(van.getTime());
+                        for (var i = 0; i < n; i++) {
+                          d = new Date(d.getTime() + dag);
+                          while (overgeslagen(d)) d = new Date(d.getTime() + dag);
+                        }
+                        return d;
+                      };
+                      var lever1 = plusWerkdagen(verzend, minDagen);
+                      var lever2 = plusWerkdagen(verzend, maxDagen);
+                      var fmt = new Intl.DateTimeFormat(LOC, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
+                      // Opeenvolgende dagen (1-2): 'of'. Grotere spreiding: een
+                      // streepje, 'donderdag 15 oktober - maandag 19 oktober'.
+                      var koppel = (maxDagen - minDagen) <= 1 ? ' ' + T.of + ' ' : ' - ';
+                      // Eén levertijd (bijv. '3'): één datum, niet twee keer dezelfde.
+                      var eenDag = lever1.getTime() === lever2.getTime();
+                      if (isUsp) {
+                        // Compact voor de lijstrij: "woensdag 20 of
+                        // donderdag 21 augustus" — de maand alleen bij de
+                        // tweede dag, tenzij de maanden verschillen.
+                        var fmtDag = new Intl.DateTimeFormat(LOC, { weekday: 'long', day: 'numeric', timeZone: 'Europe/Amsterdam' });
+                        var fmtMaand = new Intl.DateTimeFormat(LOC, { month: 'long', timeZone: 'Europe/Amsterdam' });
+                        var maand1 = fmtMaand.format(lever1);
+                        var maand2 = fmtMaand.format(lever2);
+                        var dag1 = fmtDag.format(lever1);
+                        if (maand1 !== maand2) dag1 += ' ' + maand1;
+                        span.textContent = tpl(T.uspDatums, { C: cutoffLabel, D: (eenDag ? fmtDag.format(lever1) + ' ' + maand1 : dag1 + koppel + fmtDag.format(lever2) + ' ' + maand2) });
+                        el.setAttribute('data-tw-klaar', '1');
+                        return;
+                      }
+                      if (kop) {
+                        // De leverbelofte is 1-2 werkdagen; de kop noemt daarom
+                        // altijd allebei de berekende dagen mét volledige datum,
+                        // nooit alleen "morgen". Op mobiel mag hij wrappen —
+                        // maanden worden nooit afgekort.
+                        var d1 = fmt.format(lever1);
+                        var kopTekst = tpl(T.kopDatums, { D: d1 + (eenDag ? '' : koppel + fmt.format(lever2)) });
+                        kop.textContent = kopTekst.charAt(0).toUpperCase() + kopTekst.slice(1);
+                        span.textContent = tpl(T.besteldVoor, { C: cutoffLabel });
+                      } else {
+                        // Beide dagen met de volledige datum, dus ook de
+                        // maand bij de eerste dag (klantverzoek 24-08-2026;
+                        // verving de compacte vorm met de maand alleen bij
+                        // de tweede dag). De regel mag daardoor wrappen.
+                        span.innerHTML = tpl(T.regelDatums, { C: cutoffLabel, D: '<strong>' + fmt.format(lever1) + '</strong>' + (eenDag ? '' : koppel + '<strong>' + fmt.format(lever2) + '</strong>') });
+                      }
+                      el.setAttribute('data-tw-klaar', '1');
+                    });
+                  };
+                  vul();
+                  new MutationObserver(vul).observe(document.body, { childList: true, subtree: true });
+                })();
+              }
+            </script>
+          {%- endif -%}
+        {%- endif -%}
+        {%- endcapture -%}
         {%- if recipient_feature_active -%}
           <gift-card-recipient class="gift-card-recipient v-stack gap-3">
             {%- assign checkbox_label = 'gift_card.recipient.checkbox' | t -%}
@@ -143,7 +385,7 @@ Supported variables
                   {%- render 'quantity-selector', variant: product.selected_or_first_available_variant, form: form_id -%}
                 {%- endif -%}
 
-                {%- render 'button', content: button_content, type: 'submit', disabled: button_disabled, secondary: show_payment_button, style: atc_button_style, background: atc_button_background, text_color: atc_button_text_color, stretch: true -%}
+                {%- render 'button', content: button_content, type: 'submit', disabled: button_disabled, secondary: show_payment_button, style: atc_button_style, background: atc_button_background, text_color: atc_button_text_color, stretch: true, class: tw_bm_knop -%}
               </div>
 
               {%- if show_payment_button -%}
@@ -168,12 +410,14 @@ Supported variables
             </div>
           </buy-buttons>
         </div>
+
+        {{ tw_note_html }}
       </div>
     {%- endform -%}
   </product-form>
 {%- else -%}
   <buy-buttons class="buy-buttons" template="{{ product.template_suffix | escape }}" form="{{ form_id }}">
     {%- assign button_content = 'product.general.add_to_cart_button' | t -%}
-    {%- render 'button', content: button_content, type: 'submit', background: atc_button_background, text_color: atc_button_text_color, stretch: true -%}
+    {%- render 'button', content: button_content, type: 'submit', background: atc_button_background, text_color: atc_button_text_color, stretch: true, class: tw_bm_knop -%}
   </buy-buttons>
 {%- endif -%}

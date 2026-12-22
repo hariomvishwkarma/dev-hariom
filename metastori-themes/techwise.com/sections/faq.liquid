@@ -1,4 +1,47 @@
-{%- if section.blocks.size > 0 -%}
+{%- liquid
+  # Op een collectiepagina winnen de vragen uit het collectie-metafield van de
+  # vaste blocks; heeft de collectie er geen, dan blijven de blocks de inhoud.
+  # Sinds 26-08-2026 geldt hetzelfde op een productpagina via het productveld
+  # custom.faqs (zelfde FAQ-items als bron). De lijst heet hieronder nog
+  # tw_col_faqs; de rendering verderop is voor beide gelijk.
+  assign tw_col_faqs_size = 0
+  if section.settings.techweise_collectie_faq and request.page_type == 'collection'
+    assign tw_col_faqs = collection.metafields.custom.faqs.value
+    assign tw_col_faqs_size = tw_col_faqs | size
+  endif
+  if section.settings.techweise_product_faq and request.page_type == 'product'
+    assign tw_col_faqs = product.metafields.custom.faqs.value
+    assign tw_col_faqs_size = tw_col_faqs | size
+  endif
+
+  # Verhaalsectie-gate: een product zonder verhaalsecties (accessoire) toont
+  # de sectie niet, behalve als het eigen vragen in het productveld heeft.
+  assign tw_story_verberg = false
+  if section.settings.techweise_story_only and request.page_type == 'product' and tw_col_faqs_size == 0
+    unless product.metafields.custom.pdp_story.value
+      assign tw_story_verberg = true
+    endunless
+  endif
+
+  # Productgrens (zelfde opzet als de voor-en-na-sectie): de vaste vragen in
+  # de blocks gaan over stoomreinigers. Met een productlijst gekozen
+  # verschijnen ze alleen bij die producten; eigen vragen uit het
+  # productveld tonen altijd, ook op een kledingstomer.
+  if request.page_type == 'product' and tw_col_faqs_size == 0 and section.settings.techweise_products.count > 0
+    assign tw_product_toegestaan = false
+    for tw_gate_product in section.settings.techweise_products
+      if tw_gate_product.id == product.id
+        assign tw_product_toegestaan = true
+        break
+      endif
+    endfor
+    unless tw_product_toegestaan
+      assign tw_story_verberg = true
+    endunless
+  endif
+-%}
+{%- unless tw_story_verberg -%}
+{%- if section.blocks.size > 0 or tw_col_faqs_size > 0 -%}
   <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
     {%- capture section_header -%}
       {%- if section.settings.subheading != blank or section.settings.title != blank or section.settings.content != blank or section.settings.button_text != blank -%}
@@ -17,9 +60,72 @@
       {%- endif -%}
     {%- endcapture -%}
 
+    {%- capture expert_kaart -%}
+      {%- if section.settings.expert_title != blank -%}
+        <div class="tw-faq-expert">
+          {%- if section.settings.expert_image != blank -%}
+            {{ section.settings.expert_image | image_url: width: 240 | image_tag: widths: '120, 240', class: 'tw-faq-expert__foto', loading: 'lazy', alt: section.settings.expert_title }}
+          {%- elsif section.settings.expert_image_asset != blank -%}
+            <img class="tw-faq-expert__foto" src="{{ section.settings.expert_image_asset | asset_url }}" width="120" height="120" loading="lazy" alt="{{ section.settings.expert_title | escape }}">
+          {%- endif -%}
+          <p class="tw-faq-expert__titel">{{ section.settings.expert_title }}</p>
+          {%- if section.settings.expert_text != blank -%}
+            <p class="tw-faq-expert__tekst">{{ section.settings.expert_text }}</p>
+          {%- endif -%}
+          <div class="tw-faq-expert__acties">
+            {%- if section.settings.expert_phone != blank -%}
+              {%- liquid
+                assign tel_schoon = section.settings.expert_phone | remove: ' ' | remove: '(' | remove: ')' | remove: '-'
+                # nationale notatie in beeld, internationale in de tel-link
+                assign tel_eerste = tel_schoon | slice: 0, 1
+                if tel_eerste == '0'
+                  assign tel_rest = tel_schoon | remove_first: '0'
+                  assign tel_schoon = '+31' | append: tel_rest
+                endif
+              -%}
+              <a class="tw-faq-expert__actie" href="tel:{{ tel_schoon }}">
+                <img class="tw-faq-expert__icoon" src="{{ 'tw-faq-tel.svg' | asset_url }}" width="20" height="20" loading="lazy" alt="" aria-hidden="true">
+                <span>{{ section.settings.expert_phone }}</span>
+              </a>
+            {%- endif -%}
+            {%- if section.settings.expert_message_label != blank and section.settings.expert_message_url != blank -%}
+              <a class="tw-faq-expert__actie" href="{% render 'tw-localize-url', url: section.settings.expert_message_url %}">
+                <img class="tw-faq-expert__icoon" src="{{ 'tw-faq-chat.svg' | asset_url }}" width="20" height="20" loading="lazy" alt="" aria-hidden="true">
+                <span>{{ section.settings.expert_message_label }}</span>
+              </a>
+            {%- endif -%}
+          </div>
+        </div>
+      {%- endif -%}
+    {%- endcapture -%}
+
     {%- capture section_content -%}
       <div class="faq">
         <div class="faq__content">
+          {%- if tw_col_faqs_size > 0 -%}
+            {%- liquid
+              assign use_secondary_background = false
+              if section.settings.accordion_style == 'background' and section.settings.color_scheme.settings.background_gradient != blank or section.settings.color_scheme.settings.background != section.settings.color_scheme.settings.secondary_background
+                assign use_secondary_background = true
+              endif
+            -%}
+            {%- for tw_item in tw_col_faqs -%}
+              {%- assign tw_vraag = tw_item.vraag.value -%}
+              {%- capture tw_antwoord -%}{{ tw_item.antwoord | metafield_tag }}{%- endcapture -%}
+              {%- comment -%}
+                Een antwoord mag [aantal] schrijven in plaats van een vast
+                getal accessoires; op een productpagina vult dat zich uit het
+                productveld "Aantal accessoires".
+              {%- endcomment -%}
+              {%- if tw_antwoord contains '[aantal' -%}
+                {%- capture tw_antwoord -%}{%- render 'tw-vul-aantallen', tekst: tw_antwoord, product: product -%}{%- endcapture -%}
+              {%- endif -%}
+              {%- if tw_vraag != blank and tw_antwoord != blank -%}
+                {%- render 'accordion', title: tw_vraag, content: tw_antwoord, prose_content: true, open: false, use_secondary_background: use_secondary_background -%}
+              {%- endif -%}
+            {%- endfor -%}
+          {%- else -%}
+          {%- assign vraag_teller = 0 -%}
           {%- for block in section.blocks -%}
             {%- case block.type -%}
               {%- when 'category' -%}
@@ -38,6 +144,8 @@
               {%- when 'question' -%}
                 {%- liquid
                   assign use_secondary_background = false
+                  assign eerste_open = false
+                  assign vraag_teller = vraag_teller | plus: 1
 
                   if section.settings.accordion_style == 'background' and section.settings.color_scheme.settings.background_gradient != blank or section.settings.color_scheme.settings.background != section.settings.color_scheme.settings.secondary_background
                     assign use_secondary_background = true
@@ -45,25 +153,44 @@
 
                   if block.settings.question != blank and block.settings.answer != blank
                     if section.settings.question_style == 'subheading'
-                      render 'accordion', title: block.settings.question, content: block.settings.answer, prose_content: true, subheading_title: true, icon: block.settings.icon, custom_icon: block.settings.custom_icon, icon_width: block.settings.icon_width, mobile_icon_width: block.settings.mobile_icon_width, use_secondary_background: use_secondary_background, block: block
+                      render 'accordion', title: block.settings.question, content: block.settings.answer, prose_content: true, subheading_title: true, open: eerste_open, icon: block.settings.icon, custom_icon: block.settings.custom_icon, icon_width: block.settings.icon_width, mobile_icon_width: block.settings.mobile_icon_width, use_secondary_background: use_secondary_background, block: block
                     else
-                      render 'accordion', title: block.settings.question, content: block.settings.answer, prose_content: true, icon: block.settings.icon, custom_icon: block.settings.custom_icon, icon_width: block.settings.icon_width, mobile_icon_width: block.settings.mobile_icon_width, use_secondary_background: use_secondary_background, block: block
+                      render 'accordion', title: block.settings.question, content: block.settings.answer, prose_content: true, open: eerste_open, icon: block.settings.icon, custom_icon: block.settings.custom_icon, icon_width: block.settings.icon_width, mobile_icon_width: block.settings.mobile_icon_width, use_secondary_background: use_secondary_background, block: block
                     endif
                   endif
                 -%}
             {%- endcase -%}
           {%- endfor -%}
+          {%- endif -%}
         </div>
       </div>
     {%- endcapture -%}
 
     {%- if section.settings.layout == 'split' -%}
-      <div class="section-split">
+      {%- comment -%}
+        het ontwerp tekent deze sectie op de collectiepagina  en de
+        productpagina  met verschillende maten: kop op y=40 tegen
+        y=80, en een andere kopschaal. Dat hangt aan het paginatype en niet aan
+        een merchant-keuze, dus het gaat via een extra class en niet via nog een
+        setting.
+      {%- endcomment -%}
+      <div class="section-split{% if section.settings.techweise_style %} tw-faq{% if request.page_type == 'product' %} tw-faq--product{% endif %}{% endif %}">
         <div class="section-split__column">
-          {{- section_header -}}
+          {%- if expert_kaart != blank -%}
+            {{- expert_kaart -}}
+          {%- else -%}
+            {{- section_header -}}
+          {%- endif -%}
         </div>
 
         <div class="section-split__column">
+          {%- if expert_kaart != blank and section.settings.title != blank -%}
+            {%- comment -%}
+              In de expertvariant zet het ontwerp de sectiekop bóven de
+              vragenlijst in de rechterkolom, niet links.
+            {%- endcomment -%}
+            <p class="tw-faq__kolomkop">{{ section.settings.title }}</p>
+          {%- endif -%}
           {{- section_content -}}
         </div>
       </div>
@@ -86,21 +213,234 @@
       "@context": "https://schema.org",
       "@type": "FAQPage",
       "mainEntity": [
-        {%- for block in question_blocks -%}
-          {
-            "@type": "Question",
-            "name": {{ block.settings.question | json }},
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": {{ block.settings.answer | json }}
-            }
-          }{% unless forloop.last %},{% endunless %}
-        {%- endfor -%}
+        {%- if tw_col_faqs_size > 0 -%}
+          {%- for tw_item in tw_col_faqs -%}
+            {%- capture tw_antwoord -%}{{ tw_item.antwoord | metafield_tag }}{%- endcapture -%}
+            {%- comment -%}
+              Ook in de gestructureerde data voor Google hoort het echte
+              aantal te staan, niet de placeholder.
+            {%- endcomment -%}
+            {%- if tw_antwoord contains '[aantal' -%}
+              {%- capture tw_antwoord -%}{%- render 'tw-vul-aantallen', tekst: tw_antwoord, product: product -%}{%- endcapture -%}
+            {%- endif -%}
+            {
+              "@type": "Question",
+              "name": {{ tw_item.vraag.value | json }},
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": {{ tw_antwoord | json }}
+              }
+            }{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        {%- else -%}
+          {%- for block in question_blocks -%}
+            {
+              "@type": "Question",
+              "name": {{ block.settings.question | json }},
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": {{ block.settings.answer | json }}
+              }
+            }{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        {%- endif -%}
       ]
     }
   </script>
 {%- endif -%}
 
+{%- endunless -%}
+
+{% stylesheet %}
+  /* Techweise/het ontwerp FAQ — alleen met de setting "Techweise style".
+     Desktop 207:32292: kop op x=80 (413.33 breed), lijst op x=533.33
+     (826.67 breed), samen op de contentlijn van 1280. Het theme zet hier een
+     50/50-split over de volle breedte. Mobiel  stapelt en klopt al. */
+  .section-split.tw-faq {
+    display: grid;
+    grid-template-columns: 413.33fr 826.67fr;
+    column-gap: 40px;
+    align-items: start;
+    width: 100%;
+    max-width: calc(var(--tw-content-width) + (var(--tw-gutter) * 2));
+    margin-inline: auto;
+    padding: 40px var(--tw-gutter) 80px;
+  }
+
+  .section-split.tw-faq > .section-split__column {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+
+  /* De kop op de h3-schaal, op beide breedtes (de tokens schakelen mobiel
+     zelf naar 24/32). Met !important: fonts.css en de klant-CSS in de
+     theme-editor dwingen elke sectiekop naar een eigen lettertype en clamp,
+     en die laden ná deze stylesheet — zelfde counter als de collectie-herokop. */
+  .section-split.tw-faq :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0;
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp (collectie) zet de kop op y=40; het productframe
+       239:16921 zet hem op y=80. De collectie-FAQ staat op 21 templates en de
+       product-FAQ op één, dus 40 is hier de regel. */
+    .section-split.tw-faq {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 40px;
+      padding: 40px var(--tw-gutter);
+    }
+
+    /* Alleen de verticale ruimte verschilt per paginatype: de productpagina zet
+       de kop op y=80 , de collectiepagina op y=40 . */
+    .section-split.tw-faq--product {
+      padding-block: 80px 40px;
+      row-gap: 40px;
+    }
+  }
+
+  /* Een dichte vraag is 56 hoog — in beide frames, op beide breedtes. Stond
+     eerder alleen in de mobiele --product-tak, waardoor de collectie-FAQ op het
+     theme terugviel: 61 op desktop en 49 op mobiel.
+     `min-height` alleen is niet genoeg: het theme zet 20px padding boven en
+     onder op een regel van 21 (de `.prose`-lijnhoogte), samen 61. Met 18px
+     padding en een regel van 20 komt het exact op 56. */
+  .section-split.tw-faq .accordion summary {
+    min-height: 56px;
+    padding-block: 18px;
+    line-height: 20px;
+  }
+
+  /* De expertvariant volgt het ontwerp: twee gelijke kolommen, de sectiekop
+     boven de vragenlijst, donkere knoppen en de chevrons rechts. */
+  .section-split.tw-faq:has(.tw-faq-expert) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* De lijnkleur van de accordions uit het ontwerp (stroke/subtle). */
+    --border-color: 199 199 199;
+  }
+
+  .tw-faq__kolomkop {
+    margin: 0 0 40px;
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+  }
+
+  /* Vraag in medium 16/20, antwoord 16/28; dicht wijst de chevron naar
+     rechts, open draait het theme de pijl zelf omhoog. */
+  .section-split.tw-faq:has(.tw-faq-expert) .accordion summary {
+    font-size: var(--tw-body-md, 16px);
+    font-weight: 500;
+  }
+
+  .section-split.tw-faq:has(.tw-faq-expert) .accordion__content {
+    font-size: var(--tw-body-md, 16px);
+    line-height: 28px;
+  }
+
+  .section-split.tw-faq:has(.tw-faq-expert) details:not([open]) summary svg {
+    transform: rotate(-90deg);
+  }
+
+  /* Expertkaart in de linkerkolom: ronde foto, kop, tekst en twee donkere
+     knoppen. Vervangt de sectiekop zodra er een titel is ingevuld. */
+  .tw-faq-expert {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 16px;
+  }
+
+  .tw-faq-expert__foto {
+    width: 120px;
+    height: 120px;
+    max-width: 120px;
+    /* de "squircle" uit het ontwerp is gemeten een kale hoekradius van 32 op
+       120 (contourprofiel naast de render gelegd, geen corner smoothing) */
+    border-radius: 32px;
+    object-fit: cover;
+    margin: 0 0 16px;
+  }
+
+  .tw-faq-expert__titel {
+    margin: 0;
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+  }
+
+  .tw-faq-expert__tekst {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md, 16px);
+    line-height: 28px;
+  }
+
+  .tw-faq-expert__acties {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 8px;
+  }
+
+  .tw-faq-expert__actie {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    min-height: 56px;
+    padding: 16px 24px;
+    border-radius: 16px;
+    background: var(--tw-almost-black, #232728);
+    color: var(--tw-text-inverse, #fff);
+    text-decoration: none;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md, 16px);
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: filter 0.15s ease;
+  }
+
+  .tw-faq-expert__actie:hover {
+    filter: brightness(1.4);
+  }
+
+  .tw-faq-expert__icoon {
+    flex: 0 0 auto;
+    display: block;
+  }
+
+  /* Mobiel zet het ontwerp de vragen eerst en de expertkaart eronder,
+     links uitgelijnd met de knoppen onder elkaar. */
+  @media screen and (max-width: 999px) {
+    /* De desktopregel hierboven is specifieker dan de mobiele stapel-reset
+       van de basisvariant, dus hier expliciet terug naar één kolom. */
+    .section-split.tw-faq:has(.tw-faq-expert) {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 40px;
+    }
+
+    .section-split.tw-faq:has(.tw-faq-expert) > .section-split__column:first-child {
+      order: 2;
+    }
+
+    .tw-faq__kolomkop {
+      margin-block-end: 24px;
+    }
+
+    .tw-faq-expert__acties {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+{% endstylesheet %}
 {% schema %}
 {
   "name": "t:sections.faq.name",
@@ -110,6 +450,86 @@
     "groups": ["header", "custom.overlay"]
   },
   "settings": [
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_products",
+      "label": "Alleen tonen bij deze producten",
+      "info": "Leeg laten om de sectie bij elk product te tonen. Gevuld = op productpagina's alleen bij deze producten, bijvoorbeeld de stoomreinigers; eigen vragen uit het productveld tonen altijd.",
+      "limit": 12
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Kop links op een derde, vragen rechts op twee derde, op de contentlijn van 1280. Alleen bij de split-layout.",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Vragen per collectie of product"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_collectie_faq",
+      "label": "Vragen van de collectie tonen",
+      "info": "Op collectiepagina's tonen de vragen uit het collectieveld 'Veelgestelde vragen'. Heeft de collectie er geen, dan blijven de vaste vragen hieronder staan.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_product_faq",
+      "label": "Vragen van het product tonen",
+      "info": "Op productpagina's tonen de vragen uit het productveld 'Veelgestelde vragen' (dezelfde FAQ-items als bij collecties). Heeft het product er geen, dan blijven de vaste vragen hieronder staan. Een product met eigen vragen toont de sectie ook zonder 'Verhaalsecties tonen'.",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Expertkaart",
+      "info": "Vervangt de kop links zodra er een titel is ingevuld."
+    },
+    {
+      "type": "image_picker",
+      "id": "expert_image",
+      "label": "Foto"
+    },
+    {
+      "type": "text",
+      "id": "expert_image_asset",
+      "label": "Foto (bestandsnaam)",
+      "info": "Alleen gebruikt zolang er geen foto is gekozen."
+    },
+    {
+      "type": "text",
+      "id": "expert_title",
+      "label": "Titel"
+    },
+    {
+      "type": "textarea",
+      "id": "expert_text",
+      "label": "Tekst"
+    },
+    {
+      "type": "text",
+      "id": "expert_phone",
+      "label": "Telefoonnummer"
+    },
+    {
+      "type": "text",
+      "id": "expert_message_label",
+      "label": "Knoptekst bericht"
+    },
+    {
+      "type": "url",
+      "id": "expert_message_url",
+      "label": "Link bericht"
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",

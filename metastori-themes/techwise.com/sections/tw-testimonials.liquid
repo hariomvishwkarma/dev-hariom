@@ -1,0 +1,1081 @@
+{%- liquid
+  assign carousel_id = 'tw-testimonials-carousel-' | append: section.id
+  assign tp_profiel = 'https://nl.trustpilot.com/review/techweise.com'
+
+  comment
+    Automatische reviews: staat de instelling aan en bestaat er minstens een
+    opgeslagen Trustpilot-review, dan vervangen die de losse kaarten. De
+    entries hangen aan vaste handles (tp-review-1 is de nieuwste, t/m
+    tp-review-12); scripts/sync-trustpilot-reviews.mjs vult ze. Een
+    metaobject-lijst is in Liquid niet op index te benaderen, vandaar de
+    directe handle-lookup per nummer.
+  endcomment
+  assign dyn_actief = false
+  assign dyn_max = section.settings.dynamic_count | default: 4
+  if section.settings.dynamic_reviews
+    for i in (1..12)
+      assign dyn_handle = 'tp-review-' | append: i
+      assign dyn_review = shop.metaobjects['trustpilot_review'][dyn_handle]
+      if dyn_review
+        assign dyn_actief = true
+        break
+      endif
+    endfor
+  endif
+
+  comment
+    Taal van de bezoeker (04-09-2026). De opgeslagen reviews zijn Nederlands en
+    de live verversing vroeg altijd Nederlands op, dus de Spaanse winkel toonde
+    Nederlandse kaarten (klantmelding). Buiten nl rendert de sectie daarom geen
+    opgeslagen kaarten maar lege kaarten in dezelfde opmaak, start hij verborgen
+    (attribuut hidden) en vult het script hem met reviews in de taal van de
+    bezoeker, anders in het Engels; bij minder dan drie bruikbare reviews blijft
+    hij verborgen. Alleen zolang "Reviews automatisch vullen" aan staat; met
+    losse kaarten verandert er niets. De regel met score en aantal blijft.
+  endcomment
+  assign tw_taal = request.locale.iso_code | default: 'nl' | downcase | split: '-' | first
+  assign live_only = false
+  if section.settings.dynamic_reviews and tw_taal != 'nl'
+    assign live_only = true
+    assign dyn_actief = false
+  endif
+-%}
+
+{%- comment -%}
+  het ontwerp tekent deze sectie op de homepage en de collectiepagina 734,55 hoog met
+  40px ruimte boven en onder, en op de productpagina  814,6 met 80.
+  Dat hangt aan het paginatype en niet aan een merchant-keuze, dus het gaat via
+  een extra class — de sectie staat op 30 templates en die moeten ongemoeid
+  blijven.
+{%- endcomment -%}
+<div {% if request.page_type == 'product' %}id="tw-reviews"{% endif %} class="tw-testimonials color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if request.page_type == 'product' %} tw-testimonials--product{% endif %}" {% if dyn_actief or live_only %}data-tw-dynamic data-tw-lang="{{ tw_taal }}" data-tw-business="{{ section.settings.trustpilot_business_id | default: '617ff6896bc505ee409c533a' | escape }}" data-tw-count="{{ dyn_max }}" data-tw-star-full="{{ 'tw-star-full.svg' | asset_url }}" data-tw-star-empty="{{ 'tw-star-empty.svg' | asset_url }}" data-tw-star-halfbg="{{ 'tw-star-half-bg.svg' | asset_url }}" data-tw-star-half="{{ 'tw-star-half-fg.svg' | asset_url }}"{% endif %}{% if live_only %} hidden data-tw-live-only{% endif %} {{ section.shopify_attributes }}>
+  <div class="tw-testimonials__inner">
+    <div class="tw-testimonials__intro">
+      {%- if section.settings.trustpilot_label != blank or section.settings.trustpilot_count != blank -%}
+        <a class="tw-testimonials__rating" href="https://nl.trustpilot.com/review/techweise.com" target="_blank" rel="noopener">
+          <div class="tw-testimonials__rating-row">
+            {%- if section.settings.trustpilot_label != blank -%}
+              <span class="tw-testimonials__rating-label" data-tw-live-label>{{ section.settings.trustpilot_label | escape }}</span>
+            {%- endif -%}
+
+            {%- render 'tw-testimonials-stars', rating: section.settings.trustpilot_rating, class: 'tw-testimonials__rating-stars', live: true -%}
+          </div>
+
+          <div class="tw-testimonials__rating-row">
+            {%- if section.settings.trustpilot_count != blank or section.settings.trustpilot_suffix != blank -%}
+              <span class="tw-testimonials__rating-count">
+                {%- if section.settings.trustpilot_count != blank -%}<span class="tw-testimonials__rating-count-strong" data-tw-live-count>{{ section.settings.trustpilot_count | escape }}</span> {% endif -%}{{ section.settings.trustpilot_suffix | escape }}
+              </span>
+            {%- endif -%}
+
+            <img class="tw-testimonials__rating-logo" src="{{ 'tw-testimonials-trustpilot-logo.svg' | asset_url }}" alt="Trustpilot" width="77" height="15" loading="lazy">
+          </div>
+        </a>
+      {%- endif -%}
+
+      {%- if section.settings.heading != blank -%}
+        <h2 class="tw-testimonials__heading">{{ section.settings.heading | escape | newline_to_br }}</h2>
+      {%- endif -%}
+
+      {%- if section.settings.button_label != blank -%}
+        <a class="tw-testimonials__cta" {% if section.settings.button_url != blank %}href="{% render 'tw-localize-url', url: section.settings.button_url %}"{% else %}href="#" aria-disabled="true"{% endif %}>
+          {{ section.settings.button_label }}
+        </a>
+      {%- endif -%}
+    </div>
+
+    {%- if dyn_actief or live_only or section.blocks.size > 0 -%}
+      <scroll-carousel id="{{ carousel_id }}" class="tw-testimonials__track" cell-selector=".tw-testimonials__card" allow-drag role="region" aria-label="{{ 'techweise.customer_reviews' | t }}">
+        {%- if live_only -%}
+          {%- comment -%}
+            Lege kaarten in de opmaak van de sectie: het script vult ze en haalt
+            de kaarten weg waar geen review voor is, en toont dan pas de sectie.
+          {%- endcomment -%}
+          {%- for i in (1..dyn_max) -%}
+            <a class="tw-testimonials__card" href="{{ tp_profiel }}" target="_blank" rel="noopener" title="Trustpilot">
+              {%- render 'tw-testimonials-stars', rating: 5 -%}
+
+              <div class="tw-testimonials__content">
+                <div class="tw-testimonials__review">
+                  <p class="tw-testimonials__quote"></p>
+                  <p class="tw-testimonials__description"></p>
+                </div>
+                <div class="tw-testimonials__meta">
+                  <p class="tw-testimonials__name"></p>
+                </div>
+              </div>
+            </a>
+          {%- endfor -%}
+          {%- assign dyn_gerenderd = dyn_max -%}
+        {%- elsif dyn_actief -%}
+          {%- assign dyn_gerenderd = 0 -%}
+          {%- for i in (1..12) -%}
+            {%- if dyn_gerenderd >= dyn_max -%}
+              {%- break -%}
+            {%- endif -%}
+            {%- assign dyn_handle = 'tp-review-' | append: i -%}
+            {%- assign dyn_review = shop.metaobjects['trustpilot_review'][dyn_handle] -%}
+            {%- if dyn_review == blank -%}
+              {%- continue -%}
+            {%- endif -%}
+            {%- comment -%}Winkelregel: alleen echte reviews van 4 of 5 sterren.{%- endcomment -%}
+            {%- assign dyn_sterren = dyn_review.rating.value | plus: 0 -%}
+            {%- if dyn_sterren < 4 -%}
+              {%- continue -%}
+            {%- endif -%}
+            {%- assign dyn_url = dyn_review.review_url.value | default: tp_profiel -%}
+            <a class="tw-testimonials__card" href="{{ dyn_url }}" target="_blank" rel="noopener" title="Lees deze review op Trustpilot">
+              {%- render 'tw-testimonials-stars', rating: dyn_review.rating.value -%}
+
+              <div class="tw-testimonials__content">
+                <div class="tw-testimonials__review">
+                  {%- if dyn_review.title.value != blank -%}
+                    <p class="tw-testimonials__quote">{{ dyn_review.title.value | escape | newline_to_br }}</p>
+                  {%- endif -%}
+                  {%- if dyn_review.text.value != blank -%}
+                    <p class="tw-testimonials__description">{{ dyn_review.text.value | escape | newline_to_br }}</p>
+                  {%- endif -%}
+                </div>
+                <div class="tw-testimonials__meta">
+                  {%- if dyn_review.author.value != blank -%}
+                    <p class="tw-testimonials__name">{{ dyn_review.author.value | escape }}</p>
+                  {%- endif -%}
+                  {%- if dyn_review.review_date.value != blank -%}
+                    {%- render 'tw-testimonials-datum', datum: dyn_review.review_date.value -%}
+                  {%- endif -%}
+                </div>
+              </div>
+            </a>
+            {%- assign dyn_gerenderd = dyn_gerenderd | plus: 1 -%}
+          {%- endfor -%}
+        {%- else -%}
+          {%- for block in section.blocks -%}
+            {%- assign blok_sterren = block.settings.rating | plus: 0 -%}
+            {%- if blok_sterren < 4 -%}
+              {%- continue -%}
+            {%- endif -%}
+            <a class="tw-testimonials__card" href="{{ tp_profiel }}" target="_blank" rel="noopener" title="{{ 'techweise.read_reviews_trustpilot' | t }}" {{ block.shopify_attributes }}>
+              {%- render 'tw-testimonials-stars', rating: block.settings.rating -%}
+
+              <div class="tw-testimonials__content">
+                <div class="tw-testimonials__review">
+                  {%- if block.settings.quote != blank -%}
+                    <p class="tw-testimonials__quote">{{ block.settings.quote | escape | newline_to_br }}</p>
+                  {%- endif -%}
+                  {%- if block.settings.description != blank -%}
+                    <p class="tw-testimonials__description">{{ block.settings.description | escape | newline_to_br }}</p>
+                  {%- endif -%}
+                </div>
+                <div class="tw-testimonials__meta">
+                  {%- if block.settings.name != blank -%}
+                    <p class="tw-testimonials__name">{{ block.settings.name | escape }}</p>
+                  {%- endif -%}
+                </div>
+              </div>
+            </a>
+          {%- endfor -%}
+        {%- endif -%}
+      </scroll-carousel>
+
+      {%- assign nav_aantal = section.blocks.size -%}
+      {%- if dyn_actief or live_only -%}
+        {%- assign nav_aantal = dyn_gerenderd -%}
+      {%- endif -%}
+      {%- if nav_aantal > 1 -%}
+        <div class="tw-testimonials__nav">
+          {%- comment -%}
+            `disabled` in de markup: het theme werkt de staat pas bij op het
+            eerste scroll-event, dus zonder dit begint de linkerpijl vol terwijl
+            je al helemaal links staat. Daarna neemt het theme het over.
+          {%- endcomment -%}
+          <carousel-prev-button aria-controls="{{ carousel_id }}">
+            <button type="button" disabled class="tw-testimonials__nav-btn" aria-label="{{ 'general.accessibility.previous' | t }}">
+              <img src="{{ 'tw-testimonials-chevron-left.svg' | asset_url }}" alt="" width="8" height="14" loading="lazy">
+            </button>
+          </carousel-prev-button>
+          <carousel-next-button aria-controls="{{ carousel_id }}">
+            <button type="button" class="tw-testimonials__nav-btn tw-testimonials__nav-btn--next" aria-label="{{ 'general.accessibility.next' | t }}">
+              <img src="{{ 'tw-testimonials-chevron-right.svg' | asset_url }}" alt="" width="8" height="14" loading="lazy">
+            </button>
+          </carousel-next-button>
+        </div>
+      {%- endif -%}
+    {%- endif -%}
+  </div>
+</div>
+
+{%- comment -%}
+  Elke kaart is een link naar de review op Trustpilot (live: reviewUrl uit de
+  API; terugval: het veld review_url van het metaobject, anders het profiel).
+  Winkelregel: nooit reviews onder de 4 sterren, ook niet uit de terugval.
+
+  Live verversing: het gebundelde script hieronder haalt bij het laden de
+  actuele reviews rechtstreeks bij Trustpilot op (zelfde bron en criteria als
+  scripts/sync-trustpilot-reviews.mjs) en vervangt de tekst in de kaarten ter
+  plekke, plus de score en het aantal in de regel boven de kop. Slaagt de call
+  niet (adblocker, offline endpoint), dan blijft de servergerenderde
+  beginstand uit de metaobjecten staan; er wordt nooit iets leeggemaakt.
+
+  Waarom een javascript-blok en geen inline <script>: de theme-editor voegt
+  een sectie na elke instellingswijziging opnieuw in en voert een inline
+  script dan niet meer uit. De kaarten vielen daardoor in de editor terug op
+  de opgeslagen reviews en leken "niet bijgewerkt" (merchant-melding
+  25-08-2026). Het gebundelde script blijft geladen en luistert naar
+  shopify:section:load, dus na een herlaad van de sectie ververst hij opnieuw.
+  De instellingen komen via data-attributen op de sectieroot mee, want een
+  javascript-blok kent geen Liquid.
+
+  Taal (04-09-2026): data-tw-lang draagt de winkeltaal van de bezoeker. Op nl
+  gedraagt het script zich als voorheen (Nederlandse feed, kaarten uit de
+  metaobjecten als beginstand). Buiten nl (data-tw-live-only, sectie start met
+  hidden) vraagt het eerst de eigen taal op en daarna Engels; pas bij minstens
+  drie bruikbare reviews vult het de lege kaarten, haalt het de overige weg en
+  toont het de sectie. Anders blijft hij verborgen, zonder melding. De datum
+  onder de naam komt buiten nl uit de browser in de taal van de pagina.
+{%- endcomment -%}
+
+{% javascript %}
+  (function () {
+    var ENDPOINT = 'https://widget.trustpilot.com/trustbox-data/539ad60defb9600b94d7df2c';
+    var GEWEIGERD = /k[aä]rcher|kaercher|philips|bissell|vileda|polti/i;
+    var HEEFT_LETTER = /[A-Za-zÀ-ɏ]/;
+    var MIN_TEKST = 60;
+    var MAX_TEKST = 360; /* langere teksten kapt de kaart af op zeven regels (zie CSS) */
+    var MIN_KAARTEN = 3; /* buiten nl: minder bruikbare reviews in een taal = volgende taal */
+    /* Winkeltaal naar Trustpilot-locale. Een taal die hier niet in staat slaat
+       de eigen poging over en gaat direct naar Engels. */
+    var LOCALES = { nl: 'nl-NL', en: 'en-GB', de: 'de-DE', fr: 'fr-FR', es: 'es-ES', it: 'it-IT', da: 'da-DK', fi: 'fi-FI', sv: 'sv-SE' };
+
+    function maakSter(src, extraClass) {
+      var img = document.createElement('img');
+      img.className = 'tw-testimonials-stars__star' + extraClass;
+      img.src = src;
+      img.alt = '';
+      img.width = 20;
+      img.height = 20;
+      return img;
+    }
+
+    function maakHalveSter(urls) {
+      var span = document.createElement('span');
+      span.className = 'tw-testimonials-stars__star tw-testimonials-stars__star--half';
+      var bg = document.createElement('img');
+      bg.src = urls.halfbg;
+      bg.alt = '';
+      bg.width = 20;
+      bg.height = 20;
+      var fg = document.createElement('img');
+      fg.className = 'tw-testimonials-stars__star-fg';
+      fg.src = urls.half;
+      fg.alt = '';
+      fg.width = 14;
+      fg.height = 13;
+      span.appendChild(bg);
+      span.appendChild(fg);
+      return span;
+    }
+
+    function zetSterren(wrapper, score, urls) {
+      if (!wrapper || !score) return;
+      var vorige = parseFloat(((wrapper.dataset.twScore || wrapper.getAttribute('aria-label') || '') + '').replace(',', '.'));
+      if (vorige === score) return;
+      wrapper.dataset.twScore = String(score);
+      var sterLabel = (document.querySelector('meta[name="tw-stars-label"]') || {}).content || '__RATING__ van 5 sterren';
+      wrapper.setAttribute('aria-label', sterLabel.replace('__RATING__', String(score).replace('.', ',')));
+      wrapper.textContent = '';
+      var vol = Math.floor(score);
+      var half = score - vol >= 0.25;
+      for (var i = 1; i <= 5; i++) {
+        if (i <= vol) {
+          wrapper.appendChild(maakSter(urls.vol, ''));
+        } else if (half && i === vol + 1) {
+          wrapper.appendChild(maakHalveSter(urls));
+        } else {
+          wrapper.appendChild(maakSter(urls.leeg, ' tw-testimonials-stars__star--empty'));
+        }
+      }
+    }
+
+    /* Zelfde grenzen als snippets/tw-testimonials-datum.liquid. */
+    function relatief(iso) {
+      /* Kalenderdagen, geen 24-uursblokken: een review van gisteravond heet
+         vanochtend al "gisteren". */
+      var d = new Date(iso + 'T00:00:00');
+      if (isNaN(d.getTime())) return '';
+      var nu = new Date();
+      nu.setHours(0, 0, 0, 0);
+      var dagen = Math.round((nu.getTime() - d.getTime()) / 86400000);
+      if (dagen <= 0) return 'vandaag';
+      if (dagen === 1) return '1 dag geleden';
+      if (dagen < 7) return dagen + ' dagen geleden';
+      if (dagen < 30) { var w = Math.floor(dagen / 7); return w === 1 ? '1 week geleden' : w + ' weken geleden'; }
+      if (dagen < 365) { var m = Math.floor(dagen / 30); return m === 1 ? '1 maand geleden' : m + ' maanden geleden'; }
+      return Math.floor(dagen / 365) + ' jaar geleden';
+    }
+
+    /* Buiten nl dezelfde grenzen als relatief(), maar de tekst komt uit de
+       browser in de taal van de pagina ("hace 3 días", "2 weeks ago"), zodat er
+       geen Nederlandse datum onder een Engelse review op de Spaanse winkel
+       staat. Kent de browser dat niet, dan de Nederlandse tekst. */
+    function relatiefInTaal(iso, taal) {
+      if (taal === 'nl' || !window.Intl || !Intl.RelativeTimeFormat) return relatief(iso);
+      var d = new Date(iso + 'T00:00:00');
+      if (isNaN(d.getTime())) return '';
+      var nu = new Date();
+      nu.setHours(0, 0, 0, 0);
+      var dagen = Math.round((nu.getTime() - d.getTime()) / 86400000);
+      try {
+        if (dagen <= 0) return new Intl.RelativeTimeFormat(taal, { numeric: 'auto' }).format(0, 'day');
+        var rtf = new Intl.RelativeTimeFormat(taal, { numeric: 'always' });
+        if (dagen < 7) return rtf.format(-dagen, 'day');
+        if (dagen < 30) return rtf.format(-Math.floor(dagen / 7), 'week');
+        if (dagen < 365) return rtf.format(-Math.floor(dagen / 30), 'month');
+        return rtf.format(-Math.floor(dagen / 365), 'year');
+      } catch (e) {
+        return relatief(iso);
+      }
+    }
+
+    function zetDatum(kaart, iso, taal) {
+      var tekst = relatiefInTaal(iso, taal);
+      if (!tekst) return;
+      var el = kaart.querySelector('.tw-testimonials__date');
+      if (!el) {
+        var meta = kaart.querySelector('.tw-testimonials__meta') || kaart.querySelector('.tw-testimonials__content');
+        if (!meta) return;
+        el = document.createElement('time');
+        el.className = 'tw-testimonials__date';
+        meta.appendChild(el);
+      }
+      el.setAttribute('datetime', iso);
+      el.textContent = tekst;
+    }
+
+    function zetRegels(el, tekst) {
+      if (!el) return;
+      el.textContent = '';
+      var regels = tekst.replace(/\r/g, '').split('\n');
+      for (var i = 0; i < regels.length; i++) {
+        if (i) el.appendChild(document.createElement('br'));
+        el.appendChild(document.createTextNode(regels[i]));
+      }
+    }
+
+    /* Reviews uit een antwoord van het endpoint: alleen de gevraagde taal en
+       de criteria van scripts/sync-trustpilot-reviews.mjs, nieuwste eerst. */
+    function verzamel(data, lang) {
+      return (data.reviews || []).map(function (r) {
+        return {
+          titel: ((r.title || '') + '').trim(),
+          tekst: ((r.text || '') + '').trim(),
+          auteur: (((r.consumer && r.consumer.displayName) || '') + '').trim(),
+          sterren: r.stars,
+          datum: ((r.createdAt || '') + '').slice(0, 10),
+          taal: r.language,
+          link: ((r.reviewUrl || '') + '').trim()
+        };
+      }).filter(function (r) {
+        if (r.sterren < 4 || r.taal !== lang) return false;
+        if (!r.titel || !r.auteur || !r.datum) return false;
+        if (!HEEFT_LETTER.test(r.titel)) return false; /* titels van alleen sterren of emoji */
+        if (r.tekst.length < MIN_TEKST || r.tekst.length > MAX_TEKST) return false;
+        if (GEWEIGERD.test(r.titel) || GEWEIGERD.test(r.tekst)) return false;
+        return true;
+      }).sort(function (a, b) {
+        return a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0;
+      });
+    }
+
+    function ververs(sectie) {
+      if (!sectie || !window.fetch) return;
+      var carousel = sectie.querySelector('.tw-testimonials__track');
+      if (!carousel) return;
+      var bedrijf = sectie.dataset.twBusiness || '617ff6896bc505ee409c533a';
+      var aantal = parseInt(sectie.dataset.twCount, 10) || 4;
+      var urls = { vol: sectie.dataset.twStarFull, leeg: sectie.dataset.twStarEmpty, halfbg: sectie.dataset.twStarHalfbg, half: sectie.dataset.twStarHalf };
+      var taal = ((sectie.dataset.twLang || 'nl') + '').toLowerCase();
+      /* Buiten nl staan er lege kaarten en start de sectie verborgen (zie de
+         toelichting in de sectie): eerst de taal van de bezoeker, dan Engels,
+         en bij minder dan MIN_KAARTEN bruikbare reviews blijft hij verborgen. */
+      var alleenLive = sectie.hasAttribute('data-tw-live-only');
+      var pogingen = [];
+      if (LOCALES[taal]) pogingen.push([LOCALES[taal], taal]);
+      if (alleenLive && taal !== 'en') pogingen.push([LOCALES.en, 'en']);
+
+      /* Eén fetch per pagina en per taal: assets/tw-trustpilot-live.js cachet
+         hem; zonder dat script (mocht het niet geladen zijn) halen we zelf op. */
+      function haal(locale, lang) {
+        if (window.twTrustpilot && window.twTrustpilot.load) return window.twTrustpilot.load(bedrijf, locale, lang);
+        var url = ENDPOINT + '?businessUnitId=' + encodeURIComponent(bedrijf)
+          + '&locale=' + encodeURIComponent(locale) + '&reviewsPerPage=50&reviewLanguages=' + encodeURIComponent(lang) + '&reviewStars=4,5';
+        return fetch(url).then(function (res) {
+          if (!res.ok) throw new Error('status ' + res.status);
+          return res.json();
+        });
+      }
+
+      function probeer(i) {
+        if (i >= pogingen.length) return Promise.reject(new Error('geen taal'));
+        var lang = pogingen[i][1];
+        return haal(pogingen[i][0], lang).then(function (data) {
+          var reviews = verzamel(data, lang);
+          if (alleenLive && reviews.length < MIN_KAARTEN && i + 1 < pogingen.length) return probeer(i + 1);
+          return { data: data, reviews: reviews, lang: lang };
+        });
+      }
+
+      probeer(0).then(function (uitkomst) {
+        if (!sectie.isConnected) return; /* de editor heeft de sectie intussen vervangen */
+        var data = uitkomst.data;
+        var reviews = uitkomst.reviews;
+        if (alleenLive && reviews.length < MIN_KAARTEN) {
+          sectie.dataset.twLiveTaal = 'geen'; /* meetmarker: verborgen gebleven */
+          return;
+        }
+
+        var kaarten = carousel.querySelectorAll('.tw-testimonials__card');
+        var n = Math.min(aantal, kaarten.length, reviews.length);
+        for (var i = 0; i < n; i++) {
+          var kaart = kaarten[i];
+          var r = reviews[i];
+          zetSterren(kaart.querySelector('.tw-testimonials-stars'), r.sterren, urls);
+          zetRegels(kaart.querySelector('.tw-testimonials__quote'), r.titel);
+          zetRegels(kaart.querySelector('.tw-testimonials__description'), r.tekst);
+          var naam = kaart.querySelector('.tw-testimonials__name');
+          if (naam) naam.textContent = r.auteur;
+          zetDatum(kaart, r.datum, taal);
+          /* Klik op de kaart opent precies deze review op Trustpilot. */
+          if (kaart.tagName === 'A' && /^https:\/\/[a-z.]*trustpilot\.com\//.test(r.link)) {
+            kaart.href = r.link;
+            if (taal === 'nl') kaart.title = 'Lees deze review op Trustpilot';
+          }
+        }
+        if (alleenLive) {
+          /* Kaarten zonder review weg, dan pas in beeld. */
+          for (var j = kaarten.length - 1; j >= n; j--) kaarten[j].parentNode.removeChild(kaarten[j]);
+          sectie.removeAttribute('hidden');
+        }
+
+        var bu = data.businessUnit || {};
+        if (bu.trustScore) {
+          zetSterren(sectie.querySelector('.tw-testimonials__rating-stars'), bu.trustScore, urls);
+        }
+        var totaal = bu.numberOfReviews && bu.numberOfReviews.total;
+        var strong = sectie.querySelector('.tw-testimonials__rating-count-strong');
+        if (strong && totaal) {
+          strong.textContent = totaal >= 100
+            ? (Math.floor(totaal / 100) * 100).toLocaleString(document.documentElement.lang || 'nl-NL') + '+'
+            : String(totaal);
+        }
+        if (n > 0) {
+          sectie.dataset.twLive = reviews[0].datum; /* meetmarker: datum van de nieuwste getoonde review */
+          sectie.dataset.twLiveTaal = uitkomst.lang; /* meetmarker: taal van de getoonde reviews */
+        }
+      }).catch(function () {
+        /* beginstand blijft staan; buiten nl blijft de sectie verborgen */
+      });
+    }
+
+    function init(root) {
+      var secties = (root && root.querySelectorAll ? root : document).querySelectorAll('.tw-testimonials[data-tw-dynamic]');
+      for (var i = 0; i < secties.length; i++) ververs(secties[i]);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { init(document); });
+    } else {
+      init(document);
+    }
+    /* Theme-editor: na een herlaad van de sectie opnieuw verversen. */
+    document.addEventListener('shopify:section:load', function (event) { init(event.target); });
+  })();
+{% endjavascript %}
+
+{% stylesheet %}
+  .tw-testimonials {
+    display: flex;
+    justify-content: center;
+  }
+
+  /* Buiten nl start de sectie verborgen tot het script reviews in de taal van
+     de bezoeker heeft (toelichting bovenaan); zonder deze regel zou de
+     display: flex hierboven het hidden-attribuut overstemmen. */
+  .tw-testimonials[hidden] {
+    display: none;
+  }
+
+  .tw-testimonials__inner {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 40px;
+    width: 100%;
+    /* het ontwerp: frame 1440 met 80px marge -> 1280 content. Centreren op bredere viewports. */
+    max-width: calc(var(--tw-content-width) + (var(--tw-gutter) * 2));
+    margin-inline: auto;
+    padding: 80px var(--tw-gutter);
+  }
+
+  .tw-testimonials__intro {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 24px;
+    width: 100%;
+  }
+
+  .tw-testimonials__rating {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    /* De regel is een link naar de Trustpilot-pagina; zonder deze reset
+       kleurt en onderstreept hij als tekstlink. */
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* het ontwerp tekent de rating als twee subrijen: [label + sterren] en
+     [aantal + logo]. Desktop  zet ze naast elkaar — met overal 12px
+     gap komt dat op precies dezelfde 419.998px als één platte rij. Mobiel
+      stapelt ze; dat is de fix voor de 41px documentoverflow op 390. */
+  .tw-testimonials__rating-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .tw-testimonials__rating-label,
+  .tw-testimonials__rating-count {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: normal;
+    font-weight: 500;
+    color: var(--tw-text-body);
+    white-space: nowrap;
+  }
+
+  .tw-testimonials__rating-count-strong {
+    font-weight: 500;
+    color: var(--tw-text-body);
+  }
+
+  .tw-testimonials__rating-count {
+    color: var(--tw-text-muted);
+  }
+
+  .tw-testimonials__rating-logo {
+    display: block;
+    width: 77px;
+    height: 14.555px;
+    flex: 0 0 auto;
+  }
+
+  .tw-testimonials__heading {
+    margin: 0;
+    width: 100%;
+    /* fonts.css zet `.shopify-section h2` op een eigen lettertype en wint
+       op specificiteit van deze ene class; de maten raakt hij hier niet. */
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-testimonials__cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 68px;
+    padding: 8px 32px;
+    /* het ontwerp toont 16px radius; ontbreekt in --tw-radius-* (alleen lg:8px / round:999px). */
+    border-radius: 16px;
+    background: var(--tw-surface-inverse);
+    color: var(--tw-text-body);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: filter 0.2s ease;
+  }
+
+  .tw-testimonials__cta:hover {
+    filter: brightness(0.96);
+  }
+
+  .tw-testimonials__cta:focus-visible {
+    outline: 2px solid var(--tw-almost-black);
+    outline-offset: 3px;
+  }
+
+  /* het ontwerp zet vijf kaarten van 321 (samen 1669) in een frame van 1280: de
+     strook loopt dus door tot voorbij de schermrand en de vijfde kaart piept
+     aan. De inner heeft de gutter als padding, dus de track trekt zichzelf daar
+     met een negatieve marge weer uit. De lucht vóór en ná de rij komt als marge
+     op de buitenste kaarten — padding op de strook zelf botst met scroll-snap
+     (de browser corrigeert dan bij het laden de scrollpositie). */
+  .tw-testimonials__track {
+    display: flex;
+    align-items: stretch;
+    gap: 16px;
+    width: calc(100% + (var(--tw-gutter) * 2));
+    margin-inline: calc(var(--tw-gutter) * -1);
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline-start: var(--tw-gutter);
+    scrollbar-width: none;
+  }
+
+  .tw-testimonials__card:first-child {
+    margin-inline-start: var(--tw-gutter);
+  }
+
+  .tw-testimonials__card:last-child {
+    margin-inline-end: var(--tw-gutter);
+  }
+
+  .tw-testimonials__track::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Op de productpagina staan vier kaarten die samen de contentlijn vullen,
+     dus daar valt niets te scrollen en zijn de pijlen weg; homepage en
+     collecties (vijf kaarten) houden de scrollstrook. De 100% rekent tegen
+     de track, die twee gutters breder is dan de content — vandaar dat die
+     er twee keer af gaan, net als de drie gaps van 16. Mobiel blijft de
+     gewone scroll gelden. */
+  @media screen and (min-width: 1000px) {
+    .tw-testimonials--product .tw-testimonials__track {
+      overflow-x: clip;
+    }
+
+    .tw-testimonials--product .tw-testimonials__card {
+      flex: 1 1 calc((100% - 2 * var(--tw-gutter) - 48px) / 4);
+      min-width: 0;
+    }
+
+    .tw-testimonials--product .tw-testimonials__nav {
+      display: none;
+    }
+  }
+
+  /* Inhoud strikt boven uitlijnen: sterren op een vaste positie, kop en tekst
+     er direct onder, restruimte onderaan. Met space-between hing de inhoud in
+     kaarten met een korte kop lager dan in de buurkaarten. */
+  .tw-testimonials__card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 24px;
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    width: 321px;
+    min-height: 284px;
+    padding: 24px;
+    border-radius: 16px; /* zie toelichting bij .tw-testimonials__cta */
+    background: var(--tw-surface-inverse);
+    /* De kaart is sinds 25-08-2026 een link naar de review op Trustpilot. */
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+  }
+
+  .tw-testimonials__card:hover,
+  .tw-testimonials__card:focus-visible {
+    box-shadow: 0 8px 24px rgba(20, 20, 20, 0.08);
+    transform: translateY(-2px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tw-testimonials__card {
+      transition: none;
+    }
+    .tw-testimonials__card:hover,
+    .tw-testimonials__card:focus-visible {
+      transform: none;
+    }
+  }
+
+  /* Op het witte scheme (PDP) vallen de witte kaarten weg tegen de
+     achtergrond; het ontwerp tekent daar een subtiele rand om elke kaart.
+     Op de zand-schemes (homepage en collectie-templates) blijft de kaart
+     randloos zoals hij was. */
+  .tw-testimonials.color-scheme--tw-page .tw-testimonials__card {
+    border: 1px solid var(--tw-sand-100);
+  }
+
+  /* Ankerdoel van de Trustpilot-regel in de koopkolom; de marge houdt de kop
+     onder de sticky header vandaan bij het toescrollen. */
+  #tw-reviews {
+    scroll-margin-block-start: 140px;
+  }
+
+  /* Het blok vult de resterende kaarthoogte, zodat de auto-marge op de naam
+     hem naar de onderrand van de kaart kan duwen. */
+  .tw-testimonials__content {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    flex: 1 1 auto;
+    gap: 8px;
+    width: 100%;
+    word-break: break-word;
+  }
+
+  .tw-testimonials__review {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 24px;
+    width: 100%;
+  }
+
+  .tw-testimonials__quote {
+    margin: 0;
+    width: 100%;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h6);
+    line-height: var(--tw-h6-lh);
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-testimonials__description {
+    margin: 0;
+    width: 100%;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    color: var(--tw-text-body);
+    /* Lange reviews worden sinds 25-08-2026 niet meer geweigerd maar op
+       zeven regels afgekapt, zodat de nieuwste reviews meedoen en de kaarten
+       even hoog blijven. Onder 1000px zijn dat er vijf (zie het mobiele
+       blok onderaan). */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 7;
+    overflow: hidden;
+  }
+
+  /* Naam + datum als blok op dezelfde onderrand, ongeacht de tekstlengte
+     erboven (de auto-marge zat eerst op de naam zelf). */
+  .tw-testimonials__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    margin-block-start: auto;
+  }
+
+  /* De dag onder de naam ("3 dagen geleden"), zoals de Trustpilot-widget. */
+  .tw-testimonials__date {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh, 20px);
+    font-weight: 500;
+    color: var(--tw-text-muted);
+  }
+
+  .tw-testimonials__name {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: var(--tw-text-headings);
+    white-space: nowrap;
+  }
+
+  /* het ontwerp toont de pijl-navigatie alleen op het mobiele frame; op desktop blijft
+     de carousel bedienbaar via slepen/scrollen (zie allow-drag hierboven). */
+  .tw-testimonials__nav {
+    display: none;
+  }
+
+  .tw-testimonials__nav-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-round);
+    background: transparent;
+    cursor: pointer;
+    transition: opacity 0.2s ease, background 0.2s ease;
+  }
+
+  /* De actieve knop hield zijn rand niet, waardoor er op een witte achtergrond
+     alleen een losse chevron overbleef. het ontwerp tekent een witte cirkel
+     mét dezelfde dunne rand als de andere carouselpijlen in de winkel. */
+  .tw-testimonials__nav-btn--next {
+    background: var(--tw-surface-inverse);
+  }
+
+  .tw-testimonials__nav-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .tw-testimonials__nav-btn:focus-visible {
+    outline: 2px solid var(--tw-almost-black);
+    outline-offset: 2px;
+  }
+
+  carousel-prev-button[hidden],
+  carousel-next-button[hidden] {
+    display: none;
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-testimonials__inner {
+      padding: 40px var(--tw-gutter);
+    }
+
+    /* Compacter op mobiel (merchant-feedback 19-08; het ontwerp tekende hier
+       80 boven en onder). Op de standaardtemplate wint de nog strakkere
+       PDP-regel in main-product.liquid (body.product-prefix, 36/28); deze
+       waarde is de terugval voor producttemplates met een andere body-class. */
+    .tw-testimonials--product .tw-testimonials__inner {
+      padding-block: 48px;
+    }
+
+    /* het ontwerp: rij 1 = 179 breed (h 20), rij 2 = 228.998 breed
+       (h 14.555), 12px ertussen -> 46.555 hoog. Op één rij is dat 420px en
+       dus 41px breder dan de 350px content op een 390-viewport. */
+    .tw-testimonials__rating {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+
+    /* Kop volgt de mobiele h3-token (24/32); letter-spacing 1% van 24. */
+    .tw-testimonials__heading {
+      letter-spacing: 0.24px;
+    }
+
+    .tw-testimonials__nav {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Smallere kaarten, dichter op elkaar (feedback 04-09-2026: "te hard
+       swipen om de tweede review te zien"). Op 321 breed met 16 ertussen
+       piepte de tweede kaart op een scherm van 390 maar 33px aan en was één
+       swipe 337. Nu 280 met 12: 78px van de volgende kaart in beeld en een
+       swipe van 292. Mandatory snap zoals de product- en subcategoriestrook,
+       zodat elke swipe op een kaart eindigt en niet halverwege blijft
+       hangen; desktop houdt proximity en de vrije sleep. */
+    .tw-testimonials__track {
+      gap: 12px;
+      scroll-snap-type: x mandatory;
+    }
+
+    .tw-testimonials__card {
+      width: 280px;
+    }
+
+    /* De laatste kaart eindigt met zijn linkerrand op de contentlijn, net
+       als de andere stroken: de marge is de hele rest van de breedte. De
+       100% is de track, op 390 de volle viewport (de gutter is er al met de
+       negatieve marge uitgetrokken): 390 - 20 - 280 = 90. Zo valt het
+       scroll-einde precies op het snappunt van de laatste kaart. */
+    .tw-testimonials__card:last-child {
+      margin-inline-end: calc(100% - var(--tw-gutter) - 280px);
+    }
+
+    /* Op de smallere kaart wordt dezelfde tekst langer; vijf regels in
+       plaats van zeven houdt de strook laag. */
+    .tw-testimonials__description {
+      -webkit-line-clamp: 5;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Testimonials",
+  "tag": "section",
+  "class": "shopify-section--tw-testimonials",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "default": "tw-sand-light"
+    },
+    {
+      "type": "header",
+      "content": "Trustpilot rating"
+    },
+    {
+      "type": "text",
+      "id": "trustpilot_label",
+      "label": "Label (terugval)",
+      "default": "Uitstekend"
+    },
+    {
+      "type": "range",
+      "id": "trustpilot_rating",
+      "label": "Score (terugval, wordt live vervangen door de Trustpilot-score)",
+      "min": 0,
+      "max": 5,
+      "step": 0.5,
+      "default": 4.5
+    },
+    {
+      "type": "text",
+      "id": "trustpilot_count",
+      "label": "Aantal reviews (terugval, wordt live vervangen)",
+      "default": "1500+"
+    },
+    {
+      "type": "text",
+      "id": "trustpilot_suffix",
+      "label": "Tekst bij het aantal reviews",
+      "default": "beoordelingen op"
+    },
+    {
+      "type": "header",
+      "content": "Reviews"
+    },
+    {
+      "type": "checkbox",
+      "id": "dynamic_reviews",
+      "label": "Reviews automatisch vullen",
+      "info": "Aan = de sectie toont de opgeslagen reviews uit Content → Metaobjects → Trustpilot review en ververst ze bij elke paginalading met de nieuwste reviews van Trustpilot (minstens 4 sterren, 60 tot 360 tekens). In een andere winkeltaal dan Nederlands haalt de sectie reviews in die taal op, anders Engelse; zijn er minder dan drie, dan blijft de sectie verborgen. De losse kaarten hieronder worden dan genegeerd.",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "dynamic_count",
+      "label": "Aantal reviews",
+      "min": 3,
+      "max": 12,
+      "step": 1,
+      "default": 4
+    },
+    {
+      "type": "text",
+      "id": "trustpilot_business_id",
+      "label": "Trustpilot bedrijfs-ID",
+      "info": "Het bedrijfsprofiel waar de live reviews vandaan komen; normaal niet wijzigen.",
+      "default": "617ff6896bc505ee409c533a"
+    },
+    {
+      "type": "header",
+      "content": "Content"
+    },
+    {
+      "type": "textarea",
+      "id": "heading",
+      "label": "Kop",
+      "default": "Vertrouwd door ruim\n100.000 huishoudens"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "Bekijk alle reviews"
+    },
+    {
+      "type": "url",
+      "id": "button_url",
+      "label": "Button link"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "testimonial",
+      "name": "Testimonial",
+      "settings": [
+        {
+          "type": "textarea",
+          "id": "quote",
+          "label": "Quote",
+          "default": "“Happy customer quote”"
+        },
+        {
+          "type": "textarea",
+          "id": "description",
+          "label": "Description",
+          "default": "“Description of the happy customer review max 2 sentences long”"
+        },
+        {
+          "type": "text",
+          "id": "name",
+          "label": "Name",
+          "default": "F. Name"
+        },
+        {
+          "type": "range",
+          "id": "rating",
+          "label": "Rating",
+          "min": 0,
+          "max": 5,
+          "step": 0.5,
+          "default": 4.5
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Testimonials",
+      "blocks": [
+        {
+          "type": "testimonial",
+          "settings": {
+            "quote": "“Wat en geweldig apparaat!!”",
+            "description": "Andere merken gehad en geen succes! Maar deze!! 100 punten!",
+            "name": "M. Deelstra"
+          }
+        },
+        {
+          "type": "testimonial",
+          "settings": {
+            "quote": "“Fantastisch! Het heeft al mijn verwachtingen overtroffen!”",
+            "description": "Eenvoudig te gebruiken en werkt perfect. Aanrader!",
+            "name": "J. Hendriks"
+          }
+        },
+        {
+          "type": "testimonial",
+          "settings": {
+            "quote": "“Zeer tevreden met mijn aankoop!”",
+            "description": "Het is van hoge kwaliteit en de klantenservice is top!",
+            "name": "K. Vos"
+          }
+        },
+        {
+          "type": "testimonial",
+          "settings": {
+            "quote": "“Een van de beste aankopen ooit!”",
+            "description": "Het maakt mijn leven zoveel gemakkelijker. Echt een must-have!",
+            "name": "L. de Boer"
+          }
+        },
+        {
+          "type": "testimonial",
+          "settings": {
+            "quote": "“Absoluut mijn beste aankoop tot nu toe!”",
+            "description": "Het vereenvoudigt mijn dagelijkse routine enorm. Onmisbaar in huis!",
+            "name": "E. van Dijk"
+          }
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

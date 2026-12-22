@@ -1,0 +1,800 @@
+{%- comment -%}
+  AB-test #1 — Upgrade-pop-up TS2 naar TS3 (hook: ab-1)
+
+  Alleen op de TS2 Performance-PDP's (handle bevat 'ts2-performance-stoomreiniger')
+  en alleen als het aanraad-metafield custom.upsell_model naar een verkoopbaar
+  product wijst (nu: TS3 Edge). Na een geslaagde "In winkelwagen" (het product
+  is dan al toegevoegd) opent een native <dialog> in het idioom van het
+  duel-venster van tw-model-switch: bevestiging, kop met het prijsverschil,
+  TS2 vs TS3 met vier verschilrijen uit de compare-metafields, knoppen
+  "Upgrade naar de TS3 (+ € X)" (wisselt de zojuist toegevoegde TS2 om voor
+  de TS3) en "Verder met de TS2". Sluiten (×, Escape, backdrop) = verder.
+
+  Werking: een capture-listener op document onderschept de submit van het
+  product-formulier vóór theme.js, doet zelf de /cart/add.js-call (met dezelfde
+  sectie-bundeling als theme.js) en toont de dialog. Bij wegklikken, "Verder"
+  of na de upgrade start het normale vervolg van het theme: in drawer-stand
+  (AB-test #2, variant) opent de cart drawer via variant:add/cart:change, in
+  pagina-stand gaat de bezoeker naar de winkelwagenpagina. Zo kunnen #1 en #2
+  tegelijk draaien (klant, 9 sep 2026). Eén keer per bezoek
+  (sessionStorage); niet als de TS3 al in de winkelwagen ligt.
+
+  Wie de variant ziet, bepaalt Intelligems (experience
+  f785d4a2-aee8-4f45-a585-a18ac8cc98a7, igData.user.getTestGroup → isControl
+  false). Staat de schakelaar "AB 1" in Theme settings → A/B-tests uit
+  (ab_1_start_hidden = false), dan ziet iedereen de pop-up.
+
+  Verwijderplan: dit bestand, de render-regel in layout/theme.liquid en het
+  blokje "AB 1" in config/settings_schema.json. Winnaar: de IG-vertakking en
+  de schakelaar strippen; de pop-up wordt gewone PDP-functionaliteit.
+{%- endcomment -%}
+
+{%- liquid
+  assign ab1_actief = false
+  if template.name == 'product' and product.handle contains 'ts2-performance-stoomreiniger'
+    assign ab1_upsell = product.metafields.custom.upsell_model.value
+    if ab1_upsell != blank and ab1_upsell.available
+      assign ab1_actief = true
+    endif
+  endif
+-%}
+
+{%- if ab1_actief -%}
+  {%- liquid
+    assign ab1_van = product.selected_or_first_available_variant
+    assign ab1_naar = ab1_upsell.selected_or_first_available_variant
+    assign ab1_naam_a = product.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger'
+    assign ab1_naam_b = ab1_upsell.title | remove: ' Stoomreiniger' | remove: ' Handstoomreiniger'
+    assign ab1_verschil = ab1_naar.price | minus: ab1_van.price
+    assign ab1_cur = cart.currency.symbol | append: ' '
+    assign ab1_rest = ab1_verschil | modulo: 100
+    if ab1_rest == 0
+      assign ab1_verschil_tekst = ab1_verschil | money_without_trailing_zeros | prepend: ab1_cur | append: ',-'
+    else
+      assign ab1_verschil_tekst = ab1_verschil | money | prepend: ab1_cur
+    endif
+    assign ab1_velden = shop.metaobjects.compare_settings['default'].fields.value
+    assign ab1_rijen = 'opwarmtijd,hervulbaar,natdroog,stoomtijd,vermogen' | split: ','
+    capture ab1_levertijd
+      render 'tw-levertijd-land'
+    endcapture
+    assign ab1_levertijd = ab1_levertijd | strip
+    if ab1_levertijd == blank
+      assign ab1_lev_van = settings.techweise_shipping_days_min | default: 1
+      assign ab1_lev_tot = settings.techweise_shipping_days_max | default: 2
+      if ab1_lev_van == ab1_lev_tot
+        assign ab1_levertijd = ab1_lev_van
+      else
+        assign ab1_levertijd = ab1_lev_van | append: '-' | append: ab1_lev_tot
+      endif
+    endif
+  -%}
+
+  <dialog class="tw-ab1" data-tw-ab1 data-ab1-from="{{ ab1_van.id }}" data-ab1-to="{{ ab1_naar.id }}" data-ab1-cart-url="{{ routes.cart_url }}" aria-labelledby="tw-ab1-kop">
+    <button type="button" class="tw-ab1__close" data-ab1-close aria-label="{{ 'general.accessibility.close' | t }}">&times;</button>
+
+    <p class="tw-ab1__toegevoegd"><span class="tw-ab1__vinkje" aria-hidden="true">&#10003;</span> {{ ab1_naam_a }} zit in je winkelwagen</p>
+
+    <h2 class="tw-ab1__kop" id="tw-ab1-kop">Voor maar {{ ab1_verschil_tekst }} meer: nòg meer kracht, een Nat &amp; Droog stoomfunctie en onbeperkte stoomtijd</h2>
+    <p class="tw-ab1__reden">De TS3 is opgewarmd in 1 minuut i.p.v. 8-10 minuten, heeft nog meer stoomdruk (2600W) en je vult hem bij tijdens gebruik waardoor je onbeperkt door blijft stomen.</p>
+
+    <div class="tw-ab1__head">
+      <div class="tw-ab1__model">
+        <span class="tw-ab1__badge">In je winkelwagen</span>
+        <div class="tw-ab1__media">
+          {%- if product.featured_image != blank -%}
+            <img src="{{ product.featured_image | image_url: width: 400 }}" width="160" height="130" alt="" loading="lazy" decoding="async">
+          {%- endif -%}
+        </div>
+        <span class="tw-ab1__naam">{{ ab1_naam_a }}</span>
+        <span class="tw-ab1__prijs">{{ ab1_cur }}{{ ab1_van.price | money }}{% if ab1_van.compare_at_price > ab1_van.price %} <s>{{ ab1_cur }}{{ ab1_van.compare_at_price | money }}</s>{% endif %}</span>
+      </div>
+      <span class="tw-ab1__vs" aria-hidden="true">VS</span>
+      <div class="tw-ab1__model tw-ab1__model--upgrade">
+        <span class="tw-ab1__badge tw-ab1__badge--upgrade">Upgrade</span>
+        <div class="tw-ab1__media">
+          {%- if ab1_upsell.featured_image != blank -%}
+            <img src="{{ ab1_upsell.featured_image | image_url: width: 400 }}" width="160" height="130" alt="" loading="lazy" decoding="async">
+          {%- endif -%}
+        </div>
+        <span class="tw-ab1__naam">{{ ab1_naam_b }}</span>
+        <span class="tw-ab1__prijs">{{ ab1_cur }}{{ ab1_naar.price | money }}{% if ab1_naar.compare_at_price > ab1_naar.price %} <s>{{ ab1_cur }}{{ ab1_naar.compare_at_price | money }}</s>{% endif %} <em class="tw-ab1__plus">+ {{ ab1_verschil_tekst }}</em></span>
+      </div>
+    </div>
+
+    <dl class="tw-ab1__rows">
+      {%- for sleutel in ab1_rijen -%}
+        {%- liquid
+          assign ab1_label = sleutel | capitalize
+          for veld in ab1_velden
+            if veld.key.value == sleutel
+              assign ab1_label = veld.label.value
+            endif
+          endfor
+          assign wa = product.metafields.compare[sleutel].value
+          assign wb = ab1_upsell.metafields.compare[sleutel].value
+          if sleutel == 'natdroog'
+            # Niet in de compare-metafields; vaste rij voor deze test (klant 9 sep): TS2 nee, TS3 ja.
+            assign ab1_label = 'Nat & droog stoomfunctie'
+            assign wa = 'Nee'
+            assign wb = 'Ja'
+          endif
+          # Kort label voor mobiel (smalle middenkolom); desktop toont het volledige label.
+          case sleutel
+            when 'hervulbaar'
+              assign ab1_label_kort = 'Bijvullen'
+            when 'natdroog'
+              assign ab1_label_kort = 'Nat & droog'
+            else
+              assign ab1_label_kort = ab1_label
+          endcase
+        -%}
+        {%- if wa != blank or wb != blank -%}
+          <div class="tw-ab1__row{% if forloop.index > 4 %} tw-ab1__row--desktop{% endif %}">
+            <dd class="tw-ab1__waarde tw-ab1__waarde--a">{{ wa | default: '-' }}</dd>
+            <dt class="tw-ab1__label"><span class="tw-ab1__label-lang">{{ ab1_label }}</span><span class="tw-ab1__label-kort">{{ ab1_label_kort }}</span></dt>
+            <dd class="tw-ab1__waarde tw-ab1__waarde--b">{{ wb | default: '-' }}</dd>
+          </div>
+        {%- endif -%}
+      {%- endfor -%}
+    </dl>
+
+    {%- comment -%} Volgorde = de kolommen erboven: TS2 links, TS3 rechts (klant 9 sep). Op mobiel staat de upgrade-knop via CSS `order` bovenaan. {%- endcomment -%}
+    <div class="tw-ab1__ctas">
+      <button type="button" class="tw-ab1__cta tw-ab1__cta--verder" data-ab1-close>Verder met de {{ ab1_naam_a }}</button>
+      <button type="button" class="tw-ab1__cta tw-ab1__cta--upgrade" data-ab1-upgrade>Upgrade naar de {{ ab1_naam_b }} (+ {{ ab1_verschil_tekst }})</button>
+    </div>
+    {%- comment -%} Dezelfde USP-rij als de topbar van de site (tw-header-check.svg, groene variant op wit). {%- endcomment -%}
+    <ul class="tw-ab1__usps" role="list">
+      <li class="tw-ab1__usp"><img class="tw-ab1__usp-icon" src="{{ 'tw-check-green.svg' | asset_url }}" width="12" height="9" alt="" loading="lazy" decoding="async"><span>{{ 'techweise.bezorg.kop_werkdagen' | t: label: ab1_levertijd }}</span></li>
+      <li class="tw-ab1__usp"><img class="tw-ab1__usp-icon" src="{{ 'tw-check-green.svg' | asset_url }}" width="12" height="9" alt="" loading="lazy" decoding="async"><span>Twee jaar garantie</span></li>
+      <li class="tw-ab1__usp"><img class="tw-ab1__usp-icon" src="{{ 'tw-check-green.svg' | asset_url }}" width="12" height="9" alt="" loading="lazy" decoding="async"><span>14 dagen thuis proberen</span></li>
+    </ul>
+  </dialog>
+
+  <script>
+    (function () {
+      var EXPERIENCE_ID = 'f785d4a2-aee8-4f45-a585-a18ac8cc98a7';
+      var VARIATION_ID = '8aa97993-dba9-46cc-9721-b9d7258cf3ab';
+      var dlg = document.querySelector('[data-tw-ab1]');
+      if (!dlg) return;
+      var root = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
+      var cartUrl = dlg.getAttribute('data-ab1-cart-url') || (root + 'cart');
+      var fromId = dlg.getAttribute('data-ab1-from');
+      var toId = dlg.getAttribute('data-ab1-to');
+      var enabled = false;
+      var busy = false;
+      var laatsteForm = null;
+      var laatsteItems = [];
+      var addedQty = 1;
+      var afgerond = false;
+
+      function track(name) {
+        try { window.igEvents = window.igEvents || []; window.igEvents.push({ event: name }); } catch (e) {}
+      }
+
+      function drawerStand() {
+        var tv = window.themeVariables && window.themeVariables.settings;
+        return !!tv && tv.cartType === 'drawer';
+      }
+
+      // Zelfde sectie-bundeling als theme.js: de cart drawer meldt zich aan
+      // via cart:prepare-bundled-sections, zodat hij na de add kan her-renderen.
+      function bundleSections() {
+        var set = new Set();
+        document.documentElement.dispatchEvent(new CustomEvent('cart:prepare-bundled-sections', { bubbles: true, detail: { sections: set } }));
+        return Array.from(set).join(',');
+      }
+
+      // Het vervolg dat het theme zelf zou doen: drawer openen (drawer-stand)
+      // of naar de winkelwagenpagina (pagina-stand).
+      function afronden(cart, items) {
+        try { console.debug('[ab1] afronden', { drawer: drawerStand(), sections: !!(cart && cart.sections), keys: cart && cart.sections ? Object.keys(cart.sections) : null }); } catch (e) {}
+        if (drawerStand() && cart && cart.sections) {
+          if (laatsteForm) {
+            laatsteForm.dispatchEvent(new CustomEvent('variant:add', { bubbles: true, detail: { items: items || [], cart: cart } }));
+          }
+          document.documentElement.dispatchEvent(new CustomEvent('cart:change', { bubbles: true, detail: { baseEvent: 'variant:add', cart: cart } }));
+        } else {
+          window.location.href = cartUrl;
+        }
+      }
+
+      function cartMetSections(sections) {
+        return fetch(root + 'cart.js').then(function (r) { return r.json(); }).then(function (cart) {
+          cart.sections = sections || {};
+          return cart;
+        });
+      }
+
+      function onSubmit(e) {
+        var form = e.target;
+        if (!form || form.tagName !== 'FORM') return;
+        if (!/\/cart\/add/.test(form.getAttribute('action') || '')) return;
+        if (!form.closest('product-form')) return;
+        try { if (sessionStorage.getItem('tw-ab1-shown')) return; } catch (err) {}
+        var fd = new FormData(form);
+        if (String(fd.get('id') || '') !== fromId) return;
+        if (busy) { e.preventDefault(); return; }
+
+        e.preventDefault();
+        e.stopPropagation();
+        busy = true;
+        laatsteForm = form;
+        var knoppen = form.querySelectorAll('[type="submit"]');
+        knoppen.forEach(function (b) { b.setAttribute('aria-busy', 'true'); });
+        addedQty = parseInt(fd.get('quantity') || '1', 10) || 1;
+        fd.set('sections', bundleSections());
+        document.documentElement.dispatchEvent(new CustomEvent('theme:loading:start', { bubbles: true }));
+
+        var sections = null;
+        fetch(root + 'cart/add.js', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+          .then(function (r) { if (!r.ok) throw new Error('add'); return r.json(); })
+          .then(function (json) {
+            sections = json.sections || null;
+            laatsteItems = json.hasOwnProperty('items') ? json.items : [json];
+            return cartMetSections(sections);
+          })
+          .then(function (cart) {
+            document.documentElement.dispatchEvent(new CustomEvent('theme:loading:end', { bubbles: true }));
+            knoppen.forEach(function (b) { b.removeAttribute('aria-busy'); });
+            busy = false;
+            var alTs3 = (cart.items || []).some(function (i) { return String(i.variant_id) === toId; });
+            if (alTs3) { afronden(cart, laatsteItems); return; }
+            try { sessionStorage.setItem('tw-ab1-shown', '1'); } catch (err) {}
+            dlg.dataset.ab1Cart = JSON.stringify(cart);
+            track('ab1_popup_shown');
+            dlg.showModal();
+          })
+          .catch(function (err) {
+            try { console.debug('[ab1] add mislukt, terugval naar theme', String(err)); } catch (e) {}
+            document.documentElement.dispatchEvent(new CustomEvent('theme:loading:end', { bubbles: true }));
+            knoppen.forEach(function (b) { b.removeAttribute('aria-busy'); });
+            busy = false;
+            document.removeEventListener('submit', onSubmit, true);
+            form.requestSubmit ? form.requestSubmit() : form.submit();
+          });
+      }
+
+      function verder() {
+        var cart = null;
+        try { cart = JSON.parse(dlg.dataset.ab1Cart || 'null'); } catch (e) {}
+        afronden(cart, laatsteItems);
+      }
+
+      function upgrade() {
+        if (busy) return;
+        busy = true;
+        var knop = dlg.querySelector('[data-ab1-upgrade]');
+        if (knop) { knop.setAttribute('aria-busy', 'true'); knop.disabled = true; }
+        track('ab1_upgrade_click');
+        fetch(root + 'cart.js')
+          .then(function (r) { return r.json(); })
+          .then(function (cart) {
+            var qtyVan = 0, qtyNaar = 0;
+            (cart.items || []).forEach(function (i) {
+              if (String(i.variant_id) === fromId) qtyVan = i.quantity;
+              if (String(i.variant_id) === toId) qtyNaar = i.quantity;
+            });
+            var updates = {};
+            updates[fromId] = Math.max(0, qtyVan - addedQty);
+            updates[toId] = qtyNaar + addedQty;
+            var body = { updates: updates };
+            if (drawerStand()) body.sections = bundleSections();
+            return fetch(root + 'cart/update.js', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+              body: JSON.stringify(body)
+            });
+          })
+          .then(function (r) { return r.json(); })
+          .then(function (json) {
+            return cartMetSections(json.sections || null).then(function (cart) {
+              var nieuw = (cart.items || []).filter(function (i) { return String(i.variant_id) === toId; });
+              // Het close-event komt asynchroon; markeer eerst dat de upgrade het
+              // vervolg al afhandelt, anders opent verder() de drawer met de oude cart.
+              afgerond = true;
+              busy = false;
+              dlg.close();
+              afronden(cart, nieuw);
+            });
+          })
+          .catch(function (err) { try { console.debug('[ab1] upgrade mislukt', String(err)); } catch (e) {} busy = false; window.location.href = cartUrl; });
+      }
+
+      function enable() {
+        if (enabled) return;
+        enabled = true;
+        document.documentElement.classList.add('ab-1');
+        document.addEventListener('submit', onSubmit, true);
+        dlg.querySelectorAll('[data-ab1-close]').forEach(function (k) {
+          k.addEventListener('click', function () { dlg.close(); });
+        });
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+        dlg.addEventListener('close', function () { if (afgerond) return; if (!busy) { afgerond = true; verder(); } });
+        var up = dlg.querySelector('[data-ab1-upgrade]');
+        if (up) up.addEventListener('click', upgrade);
+      }
+
+      {%- if settings.ab_1_start_hidden == false %}
+      // Schakelaar uit: pop-up voor iedereen (winnaar-uitrol / noodknop).
+      enable();
+      {%- else %}
+      function check() {
+        try {
+          var user = window.igData && window.igData.user;
+          if (!user || typeof user.getTestGroup !== 'function') return;
+          var group = user.getTestGroup(EXPERIENCE_ID);
+          if (!group) return;
+          if (group.id === VARIATION_ID || group.isControl === false) enable();
+        } catch (e) {}
+      }
+      window.addEventListener('ig:ready', check, { once: true });
+      check();
+      {%- endif %}
+    })();
+  </script>
+{%- endif -%}
+
+{% stylesheet %}
+    /* Pop-up in het idioom van het duel-venster (tw-model-switch): radius 24,
+       zandtegels, VS-badge, specrijen tegenover elkaar; mobiel bottom-sheet. */
+    .tw-ab1 {
+      width: min(680px, calc(100vw - 32px));
+      max-height: 90dvh;
+      padding: 28px 32px 24px;
+      border: 0;
+      border-radius: 24px;
+      background: #fff;
+      color: var(--tw-text-body);
+    }
+
+    .tw-ab1::backdrop {
+      background: rgba(0, 0, 0, 0.5);
+    }
+
+    .tw-ab1 .tw-ab1__close {
+      position: absolute;
+      inset-block-start: 12px;
+      inset-inline-end: 12px;
+      width: 32px;
+      height: 32px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--tw-sand-50);
+      font-size: 20px;
+      line-height: 1;
+      color: var(--tw-almost-black);
+      cursor: pointer;
+    }
+
+    .tw-ab1__toegevoegd {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 600;
+      color: var(--tw-grass-700);
+    }
+
+    .tw-ab1__vinkje {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: var(--tw-grass-50);
+      font-size: 12px;
+    }
+
+    .tw-ab1__kop {
+      margin: 12px 0 4px;
+      padding-inline-end: 36px;
+      font-family: var(--tw-font-heading);
+      font-size: var(--tw-h5);
+      line-height: var(--tw-h5-lh);
+      font-weight: 600;
+      color: var(--tw-text-headings);
+      text-wrap: balance;
+    }
+
+    .tw-ab1__reden {
+      margin: 0 0 20px;
+      max-width: 56ch;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      color: var(--tw-text-body);
+    }
+
+    .tw-ab1__head {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .tw-ab1__model {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--tw-sand-50);
+    }
+
+    .tw-ab1__model--upgrade {
+      background: #fff;
+      outline: 2px solid var(--tw-bird-blue);
+      outline-offset: -2px;
+    }
+
+    .tw-ab1__badge {
+      align-self: flex-start;
+      margin-block-end: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--tw-sand-100);
+      font-family: var(--tw-font-body);
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--tw-text-body);
+    }
+
+    .tw-ab1__badge--upgrade {
+      background: var(--tw-bird-blue);
+      color: #fff;
+    }
+
+    .tw-ab1__media {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 120px;
+      margin-block-end: 8px;
+      border-radius: 12px;
+      background: var(--tw-sand-50);
+    }
+
+    .tw-ab1__media img {
+      width: auto;
+      height: auto;
+      max-width: 80%;
+      max-height: 80%;
+      object-fit: contain;
+      mix-blend-mode: multiply;
+    }
+
+    .tw-ab1__vs {
+      position: absolute;
+      inset-block-start: 84px;
+      inset-inline-start: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border: 3px solid #fff;
+      border-radius: 999px;
+      background: var(--tw-tech-blue);
+      font-family: var(--tw-font-heading);
+      font-size: var(--tw-body-xs);
+      font-weight: 700;
+      color: #fff;
+      transform: translateX(-50%);
+    }
+
+    .tw-ab1__naam {
+      font-family: var(--tw-font-heading);
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+      font-weight: 600;
+      color: var(--tw-almost-black);
+    }
+
+    .tw-ab1__prijs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: baseline;
+      font-family: var(--tw-font-heading);
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+      font-weight: 600;
+      color: var(--tw-almost-black);
+    }
+
+    .tw-ab1__prijs s {
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      font-weight: 400;
+      color: var(--tw-text-muted);
+    }
+
+    .tw-ab1__plus {
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      font-style: normal;
+      font-weight: 600;
+      color: var(--tw-grass-700);
+    }
+
+    .tw-ab1__rows {
+      margin: 16px 0 0;
+      border-block-start: 1px solid var(--tw-sand-100);
+    }
+
+    /* Drie vaste kolommen: waarde TS2 rechts uitgelijnd tegen het label,
+       label in een vaste middenkolom, waarde TS3 links ervan — zo staan alle
+       rijen op één lijn. Tekst in de bodykleur; grijs was slecht leesbaar. */
+    /* Waarden liggen uiteen zoals de kaarten erboven: TS2 links, label in
+       het midden, TS3 rechts (feedback klant 9 sep: rustiger beeld). */
+    .tw-ab1__row {
+      display: grid;
+      grid-template-columns: 1fr 220px 1fr;
+      gap: 0 24px;
+      align-items: baseline;
+      padding-block: 12px;
+      border-block-end: 1px solid var(--tw-sand-100);
+    }
+
+    .tw-ab1__label {
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--tw-text-body);
+      text-align: center;
+    }
+
+    .tw-ab1__label-kort {
+      display: none;
+    }
+
+    .tw-ab1__waarde {
+      margin: 0;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 400;
+      color: var(--tw-text-body);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tw-ab1__waarde--a {
+      text-align: start;
+      padding-inline-start: 12px;
+    }
+
+    .tw-ab1__waarde--b {
+      text-align: end;
+      padding-inline-end: 12px;
+      font-weight: 600;
+      color: var(--tw-almost-black);
+    }
+
+    .tw-ab1__waarde--b::after {
+      content: "\2713";
+      margin-inline-start: 6px;
+      color: var(--tw-grass-700);
+    }
+
+    .tw-ab1__ctas {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-block-start: 20px;
+    }
+
+    .tw-ab1 .tw-ab1__cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 52px;
+      padding: 8px 16px;
+      border-radius: 16px;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .tw-ab1 .tw-ab1__cta--upgrade {
+      border: 0;
+      background: var(--tw-bird-blue);
+      color: #fff;
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .tw-ab1 .tw-ab1__cta--upgrade[aria-busy="true"] {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    .tw-ab1 .tw-ab1__cta--verder {
+      border: 1px solid var(--tw-stroke-subtle);
+      background: #fff;
+      color: var(--tw-almost-black);
+    }
+
+    .tw-ab1 .tw-ab1__cta--verder:hover {
+      border-color: var(--tw-almost-black);
+    }
+
+    /* USP-rij in de stijl van de topbar (announcement-bar__usp). */
+    .tw-ab1__usps {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 20px;
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .tw-ab1__usp {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      font-weight: 500;
+      color: var(--tw-text-body);
+      white-space: nowrap;
+    }
+
+    .tw-ab1__usp-icon {
+      display: block;
+      flex: 0 0 auto;
+      width: 12px;
+      height: 9px;
+      max-width: none;
+      max-height: none;
+    }
+
+    @media screen and (max-width: 999px) {
+      .tw-ab1 {
+        width: 100vw;
+        max-width: 100vw;
+        max-height: 92dvh;
+        margin: auto 0 0;
+        padding: 20px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+        border-radius: 16px 16px 0 0;
+      }
+
+      .tw-ab1__kop {
+        font-size: var(--tw-h6);
+        line-height: var(--tw-h6-lh);
+      }
+
+      .tw-ab1__reden {
+        display: none;
+      }
+
+      .tw-ab1__row {
+        grid-template-columns: 1fr 104px 1fr;
+        gap: 0 8px;
+        align-items: center;
+        padding-block: 9px;
+      }
+
+      .tw-ab1__waarde--a {
+        padding-inline-start: 4px;
+      }
+
+      .tw-ab1__waarde--b {
+        padding-inline-end: 4px;
+      }
+
+      .tw-ab1__label {
+        font-size: 10px;
+        letter-spacing: 0.02em;
+      }
+
+      /* Twee gelijke kaarten: badge op één regel, vaste beeldhoogte op een
+         wit vlak in beide kaarten, naam en prijs zonder afbreken. */
+      .tw-ab1__head {
+        gap: 8px;
+      }
+
+      .tw-ab1__model {
+        gap: 2px;
+        padding: 10px;
+      }
+
+      .tw-ab1__badge {
+        font-size: 9px;
+        line-height: 14px;
+        letter-spacing: 0.02em;
+        padding: 2px 6px;
+        white-space: nowrap;
+      }
+
+      .tw-ab1__media {
+        height: 84px;
+        margin-block-end: 6px;
+        border-radius: 10px;
+        background: #fff;
+      }
+
+      .tw-ab1__media img {
+        max-width: 78%;
+        max-height: 78%;
+      }
+
+      .tw-ab1__vs {
+        inset-block-start: 66px;
+        width: 32px;
+        height: 32px;
+        font-size: 10px;
+      }
+
+      .tw-ab1__naam {
+        font-size: var(--tw-body-sm);
+        line-height: var(--tw-body-sm-lh);
+        white-space: nowrap;
+      }
+
+      .tw-ab1__prijs {
+        gap: 6px;
+        font-size: var(--tw-body-sm);
+        line-height: var(--tw-body-sm-lh);
+      }
+
+      .tw-ab1__prijs s {
+        font-size: var(--tw-body-xs);
+      }
+
+      .tw-ab1__plus {
+        font-size: var(--tw-body-xs);
+      }
+
+      .tw-ab1__label-lang {
+        display: none;
+      }
+
+      .tw-ab1__label-kort {
+        display: inline;
+      }
+
+      .tw-ab1__waarde {
+        white-space: nowrap;
+      }
+
+      .tw-ab1__row--desktop {
+        display: none;
+      }
+
+      .tw-ab1__ctas {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+
+      .tw-ab1 .tw-ab1__cta--upgrade {
+        order: -1;
+      }
+
+      .tw-ab1__usps {
+        gap: 6px 14px;
+        margin-top: 12px;
+      }
+
+      .tw-ab1__usp {
+        font-size: 11px;
+        line-height: 16px;
+      }
+    }
+{% endstylesheet %}

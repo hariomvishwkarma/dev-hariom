@@ -1,236 +1,391 @@
 {%- liquid
-  if section.settings.image == blank and section.settings.layout == 'stacked'
-    assign text_alignment = 'center'
-  else
-    assign text_alignment = 'start'
-  endif
--%}
-
-<div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
-  {%- capture section_header -%}
-    <div class="v-stack justify-items-{{ text_alignment }} gap-6 sm:gap-8">
-      {%- if section.settings.subheading != blank or section.settings.title != blank or section.settings.content != blank -%}
-        
-        <div class="prose prose-justify-{{ text_alignment }}">
-          {%- render 'subheading', content: section.settings.subheading -%}
-          {%- render 'heading', content: section.settings.title, balance_text: true, style: section.settings.heading_size, html_tag: 'h2' -%}
-
-          <div class="max-w-sm">
-            {{- section.settings.content -}}
-          </div>
-        </div>
-      {%- endif -%}
-
-      {%- if section.settings.show_social_media -%}
-        {%- render 'social-media' -%}
-      {%- endif -%}
-    </div>
-  {%- endcapture -%}
-
-  {%- liquid
-    if localization.language.iso_code == 'en'
-      assign active_form_content = section.settings.content_en
+    if section.settings.image == blank and section.settings.layout == 'stacked'
+      assign text_alignment = 'center'
     else
-      assign active_form_content = section.settings.content_nl
+      assign text_alignment = 'start'
     endif
 
-    assign show_formstack_success = false
-    if active_form_content contains 'formstack.com'
-      assign show_formstack_success = true
-    endif
+    assign content_align = section.settings.content_alignment | default: 'left'
+    assign form_gap = section.settings.form_top_gap | default: 16
   -%}
 
-  {%- capture section_main_content -%}
-  <div class="contact-form-language__embed" data-contact-form-embed>
-    {{- active_form_content -}}
-  </div>
-  {%- if show_formstack_success -%}
-    {%- render 'formstack-success' -%}
-  {%- endif -%}
-  {%- endcapture -%}
+  <style>
+    #shopify-section-{{ section.id }} .cfl-stack {
+      gap: {{ form_gap }}px !important;
+      text-align: {{ content_align }};
+    }
 
-  {%- if section.settings.image != blank -%}
-    <div class="section-split">
-      <div class="section-split__column section-split__column--image {% unless section.settings.add_image_spacing %}section-split__column--flushed{% endunless %}">
-        {{- section.settings.image | image_url: width: section.settings.image.width | image_tag: sizes: '(max-width: 699px) 100vw, 50vw', widths: '300,400,500,600,800,1000,1200,1400,1600,1800,2000', class: 'size-full' -}}
-      </div>
+    #shopify-section-{{ section.id }} .cfl-intro {
+      text-align: {{ content_align }};
+    }
 
-      <div class="section-split__column">
-        <div class="section-stack">
-          {{- section_header -}}
-          {{- section_main_content -}}
-        </div>
+    #shopify-section-{{ section.id }} .cfl-intro .prose {
+      text-align: {{ content_align }};
+    }
+    #shopify-section-{{ section.id }} .fsBody .fsForm .fsSectionHeader{
+        display: none;
+    }
+    #shopify-section-{{ section.id }} .prose.prose-justify-center > div {
+    max-width: 35rem;
+    }
+  </style>
+  
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+    {%- capture section_header -%}
+      <div class="v-stack justify-items-{{ text_alignment }} gap-6 sm:gap-8 cfl-intro">
+        {%- if section.settings.subheading != blank or section.settings.title != blank or section.settings.content != blank -%}
+          
+          <div class="prose prose-justify-{{ text_alignment }}">
+            {%- render 'subheading', content: section.settings.subheading -%}
+            {%- render 'heading', content: section.settings.title, balance_text: true, style: section.settings.heading_size, html_tag: 'h2' -%}
+  
+            <div class="max-w-sm">
+              {{- section.settings.content -}}
+            </div>
+          </div>
+        {%- endif -%}
+  
+        {%- if section.settings.show_social_media -%}
+          {%- render 'social-media' -%}
+        {%- endif -%}
       </div>
+    {%- endcapture -%}
+  
+    {%- liquid
+      comment
+        Techweise: formulier per taal. NL krijgt het Nederlandse formulier, DE het
+        Duitse als dat is ingevuld; alle andere talen (en, fr, it, es, …) vallen
+        terug op het Engelse. Voorheen kreeg alles behalve 'en' het NL-formulier,
+        waardoor een Franse bezoeker een Nederlands formulier zag.
+      endcomment
+      assign form_taal = localization.language.iso_code | slice: 0, 2
+      if form_taal == 'nl'
+        assign active_form_content = section.settings.content_nl
+        assign success_heading = section.settings.success_heading_nl
+        assign success_message = section.settings.success_message_nl
+      elsif form_taal == 'de' and section.settings.content_de != blank
+        assign active_form_content = section.settings.content_de
+        assign success_heading = section.settings.success_heading_de | default: section.settings.success_heading_en
+        assign success_message = section.settings.success_message_de | default: section.settings.success_message_en
+      else
+        assign active_form_content = section.settings.content_en
+        assign success_heading = section.settings.success_heading_en
+        assign success_message = section.settings.success_message_en
+      endif
+  
+      assign show_formstack_success = false
+      if active_form_content contains 'formstack.com'
+        assign show_formstack_success = true
+      endif
+    -%}
+  
+    {%- capture section_main_content -%}
+    <div class="contact-form-language__embed" data-contact-form-embed>
+      {{- active_form_content -}}
     </div>
-  {%- else -%}
-    {%- if section.settings.layout == 'split' -%}
+    {%- if show_formstack_success -%}
+      {%- render 'formstack-success',
+        heading: success_heading,
+        message: success_message,
+        icon_color: section.settings.success_icon_color,
+        heading_color: section.settings.success_heading_color,
+        text_color: section.settings.success_text_color,
+        ignored_params: section.settings.success_ignored_params
+      -%}
+    {%- endif -%}
+    {%- endcapture -%}
+  
+    {%- if section.settings.image != blank -%}
       <div class="section-split">
-        <div class="section-split__column">
-          {{- section_header -}}
+        <div class="section-split__column section-split__column--image {% unless section.settings.add_image_spacing %}section-split__column--flushed{% endunless %}">
+          {{- section.settings.image | image_url: width: section.settings.image.width | image_tag: sizes: '(max-width: 699px) 100vw, 50vw', widths: '300,400,500,600,800,1000,1200,1400,1600,1800,2000', class: 'size-full' -}}
         </div>
-
+  
         <div class="section-split__column">
-          {{- section_main_content -}}
+          <div class="section-stack cfl-stack">
+            {{- section_header -}}
+            {{- section_main_content -}}
+          </div>
         </div>
       </div>
     {%- else -%}
-      <div class="container section-spacing">
-        <div class="section-stack max-w-md mx-auto text-center">
-          {{- section_header -}}
-          {{- section_main_content -}}
+      {%- if section.settings.layout == 'split' -%}
+        <div class="section-split">
+          <div class="section-split__column">
+            {{- section_header -}}
+          </div>
+  
+          <div class="section-split__column">
+            {{- section_main_content -}}
+          </div>
         </div>
-      </div>
+      {%- else -%}
+        <div class="container section-spacing">
+          <div class="section-stack max-w-md mx-auto cfl-stack">
+            {{- section_header -}}
+            {{- section_main_content -}}
+          </div>
+        </div>
+      {%- endif -%}
     {%- endif -%}
-  {%- endif -%}
-</div>
-
-{% schema %}
-{
-  "name": "Multilingual Contact form",
-  "class": "shopify-section--contact",
-  "tag": "section",
-  "disabled_on": {
-    "groups": ["header", "custom.overlay"]
-  },
-  "settings": [
-    {
-      "type": "color_scheme",
-      "id": "color_scheme",
-      "label": "t:global.colors.scheme",
-      "default": "scheme-1"
+  </div>
+  
+  {% schema %}
+  {
+    "name": "Multilingual Contact form",
+    "class": "shopify-section--contact",
+    "tag": "section",
+    "disabled_on": {
+      "groups": ["header", "custom.overlay"]
     },
-    {
-      "type": "image_picker",
-      "id": "image",
-      "label": "t:global.image.image",
-      "info": "t:sections.contact.image_size_recommendation"
-    },
-    {
-      "type": "select",
-      "id": "layout",
-      "label": "t:global.layout.layout",
-      "options": [
-        {
-          "value": "split",
-          "label": "t:global.layout.layout_options.split"
-        },
-        {
-          "value": "stacked",
-          "label": "t:global.layout.layout_options.stacked"
-        }
-      ],
-      "default": "stacked",
-      "visible_if": "{{ section.settings.image == blank }}"
-    },
-    {
-      "type": "checkbox",
-      "id": "add_image_spacing",
-      "label": "t:sections.contact.add_image_spacing",
-      "default": false,
-      "visible_if": "{{ section.settings.image != blank or section.settings.layout == 'split' }}"
-    },
-    {
-      "type": "inline_richtext",
-      "id": "subheading",
-      "label": "t:global.text.subheading",
-      "default": "Contact Us"
-    },
-    {
-      "type": "inline_richtext",
-      "id": "title",
-      "label": "t:global.text.heading",
-      "default": "We'd love to hear from you"
-    },
-    {
-      "type": "select",
-      "id": "heading_size",
-      "label": "t:global.text.heading_size",
-      "options": [
-        {
-          "value": "display-xl",
-          "label": "Display XL"
-        },
-        {
-          "value": "display-l",
-          "label": "Display L"
-        },
-        {
-          "value": "display-m",
-          "label": "Display M"
-        },
-        {
-          "value": "h1",
-          "label": "XX-Large"
-        },
-        {
-          "value": "h2",
-          "label": "X-Large"
-        },
-        {
-          "value": "h3",
-          "label": "Large"
-        },
-        {
-          "value": "h4",
-          "label": "Medium"
-        },
-        {
-          "value": "h5",
-          "label": "Small"
-        },
-        {
-          "value": "h6",
-          "label": "X-Small"
-        },
-        {
-          "value": "h7",
-          "label": "XX-Small"
-        }
-      ],
-      "default": "h2"
-    },
-    {
-      "type": "richtext",
-      "id": "content",
-      "label": "t:global.text.content",
-      "default": "<p>If you have any questions, please fill in this contact form, and our team will reach you back as soon as possible.</p>"
-    },
-    {
-      "type": "checkbox",
-      "id": "show_social_media",
-      "label": "t:sections.contact.show_social_media",
-      "info": "t:sections.contact.show_social_media_info",
-      "default": true
-    },
-    {
-      "type": "header",
-      "content": "🇬🇧 English Content"
-    },
-    {
-      "type": "liquid",
-      "id": "content_en",
-      "label": "Content (English)",
-      "info": "Write or paste your full HTML/Liquid code for English",
-      "default": "<p>Write or copy/paste Liquid code</p>"
-    },
-    {
-      "type": "header",
-      "content": "🇳🇱 Dutch Content"
-    },
-    {
-      "type": "liquid",
-      "id": "content_nl",
-      "label": "Content (Nederlands)",
-      "info": "Schrijf of plak hier je volledige HTML/Liquid code",
-      "default": "<p>Schrijf of plak Liquid code</p>"
-    }
-  ],
-  "presets": [
-    {
-      "name": "Multilingual Contact form",
-      "category": "t:global.categories.call_to_action",
-      "settings": {}
-    }
-  ]
-}
-{% endschema %}
+    "settings": [
+      {
+        "type": "color_scheme",
+        "id": "color_scheme",
+        "label": "t:global.colors.scheme",
+        "default": "scheme-1"
+      },
+      {
+        "type": "image_picker",
+        "id": "image",
+        "label": "t:global.image.image",
+        "info": "t:sections.contact.image_size_recommendation"
+      },
+      {
+        "type": "select",
+        "id": "layout",
+        "label": "t:global.layout.layout",
+        "options": [
+          {
+            "value": "split",
+            "label": "t:global.layout.layout_options.split"
+          },
+          {
+            "value": "stacked",
+            "label": "t:global.layout.layout_options.stacked"
+          }
+        ],
+        "default": "stacked",
+        "visible_if": "{{ section.settings.image == blank }}"
+      },
+      {
+        "type": "checkbox",
+        "id": "add_image_spacing",
+        "label": "t:sections.contact.add_image_spacing",
+        "default": false,
+        "visible_if": "{{ section.settings.image != blank or section.settings.layout == 'split' }}"
+      },
+      {
+        "type": "inline_richtext",
+        "id": "subheading",
+        "label": "t:global.text.subheading",
+        "default": "Contact Us"
+      },
+      {
+        "type": "inline_richtext",
+        "id": "title",
+        "label": "t:global.text.heading",
+        "default": "We'd love to hear from you"
+      },
+      {
+        "type": "select",
+        "id": "heading_size",
+        "label": "t:global.text.heading_size",
+        "options": [
+          {
+            "value": "display-xl",
+            "label": "Display XL"
+          },
+          {
+            "value": "display-l",
+            "label": "Display L"
+          },
+          {
+            "value": "display-m",
+            "label": "Display M"
+          },
+          {
+            "value": "h1",
+            "label": "XX-Large"
+          },
+          {
+            "value": "h2",
+            "label": "X-Large"
+          },
+          {
+            "value": "h3",
+            "label": "Large"
+          },
+          {
+            "value": "h4",
+            "label": "Medium"
+          },
+          {
+            "value": "h5",
+            "label": "Small"
+          },
+          {
+            "value": "h6",
+            "label": "X-Small"
+          },
+          {
+            "value": "h7",
+            "label": "XX-Small"
+          }
+        ],
+        "default": "h2"
+      },
+      {
+        "type": "richtext",
+        "id": "content",
+        "label": "t:global.text.content",
+        "default": "<p>If you have any questions, please fill in this contact form, and our team will reach you back as soon as possible.</p>"
+      },
+      {
+        "type": "header",
+        "content": "Intro text layout"
+      },
+      {
+        "type": "select",
+        "id": "content_alignment",
+        "label": "Text alignment",
+        "options": [
+          {
+            "value": "left",
+            "label": "Left"
+          },
+          {
+            "value": "center",
+            "label": "Center"
+          },
+          {
+            "value": "right",
+            "label": "Right"
+          }
+        ],
+        "default": "left"
+      },
+      {
+        "type": "range",
+        "id": "form_top_gap",
+        "label": "Space before form",
+        "min": 0,
+        "max": 80,
+        "step": 4,
+        "unit": "px",
+        "default": 16
+      },
+      {
+        "type": "checkbox",
+        "id": "show_social_media",
+        "label": "t:sections.contact.show_social_media",
+        "info": "t:sections.contact.show_social_media_info",
+        "default": true
+      },
+      {
+        "type": "header",
+        "content": "🇬🇧 English Content"
+      },
+      {
+        "type": "liquid",
+        "id": "content_en",
+        "label": "Content (English)",
+        "info": "Write or paste your full HTML/Liquid code for English",
+        "default": "<p>Write or copy/paste Liquid code</p>"
+      },
+      {
+        "type": "header",
+        "content": "🇩🇪 German Content"
+      },
+      {
+        "type": "liquid",
+        "id": "content_de",
+        "label": "Content (Deutsch)",
+        "info": "Optioneel. Leeg = Duitse bezoekers krijgen de Engelse content."
+      },
+      {
+        "type": "header",
+        "content": "🇳🇱 Dutch Content"
+      },
+      {
+        "type": "liquid",
+        "id": "content_nl",
+        "label": "Content (Nederlands)",
+        "info": "Schrijf of plak hier je volledige HTML/Liquid code",
+        "default": "<p>Schrijf of plak Liquid code</p>"
+      },
+      {
+        "type": "header",
+        "content": "Success message (after form submission)"
+      },
+      {
+        "type": "text",
+        "id": "success_heading_en",
+        "label": "Heading (English)",
+        "default": "Message received!"
+      },
+      {
+        "type": "inline_richtext",
+        "id": "success_message_en",
+        "label": "Message (English)",
+        "default": "We will contact you within <strong>24 hours</strong>."
+      },
+      {
+        "type": "text",
+        "id": "success_heading_nl",
+        "label": "Heading (Nederlands)",
+        "default": "Bericht ontvangen!"
+      },
+      {
+        "type": "inline_richtext",
+        "id": "success_message_nl",
+        "label": "Message (Nederlands)",
+        "default": "We nemen binnen <strong>24 uur</strong> contact met je op."
+      },
+      {
+        "type": "text",
+        "id": "success_heading_de",
+        "label": "Heading (Deutsch)",
+        "info": "Optional. Empty = English heading."
+      },
+      {
+        "type": "inline_richtext",
+        "id": "success_message_de",
+        "label": "Message (Deutsch)",
+        "info": "Optional. Empty = English message."
+      },
+      {
+        "type": "color",
+        "id": "success_icon_color",
+        "label": "Icon background color",
+        "default": "#153145"
+      },
+      {
+        "type": "color",
+        "id": "success_heading_color",
+        "label": "Heading color",
+        "default": "#111111"
+      },
+      {
+        "type": "color",
+        "id": "success_text_color",
+        "label": "Message color",
+        "default": "#555555"
+      },
+      {
+        "type": "text",
+        "id": "success_ignored_params",
+        "label": "Ignored URL parameters",
+        "info": "Comma-separated. Any other URL parameter (added by the Formstack redirect) shows the success message. Parameters starting with utm_, TW_, _kx, gclid, fbclid, preview_ are always ignored.",
+        "default": "hcUrl,utm_id,utm_source,utm_medium,utm_campaign,utm_term,utm_content,TW_source,TW_medium,TW_profile_id,_kx,gclid,fbclid,preview_theme_id,preview_script_id,_ab,_fd,_sc,key,pb,ref"
+      }
+    ],
+    "presets": [
+      {
+        "name": "Multilingual Contact form",
+        "category": "t:global.categories.call_to_action",
+        "settings": {}
+      }
+    ]
+  }
+  {% endschema %}

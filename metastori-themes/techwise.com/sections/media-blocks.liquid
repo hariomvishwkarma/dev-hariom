@@ -141,7 +141,7 @@
     {%- assign allow_transparent_header = true -%}
   {%- endif -%}
 
-  <div {% if allow_transparent_header %}allow-transparent-header{% endif %} class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+  <div {% if allow_transparent_header %}allow-transparent-header{% endif %} class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_style %} tw-mediafig-section{% endif %}">
     <div class="{% if section.settings.add_horizontal_spacing %}container{% endif %} {% unless allow_transparent_header %}section-spacing{% endunless %}">
       <div class="section-stack">
         {%- if section.settings.subheading != blank or section.settings.title != blank or section.settings.content != blank -%}
@@ -180,7 +180,7 @@
           </div>
         {%- endif -%}
 
-        <div class="media-blocks {% unless section.settings.stack_on_mobile %}scroll-area bleed{% endunless %}">
+        <div class="media-blocks {% if section.settings.techweise_style %}tw-mediafig{% endif %} {% unless section.settings.stack_on_mobile %}scroll-area bleed{% endunless %}">
           {%- for block in section.blocks -%}
             {%- case block.type -%}
               {%- when 'image_with_text' or 'video_with_text' -%}
@@ -204,7 +204,16 @@
                   <div class="content-box h-full min-h-{{ section.settings.block_size }}">
                     {%- capture sizes_attribute -%}(max-width: 699px) 100vw, (max-width: 999px) 50vw, {{ 100.0 | divided_by: section.settings.items_per_row | round }}vw{%- endcapture -%}
 
-                    {%- if block.settings.image != blank or block.settings.video != blank -%}
+                    {%- if block.settings.image == blank and block.settings.video == blank and block.settings.image_asset != blank -%}
+                      {%- comment -%}
+                        Techweise: theme-asset in plaats van shop-media. Geen
+                        `asset_url | image_tag` — dat crasht.
+                      {%- endcomment -%}
+                      <div class="content-box__background-media">
+                        <img class="size-full" src="{{ block.settings.image_asset | asset_url }}"
+                             alt="" loading="lazy" decoding="async">
+                      </div>
+                    {%- elsif block.settings.image != blank or block.settings.video != blank -%}
                       <div class="content-box__background-media">
                         {%- liquid
                           assign loading_attribute = nil
@@ -418,7 +427,6 @@
 
               {%- when 'empty_item' -%}
                 <div class="media-blocks__item color-scheme color-scheme--{{ block.settings.color_scheme.id }} md-max:hidden" {{ block.shopify_attributes }}>
-                  <!-- Empty item -->
                 </div>
             {%- endcase -%}
           {%- endfor -%}
@@ -428,55 +436,371 @@
   </div>
 {%- endif -%}
 
+{% stylesheet %}
+  /* Techweise/het ontwerp banners (183:11383 desktop, 183:11394 mobiel).
+     Overgenomen uit de oude sections/tw-banners.liquid, nu op de structuur van
+     deze theme-sectie. Alleen actief met de setting "Techweise style". */
+  /* Contentlijn van 1280, net als de andere Techweise-secties.
+
+     LET OP: in een {% stylesheet %}-blok wordt Liquid NIET geëvalueerd — Shopify
+     stript `{{ section.id }}` eruit. Een selector als
+     `#shopify-section-{{ section.id }}:has(.tw-mediafig) .container` werd daardoor
+     `:has(.tw-mediafig) .container`, en dat matcht <html> zodra deze sectie ergens
+     op de pagina staat: élke .container op de pagina kreeg dan deze gutter bovenop
+     zijn eigen marge. Op de homepage brak de perskop daardoor letter voor letter af.
+     Scope daarom op een echte class uit de markup, nooit op section.id. */
+  .tw-mediafig-section .container {
+    --container-gutter-context: var(--tw-gutter);
+    --container-max-width: var(--tw-content-width);
+  }
+
+  .media-blocks.tw-mediafig {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 16px;
+    margin: 0;
+  }
+
+  .media-blocks.tw-mediafig > * {
+    flex: 1 1 320px;
+    min-width: 0;
+  }
+
+  .media-blocks.tw-mediafig .content-box {
+    position: relative;
+    /* Media staat op z-index -1; zonder eigen stacking context zakt het beeld
+       achter de pagina-achtergrond en blijft alleen de tekst over. */
+    isolation: isolate;
+    aspect-ratio: 1 / 1;
+    height: auto;
+    min-height: 0;
+    border-radius: 16px;
+    overflow: clip;
+  }
+
+  /* De blockwrapper draagt zijn eigen color-scheme (tw-page = wit). Dat witte
+     vlak stak in de hoeken onder het afgeronde beeld uit: de bovenhoeken
+     oogden hoekig met een lichte rand ernaast. Dezelfde radius was niet
+     genoeg, want de wrapper knipte niet mee — vandaar `overflow: clip`, en
+     een transparante achtergrond zodat er sowieso geen wit kan doorschemeren
+     (het beeld vult het blok). */
+  .media-blocks.tw-mediafig .media-blocks__item {
+    border-radius: 16px;
+    overflow: clip;
+    background-color: transparent;
+  }
+
+  /* Het ontwerp legt een donkere laag over het blok mét tekst, zodat de kop
+     leesbaar blijft op elk beeld. Het losse fotoblok houdt zijn eigen kleuren. */
+  .media-blocks.tw-mediafig .media-blocks__item:has(.prose) .content-box__background-media::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: rgba(18, 18, 18, 0.7);
+    pointer-events: none;
+  }
+
+  /* het ontwerp: op mobiel zijn de twee blokken niet even hoog. Het fotoblok is
+     350x350 (vierkant op de contentlijn van 350), het tekstblok 350x564 — dat
+     laatste heeft de extra hoogte nodig, anders wordt de tekst binnen een
+     vierkant van 350 halverwege afgekapt. */
+  @media screen and (max-width: 999px) {
+    /* Deze tak is geschreven voor de GESTAPELDE mobiele opbouw, maar hij gold
+       tot 999px terwijl de blokken al vanaf ~696px naast elkaar staan: de
+       flex-basis van 320 laat er twee op een rij zodra de contentlijn 656 haalt.
+       Het theme zelf zet zijn twee kolommen pas vanaf 1000px
+       (`--media-blocks-grid`), dus tussen 696 en 999 stuurden stapelregels een
+       tweekolomslayout. Gevolg: het fotoblok stond op een vaste 350 terwijl het
+       tekstblok met zijn inhoud meegroeide (389 tot 472), en met
+       `align-items: flex-start` lijnden ze onderaan niet uit — twee blokken
+       naast elkaar in zichtbaar verschillende verhoudingen.
+
+       Staan ze naast elkaar, dan horen ze even hoog te zijn, dus `stretch`
+       (de waarde van de basisregel; die stond hier op flex-start). Gestapeld
+       verandert dat niets: elk blok ligt dan op zijn eigen flexregel en
+       stretch rekt binnen een regel, niet ertussen. Gemeten op 390: fotoblok
+       350x350 en tekstblok 350x408, exact als voorheen. */
+    .media-blocks.tw-mediafig > * {
+      height: auto;
+    }
+
+    /* Het beeldblok houdt zijn verhouding in plaats van een vaste hoogte. De
+       350 uit het ontwerp IS het vierkant van de 390-frame (contentlijn 350),
+       maar als absolute hoogte gold hij op elke breedte: gestapeld op 600 werd
+       de foto een liggende 560x350 in plaats van vierkant, en naast het
+       tekstblok bleef hij op 350 hangen. `aspect-ratio: 1/1` van de basisregel
+       geeft op 390 exact dezelfde 350x350 en houdt het vierkant daarboven ook.
+       (De basisregel zet aspect-ratio, height en min-height al; hier hoeft dus
+       niets meer overschreven te worden.) */
+
+    /* Het tekstblok sluit aan op zijn inhoud en komt ná het fotoblok: eerst
+       de foto, dan de tekst (merchant-verzoek 26-08-2026). De vaste 564 uit
+       het ontwerp gaf met de onderaan geplaatste tekst een groot donker vlak
+       boven de kop. Alleen mobiel; op desktop staan tekst links en foto
+       rechts, allebei vierkant. */
+    .media-blocks.tw-mediafig > *:has(.prose:not(:empty)) {
+      order: 1;
+    }
+
+    /* Het tekstblok sluit op mobiel aan op zijn inhoud en is dus NIET vierkant:
+       `aspect-ratio: auto` kwam eerst uit de blanket-regel hierboven, die nu
+       weg is, dus hij staat hier expliciet. Zonder deze regel kreeg het blok
+       de 1/1 van de basisregel en werd het op 390 een vierkant van 350x350 in
+       plaats van 350x408 — dan valt de tekst binnen een vaste hoogte met
+       `overflow: clip` eromheen, en dat is precies hoe de knop eerder onder de
+       blokrand verdween. */
+    .media-blocks.tw-mediafig > *:has(.prose:not(:empty)) .content-box {
+      aspect-ratio: auto;
+      height: auto;
+      min-height: 0;
+    }
+
+    /* De tekst-inzet op mobiel. De inzet aan de zijkanten komt uit de
+       binnenkolommen van het theme (24); verticaal komen daar de rijen van
+       24 bij, plus hieronder 8, dus 32 boven en onder de tekst. Twee dingen
+       maakten het blok anders 112px te hoog boven de kop: de desktoppadding
+       van 40 (die regel staat verderop en won bij gelijke specificiteit) en
+       de rij-gap van 24 van het theme, die óók telt voor de twee lege rijen
+       boven de onderaan geplaatste tekst. Vandaar de langere selector en
+       row-gap 0 — het blok heeft maar één kind. */
+    .media-blocks.tw-mediafig > *:has(.prose:not(:empty)) .placement-grid {
+      padding-block: 8px;
+      row-gap: 0;
+    }
+  }
+
+  /* het ontwerp zet 40 boven en onder. Deze regel stond in het mobiele blok
+     hierboven en gold dus alleen onder 999px; op desktop mat de sectie 0 boven
+     en 88 onder, waardoor het gat naar de perslogo's 81 werd in plaats van 120. */
+  .tw-mediafig-section .section-spacing {
+    padding-block: 40px;
+  }
+
+  /* Géén eigen radius op de binnenlagen: de content-box clipt ze al met
+     `overflow: hidden`. Doe je het allebei, dan rondt de browser twee keer af
+     en composit hij de twee antialias-randen over elkaar — bij het donkere blok
+     leest dat als een lichte boog met een gekartelde beeldrand erbinnen. */
+  .media-blocks.tw-mediafig .content-box__background-media {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+
+  /* Het theme zet globaal img { max-width: 100%; max-height: 100% }: dat kapt
+     de ontwerp-uitsnede af (het beeld vult altijd het vierkante blok). */
+  .media-blocks.tw-mediafig .content-box__background-media img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  /* Overlay op de banner : geen tegenhanger in
+     tw-tokens.liquid, dus hier lokaal vastgelegd. Alleen op blokken met tekst;
+     het ontwerp zet hem daar voor de leesbaarheid, niet op een puur beeldblok. */
+  .media-blocks.tw-mediafig .content-box:has(.prose)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(18, 18, 18, 0.7);
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  /* Compositie van het tekstblok (feedback 04-09-2026: "veel dode witruimte
+     in het linker zwarte blok"). De inhoud stond als één groepje in de
+     onderste helft van het vierkant: kop op 32px, 258px leeg erboven en 88
+     eronder, 45% van de blokhoogte gevuld. Nu vult de inhoud het hele blok:
+     kop en tekst als groep onderin met de knop eronder, zoals het ontwerp
+     het tekent (terugverzoek 07-09; de gelijke gaten van space-between
+     trokken kop, tekst en knop te ver uit elkaar), met
+     rondom dezelfde inzet als de tekstinzet van het theme (48 op desktop).
+     Het theme tekent drie rijen (boven, midden, onder) en zet de inhoud in
+     rij 3; met één rij en een gestrekte wrapper krijgt de prose de volle
+     hoogte. De padding van 40 die hier stond kwam bovenop de theme-inzet
+     (verticaal 88 in totaal, horizontaal slokte de subgrid hem op) en is
+     vervallen. Op mobiel is het blok zo hoog als de inhoud, dus daar
+     verdeelt space-between niets en blijft de compacte stapel van 26-08. */
+  .media-blocks.tw-mediafig .placement-grid {
+    height: 100%;
+    padding: 0;
+    grid-template-rows: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .media-blocks.tw-mediafig .placement-grid > * {
+    grid-row: 1;
+    align-self: stretch;
+  }
+
+  .media-blocks.tw-mediafig .prose {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    gap: 24px;
+    height: 100%;
+    max-width: none;
+    margin: 0;
+  }
+
+  .media-blocks.tw-mediafig .prose > * {
+    margin: 0;
+    width: 100%;
+  }
+
+  /* De knop staat verder van de tekst af dan de kop van de tekst; zo tekent
+     het ontwerp het. Alleen waar het blok een vaste hoogte heeft: op mobiel
+     is het zo hoog als zijn inhoud en zou die ruimte het blok simpelweg
+     hoger maken dan de compacte stapel die daar hoort. */
+  @media screen and (min-width: 1000px) {
+    .media-blocks.tw-mediafig .prose > :last-child:not(:only-child) {
+      margin-block-start: 32px;
+    }
+  }
+
+  /* Mobiel houdt de compacte stapel van 26-08: daar stapelt het blok op zijn
+     inhoud en zou een ruimere gap het blok alleen maar hoger maken. */
+  @media screen and (max-width: 999px) {
+    .media-blocks.tw-mediafig .prose {
+      gap: 16px;
+    }
+  }
+
+  /* Kop op 40/48 in het blok van 632 (de h2-maat van vóór de verkleining
+     van 19-08; in dit vierkant oogde 32px verloren). Tussen 1000 en 1439
+     is het blok 412 tot 632 breed en past 40px niet meer naast tekst en
+     knop: de kop schaalt daar mee met de blokbreedte terug tot de h2-token.
+     cqw werkt omdat het theme de content-box als container (inline-size)
+     declareert; de losse regel ervoor is de terugval voor browsers zonder
+     container-eenheden. Op mobiel is de h2-token 24 en 6.33cqw van 350 is
+     22, dus daar blijft de kop 24. */
+  .media-blocks.tw-mediafig .prose :is(h2, h3, .h2, .h3) {
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h2);
+    font-size: clamp(var(--tw-h2), 6.33cqw, 40px);
+    line-height: 1.2;
+    font-weight: 600;
+    letter-spacing: 0.012em;
+    text-wrap: balance;
+    color: var(--tw-text-inverse);
+  }
+
+  .media-blocks.tw-mediafig .prose p {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-lg);
+    font-size: clamp(17px, 3.2cqw, var(--tw-body-lg));
+    line-height: 1.5;
+    font-weight: 400;
+    color: var(--tw-text-inverse);
+  }
+
+  .media-blocks.tw-mediafig .prose :is(a, button).button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    height: 68px;
+    margin-top: 16px;
+    /* Ontwerpknop = tekst + 32px per kant in Britti Sans; 27px compenseert
+       het bredere Figtree, zodat de knop op de ontwerpbreedte (234) uitkomt
+       — zelfde compensatie als de hero- en slotbannerknop. De eerdere
+       mobiele 24px-workaround ("knop groeide tot 294 en kwam tegen de
+       rand") bestreed in werkelijkheid de dubbele padding: het theme zet
+       zelf nog 40px op <button-content>, en die staat hieronder op 0. */
+    padding: 8px 27px;
+    border-radius: 16px;
+    background: var(--tw-surface-inverse);
+    color: var(--tw-text-body);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .media-blocks.tw-mediafig .prose :is(a, button).button .button__content {
+    padding-inline: 0;
+  }
+
+  /* Mobiel houdt de tokens van 26-08 (kop 24/32, tekst 20/28): de clamp
+     hierboven zou de tekst op 17px zetten en de regelhoogte van de kop op
+     28,8. Staat ná de desktopregels omdat de specificiteit gelijk is en
+     dan de volgorde beslist. */
+  @media screen and (max-width: 999px) {
+    .media-blocks.tw-mediafig .prose :is(h2, h3, .h2, .h3) {
+      font-size: var(--tw-h2);
+      line-height: var(--tw-h2-lh);
+    }
+
+    .media-blocks.tw-mediafig .prose p {
+      font-size: var(--tw-body-lg);
+      line-height: var(--tw-body-lg-lh);
+    }
+  }
+{% endstylesheet %}
+
 {% schema %}
 {
   "name": "t:sections.media_blocks.name",
   "class": "shopify-section--media-blocks",
   "tag": "section",
   "disabled_on": {
-    "groups": ["header", "custom.overlay"]
+    "groups": [
+      "header",
+      "custom.overlay"
+    ]
   },
   "settings": [
-
-
-
     {
-  "type": "header",
-  "content": "Media styling"
-},
-{
-  "type": "range",
-  "id": "media_radius",
-  "min": 0,
-  "max": 48,
-  "step": 1,
-  "unit": "px",
-  "label": "Hoekafronding (border radius)",
-  "default": 12
-},
-{
-  "type": "checkbox",
-  "id": "media_overlay_enable",
-  "label": "Overlay inschakelen",
-  "default": false
-},
-{
-  "type": "color",
-  "id": "media_overlay_color",
-  "label": "Overlay kleur",
-  "default": "#000000"
-},
-{
-  "type": "range",
-  "id": "media_overlay_opacity",
-  "min": 0,
-  "max": 100,
-  "step": 5,
-  "unit": "%",
-  "label": "Overlay transparantie",
-  "default": 40
-},
-
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Vierkante blokken van 16px radius met 16px ertussen, tekst linksonder op een donkere scrim.",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Media styling"
+    },
+    {
+      "type": "range",
+      "id": "media_radius",
+      "min": 0,
+      "max": 48,
+      "step": 1,
+      "unit": "px",
+      "label": "Hoekafronding (border radius)",
+      "default": 12
+    },
+    {
+      "type": "checkbox",
+      "id": "media_overlay_enable",
+      "label": "Overlay inschakelen",
+      "default": false
+    },
+    {
+      "type": "color",
+      "id": "media_overlay_color",
+      "label": "Overlay kleur",
+      "default": "#000000"
+    },
+    {
+      "type": "range",
+      "id": "media_overlay_opacity",
+      "min": 0,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "label": "Overlay transparantie",
+      "default": 40
+    },
     {
       "type": "color_scheme",
       "id": "color_scheme",
@@ -706,6 +1030,12 @@
           "id": "image",
           "label": "t:global.image.image",
           "info": "t:sections.media_blocks.blocks.image_with_text.image_size_recommendation"
+        },
+        {
+          "type": "text",
+          "id": "image_asset",
+          "label": "Of een bestandsnaam uit de theme-assets",
+          "info": "Bijvoorbeeld tw-banners-left.jpg. Alleen gebruikt als er geen afbeelding gekozen is."
         },
         {
           "type": "header",
@@ -1094,7 +1424,7 @@
               "value": "picto-chef",
               "label": "t:global.icons.icon_options.chef",
               "group": "t:global.icons.icon_options.food_and_drink_category"
-            },
+            }
           ],
           "default": "none"
         },
@@ -1490,6 +1820,12 @@
           "label": "t:sections.media_blocks.blocks.global.change_color_scheme_on_hover",
           "info": "t:sections.media_blocks.blocks.global.change_color_scheme_on_hover_info",
           "default": false
+        },
+        {
+          "type": "text",
+          "id": "image_asset",
+          "label": "Of een bestandsnaam uit de theme-assets",
+          "info": "Bijvoorbeeld tw-banners-left.jpg. Alleen gebruikt als er geen afbeelding gekozen is."
         },
         {
           "type": "color_scheme",
@@ -1895,7 +2231,7 @@
               "value": "picto-chef",
               "label": "t:global.icons.icon_options.chef",
               "group": "t:global.icons.icon_options.food_and_drink_category"
-            },
+            }
           ],
           "default": "none"
         },

@@ -1,0 +1,1633 @@
+{%- comment -%}
+  Servicekaart onder de regelitems van de winkelwagen, met een schakelaar die
+  het serviceproduct toevoegt of weghaalt. Uit het ontwerp van het
+  checkout-kaartje: schild, label met ondertitel, kop, intro, de voordelen in
+  een lichter vlak, voetnoot, rechts de prijs en de schakelaar.
+
+  Het serviceproduct heeft per model een variant (TS1, TS2, TS3); één
+  lidmaatschap dekt één apparaat. Elk geschikt apparaat in de winkelwagen
+  hoort bij de variant van zijn model: de variant waarvan de titel gelijk is
+  aan het veld custom.model_label van het apparaat, anders de variant
+  waarvan de titel in de producttitel voorkomt. De schakelaar dekt álle
+  geschikte apparaten in de winkelwagen: per apparaat één serviceregel in de
+  variant van zijn model, met het apparaat als regel-eigenschap, zodat
+  checkout, bevestiging en order per lidmaatschap tonen welk apparaat het
+  is. Twee apparaten zijn dus twee lidmaatschappen; de klant kiest niets.
+  De chips en de blokkade van de bestelknop blijven in de code voor een
+  plan dat meer apparaten dekt dan er liggen, maar komen zo niet voor.
+
+  Parameters:
+    care_product     product-object van de service (leeg = niets renderen)
+    label            tekst in het label
+    subtitel         tekst naast het label
+    kop              kop van de kaart
+    intro            intro bij één apparaat
+    intro_twee       niet meer gebruikt
+    voordeel_1..4    de vier voordelen (doos, schild, label, cadeau)
+    voetnoot         regel onder de voordelen
+    keuze_een        niet meer gebruikt
+    keuze_twee       niet meer gebruikt
+    chips_kop_een    kop boven de apparaatkeuze bij een plan voor één apparaat
+    chips_kop_twee   kop boven de apparaatkeuze bij een plan voor twee apparaten
+    chips_hint       hint achter die kop bij een plan voor meer dan één apparaat;
+                     {aantal} wordt het aantal dat het plan dekt (leeg = "Kies er {aantal}")
+    chips_hint_rest  hint zolang de keuze onvolledig is; {aantal} wordt wat er nog
+                     bij mag (leeg = "Kies er nog {aantal}")
+    melding_een      melding die de bestelknop blokkeert als er nog één apparaat
+                     gekozen moet worden (leeg = standaardtekst)
+    melding_meer     dezelfde melding bij meer dan één; {aantal} wordt het aantal
+                     (leeg = standaardtekst)
+    prijs_suffix     tekst achter de prijs, bijvoorbeeld "/ jaar"
+    plan_id          nummer van het verkoopplan (leeg = eerste plan van de variant);
+                     hetzelfde plan geldt voor elke variant
+    toon_rij         true zodra de winkelwagen een geschikt apparaat bevat
+    apparaten        aantal geschikte apparaten in de winkelwagen, op aantal
+    geschikte_keys   keys van de geschikte regelitems, gescheiden door komma's
+    regel_key        key van de serviceregel in de winkelwagen (leeg = ligt er niet)
+    regel_variant    variant-id van die serviceregel
+    regel_apparaten  waarde van de regel-eigenschap "Gedekt apparaat" op die regel
+    opruim_keys      keys die weg moeten omdat er geen geschikt apparaat meer ligt
+    sectie_id        id van de sectie, voor de winkelwagenacties
+    compact          true = de smalle opmaak op elke schermbreedte (cart drawer)
+
+  De wrapper rendert ook zonder kaart: die draagt de opruimopdracht.
+{%- endcomment -%}
+
+{%- liquid
+  assign care_label = label | default: 'Techweise Care'
+  assign care_suffix = prijs_suffix
+  assign care_apparaten = apparaten | default: 0 | plus: 0
+  assign care_plan_in = plan_id | default: '' | append: '' | strip
+  assign care_geschikt = geschikte_keys | default: '' | split: ','
+  assign care_huidige_namen = regel_apparaten | default: '' | append: ''
+  assign care_dekking = 1
+  if care_apparaten > 1
+    assign care_dekking = care_apparaten
+  endif
+
+  comment
+    Per variant van het serviceproduct (één per model) het plan en de prijs:
+    het ingestelde plan als de variant het heeft, anders het eerste plan van
+    de variant, en zonder plan de variantprijs. De prijs is de prijs per
+    levering, want dat is wat de samenvatting optelt. De vier lijsten lopen
+    gelijk op, gescheiden door ||.
+  endcomment
+  assign care_var_titels = ''
+  assign care_var_ids = ''
+  assign care_var_plannen = ''
+  assign care_var_prijzen = ''
+  for care_v in care_product.variants
+    assign care_v_plan = ''
+    assign care_v_bedrag = care_v.price
+    assign care_v_eerste_plan = ''
+    assign care_v_eerste_bedrag = care_v.price
+    for care_allocatie in care_v.selling_plan_allocations
+      assign care_alloc_id = care_allocatie.selling_plan.id | append: ''
+      if forloop.first
+        assign care_v_eerste_plan = care_alloc_id
+        assign care_v_eerste_bedrag = care_allocatie.per_delivery_price
+      endif
+      if care_alloc_id == care_plan_in
+        assign care_v_plan = care_alloc_id
+        assign care_v_bedrag = care_allocatie.per_delivery_price
+        break
+      endif
+    endfor
+    if care_v_plan == blank
+      assign care_v_plan = care_v_eerste_plan
+      assign care_v_bedrag = care_v_eerste_bedrag
+    endif
+    comment
+      De winkelnotatie heeft geen valutateken; deze kaart rendert alleen in
+      de aangepaste opmaak en zet er dan een euroteken voor, net als de
+      samenvatting rechts.
+    endcomment
+    if settings.currency_code_enabled
+      assign care_v_prijs = care_v_bedrag | money_with_currency
+    else
+      assign care_v_prijs = care_v_bedrag | money
+      unless care_v_prijs contains '€' or cart.currency.iso_code != 'EUR'
+        assign care_v_prijs = '€ ' | append: care_v_prijs
+      endunless
+    endif
+    if care_suffix != blank
+      assign care_v_prijs = care_v_prijs | append: ' ' | append: care_suffix
+    endif
+    assign care_var_titels = care_var_titels | append: care_v.title | append: '||'
+    assign care_var_ids = care_var_ids | append: care_v.id | append: '||'
+    assign care_var_plannen = care_var_plannen | append: care_v_plan | append: '||'
+    assign care_var_prijzen = care_var_prijzen | append: care_v_prijs | append: '||'
+  endfor
+  assign care_var_titel_lijst = care_var_titels | split: '||'
+  assign care_var_id_lijst = care_var_ids | split: '||'
+  assign care_var_plan_lijst = care_var_plannen | split: '||'
+  assign care_var_prijs_lijst = care_var_prijzen | split: '||'
+
+  comment
+    Geschikte apparaten, duurste eerst: één chip per stuk, genummerd als
+    hetzelfde regelitem er meer dan één keer in ligt. Per chip de variant
+    van het model: de variant waarvan de titel gelijk is aan het veld
+    custom.model_label van het apparaat, anders de variant waarvan de titel
+    in de producttitel voorkomt (TS3 Edge Stoomreiniger hoort bij TS3), en
+    zonder match de eerste variant.
+  endcomment
+  assign care_regels = cart.items | sort: 'final_price' | reverse
+  assign care_namen_tekst = ''
+  assign care_basis_tekst = ''
+  assign care_chip_varianten = ''
+  assign care_chip_plannen = ''
+  assign care_chip_prijzen = ''
+  for care_regel in care_regels
+    if care_geschikt contains care_regel.key
+      assign care_model_index = 0
+      assign care_model_gevonden = false
+      assign care_model_label = care_regel.product.metafields.custom.model_label | append: '' | strip
+      for care_t in care_var_titel_lijst
+        if care_model_label != blank and care_model_label == care_t
+          assign care_model_index = forloop.index0
+          assign care_model_gevonden = true
+          break
+        endif
+      endfor
+      unless care_model_gevonden
+        for care_t in care_var_titel_lijst
+          if care_t != blank and care_regel.product.title contains care_t
+            assign care_model_index = forloop.index0
+            break
+          endif
+        endfor
+      endunless
+      assign care_chip_variant = care_var_id_lijst[care_model_index]
+      assign care_chip_plan = care_var_plan_lijst[care_model_index]
+      assign care_chip_prijs = care_var_prijs_lijst[care_model_index]
+      comment
+        Nummeren zodra hetzelfde product in totaal meer dan één keer ligt,
+        ook verdeeld over losse regels (andere eigenschappen): elke naam
+        moet uniek zijn, anders voegt de winkelwagen twee serviceregels
+        samen.
+      endcomment
+      assign care_product_totaal = 0
+      for care_r2 in care_regels
+        if care_geschikt contains care_r2.key and care_r2.product.id == care_regel.product.id
+          assign care_product_totaal = care_product_totaal | plus: care_r2.quantity
+        endif
+      endfor
+      assign care_basis_lijst = care_basis_tekst | split: '||'
+      assign care_eerder = 0
+      for care_b in care_basis_lijst
+        if care_b == care_regel.product.title
+          assign care_eerder = care_eerder | plus: 1
+        endif
+      endfor
+      for care_i in (1..care_regel.quantity)
+        assign care_naam = care_regel.product.title
+        if care_product_totaal > 1
+          assign care_nummer = care_eerder | plus: care_i
+          assign care_naam = care_naam | append: ' (' | append: care_nummer | append: ')'
+        endif
+        assign care_basis_tekst = care_basis_tekst | append: care_regel.product.title | append: '||'
+        assign care_namen_tekst = care_namen_tekst | append: care_naam | append: '||'
+        assign care_chip_varianten = care_chip_varianten | append: care_chip_variant | append: '||'
+        assign care_chip_plannen = care_chip_plannen | append: care_chip_plan | append: '||'
+        assign care_chip_prijzen = care_chip_prijzen | append: care_chip_prijs | append: '||'
+      endfor
+    endif
+  endfor
+  assign care_namen_lijst = care_namen_tekst | split: '||'
+  assign care_chip_variant_lijst = care_chip_varianten | split: '||'
+  assign care_chip_plan_lijst = care_chip_plannen | split: '||'
+  assign care_chip_prijs_lijst = care_chip_prijzen | split: '||'
+
+  comment
+    Chips alleen als er meer apparaten liggen dan het plan dekt; met een
+    dekking van alle apparaten komt dat niet voor. Herstel: ligt de service
+    erin, dan hoort er per geschikt apparaat precies één serviceregel te
+    liggen, in de variant van zijn model, met dat apparaat als eigenschap.
+    Klopt dat niet (apparaat weg, apparaat erbij, oude regel met een andere
+    variant), dan zet het script de regels opnieuw. Regels met de eigenschap
+    _tw_care_eigen (Care voor een apparaat dat de klant al heeft) blijven
+    buiten beschouwing.
+  endcomment
+  assign care_chips_tonen = false
+  if care_apparaten > care_dekking
+    assign care_chips_tonen = true
+  endif
+  assign care_gekozen_index = 0
+  assign care_regel_aantal = 0
+  assign care_regel_fouten = 0
+  assign care_regel_gezien = ''
+  for care_item in cart.items
+    if care_item.product.handle != care_product.handle
+      continue
+    endif
+    assign care_item_eigen = false
+    assign care_item_naam = ''
+    for care_p in care_item.properties
+      if care_p.first == '_tw_care_eigen'
+        assign care_item_eigen = true
+      endif
+      if care_p.first == 'Gedekt apparaat'
+        assign care_item_naam = care_p.last | append: ''
+      endif
+    endfor
+    if care_item_eigen
+      continue
+    endif
+    assign care_regel_aantal = care_regel_aantal | plus: care_item.quantity
+    assign care_item_variant = care_item.variant_id | append: ''
+    assign care_item_ok = false
+    if care_item.quantity == 1 and care_item_naam != blank
+      assign care_item_zoek = '||' | append: care_item_naam | append: '||'
+      assign care_regel_gezien_zoek = '||' | append: care_regel_gezien
+      unless care_regel_gezien_zoek contains care_item_zoek
+        for care_n in care_namen_lijst
+          if care_n == care_item_naam
+            assign care_n_variant = care_chip_variant_lijst[forloop.index0] | append: ''
+            if care_n_variant == care_item_variant
+              assign care_item_ok = true
+            endif
+            break
+          endif
+        endfor
+      endunless
+    endif
+    assign care_regel_gezien = care_regel_gezien | append: care_item_naam | append: '||'
+    unless care_item_ok
+      assign care_regel_fouten = care_regel_fouten | plus: 1
+    endunless
+  endfor
+  assign care_herstel = false
+  if regel_key != blank
+    if care_regel_fouten > 0 or care_regel_aantal != care_namen_lijst.size
+      assign care_herstel = true
+    endif
+  endif
+
+  assign care_variant_id = care_chip_variant_lijst[care_gekozen_index] | default: care_var_id_lijst[0] | append: ''
+  assign care_plan_id = care_chip_plan_lijst[care_gekozen_index] | default: care_var_plan_lijst[0]
+  assign care_prijs = care_chip_prijs_lijst[care_gekozen_index] | default: care_var_prijs_lijst[0]
+  if care_namen_lijst.size > 1
+    assign care_prijs = care_namen_lijst.size | append: ' × ' | append: care_prijs
+  endif
+  assign care_variant = false
+  for care_v in care_product.variants
+    assign care_v_id = care_v.id | append: ''
+    if care_v_id == care_variant_id
+      assign care_variant = care_v
+      break
+    endif
+  endfor
+  if care_variant == false
+    assign care_variant = care_product.selected_or_first_available_variant
+  endif
+
+  if care_namen_lijst.size < care_dekking
+    assign care_aan_aantal = care_namen_lijst.size
+  else
+    assign care_aan_aantal = care_dekking
+  endif
+  assign care_hint_sjabloon = chips_hint | default: 'Kies er {aantal}'
+  assign care_hint_rest_sjabloon = chips_hint_rest | default: 'Kies er nog {aantal}'
+  assign care_rest = care_dekking | minus: care_aan_aantal
+  assign care_rest_tekst = care_rest | append: ''
+  if care_rest > 0
+    assign care_hint = care_hint_rest_sjabloon | replace: '{aantal}', care_rest_tekst
+  else
+    assign care_dekking_tekst = care_dekking | append: ''
+    assign care_hint = care_hint_sjabloon | replace: '{aantal}', care_dekking_tekst
+  endif
+
+  comment
+    Blokkade van de bestelknop: alleen bij een plan voor meer dan één
+    apparaat met een onvolledige keuze. Met één apparaat per lidmaatschap
+    komt dat niet voor; de teksten blijven voor het script.
+  endcomment
+  assign care_melding_een = melding_een | default: 'Kies nog 1 apparaat voor je Care-lidmaatschap om verder te gaan'
+  assign care_melding_meer = melding_meer | default: 'Kies nog {aantal} apparaten voor je Care-lidmaatschap om verder te gaan'
+  assign care_geblokkeerd = false
+  if regel_key != blank and care_dekking > 1 and care_chips_tonen and care_rest > 0
+    assign care_geblokkeerd = true
+  endif
+  if care_rest == 1
+    assign care_melding = care_melding_een | replace: '{aantal}', care_rest_tekst
+  else
+    assign care_melding = care_melding_meer | replace: '{aantal}', care_rest_tekst
+  endif
+-%}
+
+{%- if care_product != blank and care_variant != blank -%}
+  <div
+    class="tw-care{% if compact %} tw-care--compact{% endif %}"
+    data-tw-care
+    data-tw-care-cleanup="{{ opruim_keys | escape }}"
+    data-tw-care-handle="{{ care_product.handle | escape }}"
+    data-tw-care-apparaten="{{ care_apparaten }}"
+    data-tw-care-dekking="{{ care_dekking }}"
+    data-tw-care-plan="{{ care_plan_id }}"
+    data-tw-care-namen="{{ care_namen_tekst | escape }}"
+    data-tw-care-huidige-namen="{{ care_huidige_namen | escape }}"
+    {% if care_herstel %}data-tw-care-herstel="true"{% endif %}
+  >
+    {%- if toon_rij -%}
+      {%- if regel_key != blank -%}
+        {%- assign care_aan = true -%}
+      {%- else -%}
+        {%- assign care_aan = false -%}
+      {%- endif -%}
+
+      <div class="tw-care__card">
+        <div class="tw-care__top">
+          <span class="tw-care__icon" aria-hidden="true">
+            <img
+              src="{{ 'tw-cart-care-shield.svg' | asset_url }}"
+              width="18"
+              height="21"
+              alt=""
+              loading="lazy"
+              decoding="async"
+            >
+          </span>
+          <span class="tw-care__pill">{{ care_label }}</span>
+          {%- if subtitel != blank -%}
+            <span class="tw-care__subtitle">{{ subtitel }}</span>
+          {%- endif -%}
+
+          <span class="tw-care__aside">
+            <span class="tw-care__price" data-tw-care-prijs>{{ care_prijs }}</span>
+            <button
+              type="button"
+              class="tw-care__toggle"
+              role="switch"
+              aria-checked="{% if care_aan %}true{% else %}false{% endif %}"
+              aria-label="{{ care_label | escape }}"
+              data-tw-care-toggle
+              data-tw-care-variant="{{ care_variant.id }}"
+              data-tw-care-key="{{ regel_key | escape }}"
+            >
+              <span class="tw-care__check" aria-hidden="true">
+                <img
+                  src="{{ 'tw-header-check.svg' | asset_url }}"
+                  width="12"
+                  height="9"
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                >
+              </span>
+              <span class="tw-care__knob" aria-hidden="true"></span>
+            </button>
+          </span>
+        </div>
+
+        {%- if kop != blank -%}
+          <p class="tw-care__heading">{{ kop }}</p>
+        {%- endif -%}
+        {%- if intro != blank -%}
+          <p class="tw-care__intro">{{ intro }}</p>
+        {%- endif -%}
+
+        {%- if care_namen_lijst.size > 0 -%}
+          <div class="tw-care__devices" data-tw-care-chips {% unless care_chips_tonen %}hidden{% endunless %}>
+            <p class="tw-care__devices-heading">
+              <span
+                data-tw-care-chips-kop
+                data-kop-een="{{ chips_kop_een | default: 'Welk apparaat?' | escape }}"
+                data-kop-twee="{{ chips_kop_twee | default: 'Welke apparaten?' | escape }}"
+              >
+                {%- if care_dekking > 1 -%}{{ chips_kop_twee | default: 'Welke apparaten?' }}{%- else -%}{{ chips_kop_een | default: 'Welk apparaat?' }}{%- endif -%}
+              </span>
+              <span
+                class="tw-care__devices-hint{% if care_geblokkeerd %} tw-care__devices-hint--waarschuwing{% endif %}"
+                data-tw-care-chips-hint
+                data-hint-sjabloon="{{ care_hint_sjabloon | escape }}"
+                data-hint-rest-sjabloon="{{ care_hint_rest_sjabloon | escape }}"
+                {% if care_dekking < 2 %}hidden{% endif %}
+              >{{ care_hint }}</span>
+            </p>
+            <div class="tw-care__chips" role="group">
+              {%- comment -%}
+                Volgorde van kiezen: de duurste gekozen chip telt als laatst
+                gekozen, de goedkoopste als eerst. Bij een volle keuze wisselt
+                een klik de eerst gekozen chip uit, zodat het duurste apparaat
+                blijft staan.
+              {%- endcomment -%}
+              {%- assign care_gekozen_chips = 0 -%}
+              {%- for care_naam in care_namen_lijst -%}
+                {%- liquid
+                  assign care_chip_aan = false
+                  if care_gekozen_chips < care_dekking
+                    assign care_chip_aan = true
+                  endif
+                  assign care_chip_volgorde = 0
+                  if care_chip_aan
+                    assign care_gekozen_chips = care_gekozen_chips | plus: 1
+                    assign care_chip_volgorde = care_dekking | minus: care_gekozen_chips | plus: 1
+                  endif
+                -%}
+                <button
+                  type="button"
+                  class="tw-care__chip"
+                  role="checkbox"
+                  aria-checked="{% if care_chip_aan %}true{% else %}false{% endif %}"
+                  data-tw-care-chip
+                  data-naam="{{ care_naam | escape }}"
+                  data-volgorde="{{ care_chip_volgorde }}"
+                  data-variant="{{ care_chip_variant_lijst[forloop.index0] }}"
+                  data-plan="{{ care_chip_plan_lijst[forloop.index0] }}"
+                  data-prijs-tekst="{{ care_chip_prijs_lijst[forloop.index0] | escape }}"
+                >
+                  <span class="tw-care__chip-check" aria-hidden="true"></span>
+                  <span class="tw-care__chip-label">{{ care_naam }}</span>
+                </button>
+              {%- endfor -%}
+            </div>
+            <p
+              class="tw-care__warning"
+              role="alert"
+              data-tw-care-melding
+              data-melding-een="{{ care_melding_een | escape }}"
+              data-melding-meer="{{ care_melding_meer | escape }}"
+              {% unless care_geblokkeerd %}hidden{% endunless %}
+            >{{ care_melding }}</p>
+          </div>
+        {%- endif -%}
+
+        {%- if voordeel_1 != blank or voordeel_2 != blank or voordeel_3 != blank or voordeel_4 != blank -%}
+          <ul class="tw-care__benefits" role="list">
+            {%- if voordeel_1 != blank -%}
+              <li class="tw-care__benefit">
+                <svg class="tw-care__benefit-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/></svg>
+                <span>{{ voordeel_1 }}</span>
+              </li>
+            {%- endif -%}
+            {%- if voordeel_2 != blank -%}
+              <li class="tw-care__benefit">
+                <svg class="tw-care__benefit-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.8-3.4 8-8 9-4.6-1-8-4.2-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>
+                <span>{{ voordeel_2 }}</span>
+              </li>
+            {%- endif -%}
+            {%- if voordeel_3 != blank -%}
+              <li class="tw-care__benefit">
+                <svg class="tw-care__benefit-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.6 1.8H2.4a.6.6 0 0 0-.6.6v6.2c0 .16.06.31.18.42l6.2 6.2a.6.6 0 0 0 .85 0l6.2-6.2a.6.6 0 0 0 0-.85l-6.2-6.2a.6.6 0 0 0-.43-.17z"/><circle cx="5.2" cy="5.2" r="1"/></svg>
+                <span>{{ voordeel_3 }}</span>
+              </li>
+            {%- endif -%}
+          {%- if voordeel_4 != blank -%}
+              <li class="tw-care__benefit">
+                <svg class="tw-care__benefit-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h12v7.5H2z"/><path d="M1.5 4.5h13V7h-13z"/><path d="M8 4.5v10"/><path d="M8 4.5c-1.2-1.6-3.8-2.4-4-.8-.2 1.3 2.4 1 4 .8zm0 0c1.2-1.6 3.8-2.4 4-.8.2 1.3-2.4 1-4 .8z"/></svg>
+                <span>{{ voordeel_4 }}</span>
+              </li>
+            {%- endif -%}
+          </ul>
+        {%- endif -%}
+
+        {%- if voetnoot != blank -%}
+          <p class="tw-care__footnote">{{ voetnoot }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+  </div>
+
+  <style>
+    .tw-care__card {
+      position: relative;
+      /* 32 tot de lijn (dezelfde halve tussenruimte als tussen de regelitems)
+         en 24 van de lijn tot de kaart, zoals in het ontwerp. */
+      margin-block-start: 56px;
+      padding: 24px;
+      border-radius: var(--tw-radius-lg);
+      background: var(--tw-sand-50);
+      font-family: var(--tw-font-body);
+      color: rgb(var(--text-color));
+    }
+
+    .tw-care__card::before {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: -24px;
+      border-block-start: 1px solid var(--tw-sand-100);
+    }
+
+    .tw-care__top {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      min-height: 24px;
+    }
+
+    .tw-care__icon {
+      display: flex;
+      flex: 0 0 24px;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+    }
+
+    /* De vectoren uit het ontwerp dragen preserveAspectRatio="none": beide maten
+       expliciet in px, anders rekt het icoon uit of valt de hoogte op nul. */
+    .tw-care__icon img {
+      display: block;
+      width: 17.5px;
+      height: 21.29px;
+      max-width: none;
+      max-height: none;
+    }
+
+    .tw-care__pill {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: var(--tw-radius-round);
+      background: var(--tw-almost-black);
+      color: var(--tw-sand-50);
+      font-size: var(--tw-body-xs);
+      line-height: 1;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .tw-care__subtitle {
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      color: var(--tw-text-muted);
+      white-space: nowrap;
+    }
+
+    .tw-care__aside {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-inline-start: auto;
+    }
+
+    .tw-care__price {
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .tw-care__heading {
+      margin: 16px 0 0;
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+      font-weight: 600;
+    }
+
+    .tw-care__intro {
+      margin: 4px 0 0;
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+    }
+
+    .tw-care__options {
+      display: flex;
+      gap: 12px;
+      margin-block-start: 16px;
+    }
+
+    .tw-care__option {
+      display: flex;
+      flex: 1 1 0;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 10px 14px;
+      border: 1px solid var(--tw-stroke-subtle);
+      border-radius: var(--tw-radius-lg);
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      text-align: start;
+      cursor: pointer;
+      transition: border-color 0.18s ease, background-color 0.18s ease;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .tw-care__option[aria-checked='true'] {
+      border-color: var(--tw-tech-blue);
+      box-shadow: inset 0 0 0 1px var(--tw-tech-blue);
+    }
+
+    .tw-care__option-dot {
+      flex: 0 0 16px;
+      width: 16px;
+      height: 16px;
+      border: 1.5px solid var(--tw-stroke-subtle);
+      border-radius: 999px;
+      background: transparent;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .tw-care__option[aria-checked='true'] .tw-care__option-dot {
+      border-color: var(--tw-tech-blue);
+      box-shadow: inset 0 0 0 4px var(--tw-tech-blue);
+    }
+
+    .tw-care__option-label {
+      flex: 1 1 auto;
+      font-weight: 500;
+    }
+
+    .tw-care__option-price {
+      flex: 0 0 auto;
+      white-space: nowrap;
+      color: var(--tw-text-muted);
+    }
+
+    .tw-care__option[aria-checked='true'] .tw-care__option-price {
+      color: inherit;
+    }
+
+    .tw-care__devices {
+      margin-block-start: 16px;
+    }
+
+    .tw-care__devices-heading {
+      margin: 0 0 8px;
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 500;
+    }
+
+    .tw-care__devices-hint {
+      margin-inline-start: 6px;
+      font-weight: 400;
+      color: var(--tw-text-muted);
+    }
+
+    .tw-care__devices-hint--waarschuwing {
+      font-weight: 500;
+      color: rgb(var(--warning-text));
+    }
+
+    /* Melding die de bestelknop blokkeert: in de kaart, en een kopie direct
+       onder de bestelknop. Kleuren van het theme, geen eigen hex. */
+    .tw-care__warning {
+      margin: 12px 0 0;
+      padding: 10px 12px;
+      border-radius: var(--tw-radius-lg);
+      background: rgb(var(--warning-background));
+      color: rgb(var(--warning-text));
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      font-weight: 500;
+    }
+
+    .tw-care__warning--knop {
+      margin: 8px 0 0;
+    }
+
+    /* De theme-knop toont disabled niet zelf: gedimd, zodat de blokkade
+       zichtbaar is. */
+    button[name='checkout'][data-tw-care-geblokkeerd] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .tw-care-geblokkeerd {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+
+    .tw-care__chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tw-care__chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 36px;
+      padding: 6px 14px;
+      border: 1px solid var(--tw-stroke-subtle);
+      border-radius: var(--tw-radius-round);
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+      cursor: pointer;
+      transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .tw-care__chip[aria-checked='true'] {
+      border-color: var(--tw-tech-blue);
+      background: var(--tw-tech-blue);
+      color: var(--tw-sand-50);
+    }
+
+    .tw-care__chip-check {
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid currentColor;
+      border-radius: 999px;
+      opacity: 0.6;
+    }
+
+    .tw-care__chip[aria-checked='true'] .tw-care__chip-check {
+      opacity: 1;
+      background: currentColor;
+      box-shadow: inset 0 0 0 3px var(--tw-tech-blue);
+    }
+
+    .tw-care__benefits {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 16px 0 0;
+      padding: 16px 12px;
+      list-style: none;
+      border-radius: var(--tw-radius-lg);
+      background: var(--tw-sand-100);
+    }
+
+    .tw-care__benefit {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+    }
+
+    .tw-care__benefit-icon {
+      flex: 0 0 16px;
+      width: 16px;
+      height: 16px;
+    }
+
+    .tw-care__footnote {
+      margin: 12px 0 0;
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      color: var(--tw-text-muted);
+    }
+
+    .tw-care__toggle {
+      position: relative;
+      flex: 0 0 56px;
+      width: 56px;
+      height: 24px;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      background: var(--tw-stroke-subtle);
+      cursor: pointer;
+      transition: background-color 0.18s ease;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* Tikdoel van 44px hoog rond de schakelaar, zonder dat de knop groter oogt. */
+    .tw-care__toggle::before {
+      content: '';
+      position: absolute;
+      inset: -10px;
+    }
+
+    .tw-care__toggle[aria-checked='true'] {
+      background: var(--tw-tech-blue);
+    }
+
+    .tw-care__toggle[aria-busy='true'] {
+      cursor: progress;
+    }
+
+    .tw-care__knob {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 24px;
+      height: 16px;
+      border-radius: 999px;
+      background: var(--tw-sand-50);
+      transition: left 0.18s ease;
+    }
+
+    .tw-care__toggle[aria-checked='true'] .tw-care__knob {
+      left: 28px;
+    }
+
+    .tw-care__check {
+      position: absolute;
+      top: 4px;
+      left: 6px;
+      display: flex;
+      width: 16px;
+      height: 16px;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    .tw-care__toggle[aria-checked='true'] .tw-care__check {
+      opacity: 1;
+    }
+
+    .tw-care__check img {
+      display: block;
+      width: 12.17px;
+      height: 8.83px;
+      max-width: none;
+      max-height: none;
+    }
+
+    @media screen and (max-width: 999px) {
+      .tw-care__chip {
+        min-height: 40px;
+      }
+      .tw-care__card {
+        margin-block-start: 40px;
+        padding: 16px;
+      }
+
+      .tw-care__card::before {
+        top: -20px;
+      }
+
+      .tw-care__top {
+        gap: 8px 10px;
+      }
+
+      .tw-care__subtitle {
+        flex-basis: 100%;
+        padding-inline-start: 34px;
+        margin-block-start: -4px;
+      }
+
+      .tw-care__aside {
+        flex-basis: 100%;
+        justify-content: space-between;
+        margin-inline-start: 0;
+        margin-block-start: 4px;
+      }
+
+      .tw-care__options {
+        flex-direction: column;
+        gap: 8px;
+      }
+    }
+
+    /* Smalle opmaak op elke schermbreedte: de cart drawer is ook op desktop
+       maar een kolom breed. Zelfde maten als de mobiele tak hierboven. */
+    .tw-care--compact .tw-care__chip {
+      min-height: 40px;
+    }
+    .tw-care--compact .tw-care__card {
+      margin-block-start: 44px;
+      padding: 16px;
+    }
+    .tw-care--compact .tw-care__card::before {
+      top: -22px;
+    }
+    .tw-care--compact .tw-care__top {
+      gap: 8px 10px;
+    }
+    .tw-care--compact .tw-care__subtitle {
+      flex-basis: 100%;
+      padding-inline-start: 34px;
+      margin-block-start: -4px;
+    }
+    .tw-care--compact .tw-care__aside {
+      flex-basis: 100%;
+      justify-content: space-between;
+      margin-inline-start: 0;
+      margin-block-start: 4px;
+    }
+    .tw-care--compact .tw-care__options {
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .tw-care__toggle,
+      .tw-care__knob,
+      .tw-care__check,
+      .tw-care__option,
+      .tw-care__option-dot,
+      .tw-care__chip {
+        transition: none;
+      }
+    }
+  </style>
+
+  <script>
+    (function () {
+      if (window.twCareRij) return;
+      window.twCareRij = true;
+
+      var OPRUIM_TELLER = 'tw-care-opruimpogingen';
+      var HERSTEL_TELLER = 'tw-care-herstelpogingen';
+      var EIGENSCHAP = 'Gedekt apparaat';
+      var NOTATIE = {
+        kaal: {{ shop.money_format | json }},
+        met_valuta: {{ shop.money_with_currency_format | json }}
+      };
+      /* De winkelnotatie is zonder valutateken; de euro-notatie zet er een
+         euroteken voor, gelijk aan wat de Liquid server-side rendert. */
+      NOTATIE.euro = NOTATIE.kaal.indexOf('€') > -1 || {{ cart.currency.iso_code | json }} !== 'EUR' ? NOTATIE.kaal : '€ ' + NOTATIE.kaal;
+      /* Gewenste stand: wat de klant als laatste koos (aan/uit, variant, plan,
+         gekozen apparaten). Elke klik werkt de UI direct bij en zet deze
+         stand; één verwerker brengt de winkelwagen ernaartoe. */
+      var gewenst = null;
+      var loopt = false;
+      var herhalingen = 0;
+      var pogingen = 0;
+
+      function post(url, body) {
+        return fetch(window.Shopify.routes.root + url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(body)
+        });
+      }
+
+      function controleer(response) {
+        if (!response.ok) throw new Error('winkelwagen gaf ' + response.status);
+        return response.json().catch(function () {
+          return null;
+        });
+      }
+
+      function haalWinkelwagen() {
+        return fetch(window.Shopify.routes.root + 'cart.js', {
+          headers: { Accept: 'application/json' },
+          cache: 'no-store'
+        }).then(function (response) {
+          if (!response.ok) throw new Error('winkelwagen gaf ' + response.status);
+          return response.json();
+        });
+      }
+
+      /* Zet centen om in de notatie van de winkel, zodat een bijgewerkt bedrag
+         er precies zo uitziet als het bedrag dat de server rendert. */
+      function bedrag(centen, notatie) {
+        var opmaak = (NOTATIE[notatie] || NOTATIE.kaal || '').replace(/<[^>]*>/g, '');
+        var plek = opmaak.match(/\{\{\s*(\w+)\s*\}\}/);
+        if (!plek) return '';
+
+        var soort = plek[1];
+        var decimalen = soort.indexOf('no_decimals') === -1 ? 2 : 0;
+        var duizendteken = ',';
+        var decimaalteken = '.';
+        if (soort.indexOf('comma_separator') > -1) {
+          duizendteken = '.';
+          decimaalteken = ',';
+        } else if (soort.indexOf('apostrophe_separator') > -1) {
+          duizendteken = "'";
+          decimaalteken = '.';
+        } else if (soort.indexOf('space_separator') > -1) {
+          duizendteken = ' ';
+          decimaalteken = ',';
+        }
+
+        var delen = (centen / 100).toFixed(decimalen).split('.');
+        var getal = delen[0].replace(/(\d)(?=(\d\d\d)+$)/g, '$1' + duizendteken);
+        if (delen[1]) getal += decimaalteken + delen[1];
+        return opmaak.replace(plek[0], getal);
+      }
+
+      /* Alleen de tekst van de bedragen wisselen. De elementen eromheen blijven
+         staan: in dat paneel hangen ook blokken van apps die op de pagina
+         meerekenen, en die verdwijnen zodra je hun ouders vervangt. */
+      function werkBedragenBij(winkelwagen) {
+        var velden = {
+          subtotaal: winkelwagen.items_subtotal_price,
+          totaal: winkelwagen.total_price
+        };
+
+        Array.prototype.forEach.call(document.querySelectorAll('[data-tw-cart-bedrag]'), function (el) {
+          var centen = velden[el.getAttribute('data-tw-cart-bedrag')];
+          if (typeof centen !== 'number') return;
+
+          var tekst = bedrag(centen, el.getAttribute('data-tw-cart-notatie'));
+          if (tekst && el.textContent.trim() !== tekst) el.textContent = tekst;
+        });
+      }
+
+      /* Het aantal achter de titel telt de service niet mee, want die staat in
+         een eigen kaart. Blijft het aantal gelijk, dan blijft de kop
+         onaangeroerd. */
+      function werkAantalBij(winkelwagen, handle) {
+        var el = document.querySelector('[data-tw-cart-aantal]');
+        if (!el) return;
+
+        var service = 0;
+        (winkelwagen.items || []).forEach(function (item) {
+          if (handle && item.handle === handle) service += item.quantity;
+        });
+
+        var aantal = (winkelwagen.item_count || 0) - service;
+        var tekst = aantal > 0 ? ' (' + aantal + ')' : '';
+        if (el.textContent !== tekst) el.textContent = tekst;
+      }
+
+      function wrapper() {
+        return document.querySelector('[data-tw-care]');
+      }
+
+      function lijst(w, selector) {
+        return Array.prototype.slice.call(w.querySelectorAll(selector));
+      }
+
+      function knopVan(w) {
+        return w.querySelector('[data-tw-care-toggle]');
+      }
+
+      function gekozenOptie(w) {
+        return lijst(w, '[data-tw-care-optie]').filter(function (o) {
+          return o.getAttribute('aria-checked') === 'true';
+        })[0] || null;
+      }
+
+      /* Hoeveel apparaten het gekozen plan dekt: uit de plankeuze, en zonder
+         keuze uit wat de server rendert. */
+      function dekking(w) {
+        var o = gekozenOptie(w);
+        var n = Number(o ? o.getAttribute('data-dekking') : w.getAttribute('data-tw-care-dekking'));
+        return n > 0 ? n : 1;
+      }
+
+      /* De gekozen chip bepaalt variant, plan en prijs: elk apparaat hoort
+         bij de variant van zijn model. Zonder zichtbare chips (één apparaat)
+         staat die variant al op de schakelaar en het plan op de wrapper. */
+      function gekozenChip(w) {
+        var blok = w.querySelector('[data-tw-care-chips]');
+        if (!blok || blok.hidden) return null;
+        var aan = gekozenChips(w);
+        return aan.length ? aan[aan.length - 1] : null;
+      }
+
+      function variantId(w) {
+        var o = gekozenOptie(w);
+        if (o) return Number(o.getAttribute('data-variant'));
+        var chip = gekozenChip(w);
+        if (chip && chip.getAttribute('data-variant')) return Number(chip.getAttribute('data-variant'));
+        var knop = knopVan(w);
+        return Number(knop && knop.getAttribute('data-tw-care-variant'));
+      }
+
+      function planId(w) {
+        var o = gekozenOptie(w);
+        var chip = gekozenChip(w);
+        var p = o ? o.getAttribute('data-plan') : chip && chip.getAttribute('data-plan') ? chip.getAttribute('data-plan') : w.getAttribute('data-tw-care-plan');
+        return p ? Number(p) : null;
+      }
+
+      function alleNamen(w) {
+        return (w.getAttribute('data-tw-care-namen') || '').split('||').filter(Boolean);
+      }
+
+      function aantalApparaten(w) {
+        return Number(w.getAttribute('data-tw-care-apparaten')) || 0;
+      }
+
+      function volgorde(chip) {
+        return Number(chip.getAttribute('data-volgorde')) || 0;
+      }
+
+      /* Elke keuze krijgt een oplopend nummer, zodat bij een volle keuze de
+         langst geleden gekozen chip als eerste wijkt. */
+      function kiesChip(w, chip) {
+        var hoogste = 0;
+        lijst(w, '[data-tw-care-chip]').forEach(function (c) {
+          hoogste = Math.max(hoogste, volgorde(c));
+        });
+        chip.setAttribute('aria-checked', 'true');
+        chip.setAttribute('data-volgorde', String(hoogste + 1));
+      }
+
+      function gekozenChips(w) {
+        return lijst(w, '[data-tw-care-chip]')
+          .filter(function (c) {
+            return c.getAttribute('aria-checked') === 'true';
+          })
+          .sort(function (a, b) {
+            return volgorde(a) - volgorde(b);
+          });
+      }
+
+      /* Kop en hint bij de chips: "Kies er 2" bij een volle keuze, "Kies er
+         nog 1" zolang die onvolledig is; bij een plan voor één apparaat geen
+         hint. */
+      function werkHintBij(w) {
+        var blok = w.querySelector('[data-tw-care-chips]');
+        if (!blok) return;
+
+        var n = dekking(w);
+        var kop = blok.querySelector('[data-tw-care-chips-kop]');
+        if (kop) kop.textContent = kop.getAttribute(n > 1 ? 'data-kop-twee' : 'data-kop-een') || '';
+
+        var hint = blok.querySelector('[data-tw-care-chips-hint]');
+        if (hint) {
+          var rest = n - gekozenChips(w).length;
+          hint.textContent = rest > 0
+            ? (hint.getAttribute('data-hint-rest-sjabloon') || '').replace('{aantal}', String(rest))
+            : (hint.getAttribute('data-hint-sjabloon') || '').replace('{aantal}', String(n));
+          hint.hidden = n < 2;
+        }
+        werkBlokkadeBij(w);
+      }
+
+      /* Blokkeert de bestelknop en de dynamische betaalknoppen zolang de
+         service erin ligt met een plan voor meer dan één apparaat en de
+         klant minder apparaten heeft gekozen dan het plan dekt. Alleen
+         knoppen die dit script zelf uitzette gaan weer aan. Dit is een
+         blokkade in de winkelwagenpagina, niet aan de kassa. */
+      function werkBlokkadeBij(w) {
+        var knop = knopVan(w);
+        var n = dekking(w);
+        var blok = w.querySelector('[data-tw-care-chips]');
+        var chipsZichtbaar = !!(blok && !blok.hidden);
+        var rest = chipsZichtbaar ? n - gekozenChips(w).length : 0;
+        var geblokkeerd = !!(knop && knop.getAttribute('aria-checked') === 'true' && n > 1 && chipsZichtbaar && rest > 0 && aantalApparaten(w) > 0);
+
+        var melding = w.querySelector('[data-tw-care-melding]');
+        var tekst = '';
+        if (melding) {
+          if (geblokkeerd) {
+            tekst = (rest === 1 ? melding.getAttribute('data-melding-een') : melding.getAttribute('data-melding-meer')) || '';
+            tekst = tekst.replace('{aantal}', String(rest));
+            melding.textContent = tekst;
+          }
+          melding.hidden = !geblokkeerd;
+        }
+        var hint = w.querySelector('[data-tw-care-chips-hint]');
+        if (hint) hint.classList.toggle('tw-care__devices-hint--waarschuwing', geblokkeerd);
+
+        Array.prototype.forEach.call(document.querySelectorAll('button[name="checkout"]'), function (b) {
+          if (geblokkeerd) {
+            b.setAttribute('disabled', '');
+            b.setAttribute('aria-disabled', 'true');
+            b.setAttribute('data-tw-care-geblokkeerd', '');
+          } else if (b.hasAttribute('data-tw-care-geblokkeerd')) {
+            b.removeAttribute('disabled');
+            b.removeAttribute('aria-disabled');
+            b.removeAttribute('data-tw-care-geblokkeerd');
+          }
+          var onder = b.nextElementSibling && b.nextElementSibling.hasAttribute('data-tw-care-melding-knop') ? b.nextElementSibling : null;
+          if (geblokkeerd) {
+            if (!onder) {
+              onder = document.createElement('p');
+              onder.className = 'tw-care__warning tw-care__warning--knop';
+              onder.setAttribute('role', 'alert');
+              onder.setAttribute('data-tw-care-melding-knop', '');
+              b.insertAdjacentElement('afterend', onder);
+            }
+            onder.textContent = tekst;
+          } else if (onder) {
+            onder.remove();
+          }
+        });
+
+        Array.prototype.forEach.call(document.querySelectorAll('.additional-checkout-buttons, .dynamic-checkout-buttons, .shopify-payment-button'), function (el) {
+          if (geblokkeerd) {
+            el.setAttribute('inert', '');
+            el.setAttribute('aria-disabled', 'true');
+            el.classList.add('tw-care-geblokkeerd');
+          } else if (el.classList.contains('tw-care-geblokkeerd')) {
+            el.removeAttribute('inert');
+            el.removeAttribute('aria-disabled');
+            el.classList.remove('tw-care-geblokkeerd');
+          }
+        });
+      }
+
+      /* Chips alleen als er meer apparaten liggen dan het plan dekt; nooit
+         meer aan dan het plan dekt (de langst geleden gekozen gaat uit). Bij
+         een plan voor één apparaat staat er altijd precies één aan; bij een
+         groter plan vult alleen een planwissel of het onderhoud aan, een
+         onvolledige keuze van de klant blijft anders staan. */
+      function werkChipsBij(w, aanvullen) {
+        var blok = w.querySelector('[data-tw-care-chips]');
+        if (!blok) return;
+
+        var n = dekking(w);
+        var chips = lijst(w, '[data-tw-care-chip]');
+        blok.hidden = !(aantalApparaten(w) > n && chips.length > 0);
+
+        var aan = gekozenChips(w);
+        while (aan.length > n) {
+          aan.shift().setAttribute('aria-checked', 'false');
+        }
+        if (aanvullen || n < 2) {
+          chips.forEach(function (c) {
+            if (aan.length < n && c.getAttribute('aria-checked') !== 'true') {
+              kiesChip(w, c);
+              aan.push(c);
+            }
+          });
+        }
+        werkHintBij(w);
+      }
+
+      function gekozenNamen(w) {
+        var blok = w.querySelector('[data-tw-care-chips]');
+        if (blok && !blok.hidden) {
+          return lijst(w, '[data-tw-care-chip]')
+            .filter(function (c) {
+              return c.getAttribute('aria-checked') === 'true';
+            })
+            .map(function (c) {
+              return c.getAttribute('data-naam');
+            });
+        }
+        return alleNamen(w).slice(0, dekking(w));
+      }
+
+      function werkPrijsBij(w) {
+        var o = gekozenOptie(w) || gekozenChip(w);
+        var el = w.querySelector('[data-tw-care-prijs]');
+        if (o && el && o.getAttribute('data-prijs-tekst')) el.textContent = o.getAttribute('data-prijs-tekst') || '';
+      }
+
+      /* Serviceregels in de winkelwagen; regels met _tw_care_eigen (Care voor
+         een apparaat dat de klant al heeft) blijven buiten beschouwing. */
+      function serviceRegels(winkelwagen, handle) {
+        return (winkelwagen.items || []).filter(function (item) {
+          return item.handle === handle && !(item.properties && item.properties._tw_care_eigen);
+        });
+      }
+
+      /* Eén gewenste regel per gedekt apparaat: de variant en het plan van
+         het model van dat apparaat (uit de chip met die naam), anders de
+         variant op de schakelaar en het plan op de wrapper. */
+      function gewensteRegels(w, namen, variant, plan) {
+        return namen.map(function (naam) {
+          var chip = lijst(w, '[data-tw-care-chip]').filter(function (c) {
+            return c.getAttribute('data-naam') === naam;
+          })[0];
+          var v = chip && chip.getAttribute('data-variant') ? Number(chip.getAttribute('data-variant')) : variant;
+          var p = chip && chip.getAttribute('data-plan') ? Number(chip.getAttribute('data-plan')) : plan;
+          return { variant: v, plan: p, naam: naam };
+        });
+      }
+
+      function handleVan() {
+        var w = wrapper();
+        return w ? w.getAttribute('data-tw-care-handle') || '' : '';
+      }
+
+      /* De stand die de klant als laatste koos, gelezen uit de UI. */
+      function leesGewenst(w) {
+        var knop = knopVan(w);
+        var namen = gekozenNamen(w);
+        var variant = variantId(w);
+        var plan = planId(w);
+        return {
+          aan: !!(knop && knop.getAttribute('aria-checked') === 'true'),
+          variant: variant,
+          plan: plan,
+          namen: namen,
+          regels: gewensteRegels(w, namen, variant, plan)
+        };
+      }
+
+      /* Zet de gewenste stand op de (mogelijk door het theme vervangen) DOM:
+         schakelaar, plankeuze, chips, prijs, hint en blokkade. */
+      function pasGewenstToe(w) {
+        if (!gewenst) return;
+        var knop = knopVan(w);
+        if (knop) {
+          knop.setAttribute('aria-checked', gewenst.aan ? 'true' : 'false');
+          knop.setAttribute('data-tw-care-variant', String(gewenst.variant));
+        }
+        lijst(w, '[data-tw-care-optie]').forEach(function (o) {
+          o.setAttribute('aria-checked', Number(o.getAttribute('data-variant')) === gewenst.variant ? 'true' : 'false');
+        });
+        zetChipsOp(w, gewenst.namen);
+        werkPrijsBij(w);
+        werkChipsBij(w, false);
+      }
+
+      /* Zet de chips op precies deze namen. Chips die al aan staan houden hun
+         volgnummer, zodat de volgorde van kiezen niet verloren gaat als de
+         winkelwagen of het theme de stand bevestigt. */
+      function zetChipsOp(w, namen) {
+        lijst(w, '[data-tw-care-chip]').forEach(function (c) {
+          var moet = namen.indexOf(c.getAttribute('data-naam')) > -1;
+          var is = c.getAttribute('aria-checked') === 'true';
+          if (moet && !is) {
+            kiesChip(w, c);
+          } else if (!moet && is) {
+            c.setAttribute('aria-checked', 'false');
+            c.setAttribute('data-volgorde', '0');
+          }
+        });
+      }
+
+      /* Verschilt de winkelwagen nog van de gewenste stand? Aan: per gewenste
+         regel precies één serviceregel met die variant en dat apparaat, en
+         niets extra's. */
+      function verschilt(winkelwagen) {
+        if (!gewenst) return false;
+        var regels = serviceRegels(winkelwagen, handleVan());
+        if (!gewenst.aan) return regels.length > 0;
+        var gewild = gewenst.regels && gewenst.regels.length ? gewenst.regels : [{ variant: gewenst.variant, plan: gewenst.plan, naam: gewenst.namen.join(', ') }];
+        if (regels.length !== gewild.length) return true;
+        var over = regels.slice();
+        for (var i = 0; i < gewild.length; i++) {
+          var g = gewild[i];
+          var index = -1;
+          for (var j = 0; j < over.length; j++) {
+            var r = over[j];
+            var eigenschapNu = (r.properties && r.properties[EIGENSCHAP]) || '';
+            /* Het Firmhouse-embed mag het plan op de regel omzetten (SEPA-plan
+               naar het gewone jaarplan en terug); alleen een regel zónder plan
+               telt als verschil, anders blijven beide elkaar overschrijven. */
+            var planNu = r.selling_plan_allocation && r.selling_plan_allocation.selling_plan ? r.selling_plan_allocation.selling_plan.id : null;
+            if (r.variant_id === g.variant && r.quantity === 1 && eigenschapNu === g.naam && !(g.plan && !planNu)) {
+              index = j;
+              break;
+            }
+          }
+          if (index < 0) return true;
+          over.splice(index, 1);
+        }
+        return over.length > 0;
+      }
+
+      /* Haalt elke serviceregel weg en zet, als de stand "aan" is, per gedekt
+         apparaat één regel opnieuw in: de variant van zijn model, het plan en
+         het apparaat als eigenschap, alles in één verzoek. */
+      function voerUit(doel) {
+        var handle = handleVan();
+
+        return haalWinkelwagen()
+          .then(function (winkelwagen) {
+            var updates = {};
+            var iets = false;
+            serviceRegels(winkelwagen, handle).forEach(function (item) {
+              updates[item.key] = 0;
+              iets = true;
+            });
+            if (!iets) return null;
+            return post('cart/update.js', { updates: updates }).then(controleer);
+          })
+          .then(function () {
+            if (!doel.aan) return haalWinkelwagen();
+
+            var gewild = doel.regels && doel.regels.length ? doel.regels : [{ variant: doel.variant, plan: doel.plan, naam: doel.namen.join(', ') }];
+            var items = gewild.map(function (g) {
+              var regel = { id: g.variant, quantity: 1 };
+              if (g.plan) regel.selling_plan = g.plan;
+              if (g.naam) {
+                regel.properties = {};
+                regel.properties[EIGENSCHAP] = g.naam;
+              }
+              return regel;
+            });
+            return post('cart/add.js', { items: items }).then(controleer).then(haalWinkelwagen);
+          });
+      }
+
+      /* UI gelijkzetten aan de winkelwagen. Alleen als er geen gewenste stand
+         open staat, anders overschrijft de winkelwagen wat de klant net koos. */
+      function werkKnopBij(w, winkelwagen) {
+        var knop = knopVan(w);
+        if (!knop) return;
+
+        var regel = serviceRegels(winkelwagen, handleVan())[0] || null;
+        knop.setAttribute('data-tw-care-key', regel ? regel.key : '');
+        knop.setAttribute('aria-checked', regel ? 'true' : 'false');
+        if (regel) {
+          lijst(w, '[data-tw-care-optie]').forEach(function (o) {
+            o.setAttribute('aria-checked', Number(o.getAttribute('data-variant')) === regel.variant_id ? 'true' : 'false');
+          });
+          knop.setAttribute('data-tw-care-variant', String(regel.variant_id));
+          var namen = ((regel.properties && regel.properties[EIGENSCHAP]) || '').split(', ').filter(Boolean);
+          w.setAttribute('data-tw-care-huidige-namen', namen.join(', '));
+          zetChipsOp(w, namen);
+        }
+        werkPrijsBij(w);
+        werkChipsBij(w, false);
+      }
+
+      function zetBezig(aan) {
+        var w = wrapper();
+        var knop = w && knopVan(w);
+        if (!knop) return;
+        if (aan) knop.setAttribute('aria-busy', 'true');
+        else knop.removeAttribute('aria-busy');
+      }
+
+      /* De enige verwerker. Loopt er al een verzoek, dan wacht de gewenste
+         stand; is een verzoek klaar en verschilt de winkelwagen nog van wat
+         er intussen gekozen is, dan gaat er meteen één verzoek achteraan. Zo
+         geven tien snelle klikken hooguit twee verzoeken. Een serverfout
+         wordt één keer opnieuw geprobeerd; daarna gaat de UI terug naar de
+         winkelwagenstand. */
+      function verwerk() {
+        var w = wrapper();
+        if (!w || !gewenst || loopt) return;
+
+        loopt = true;
+        zetBezig(true);
+
+        voerUit(gewenst)
+          .then(function (winkelwagen) {
+            loopt = false;
+            pogingen = 0;
+            werkBedragenBij(winkelwagen);
+            werkAantalBij(winkelwagen, handleVan());
+            document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+
+            if (verschilt(winkelwagen) && herhalingen < 3) {
+              herhalingen += 1;
+              verwerk();
+              return;
+            }
+            if (herhalingen >= 3) console.warn('[tw-care] winkelwagen blijft afwijken van de gewenste stand; gestopt na drie pogingen');
+            herhalingen = 0;
+            gewenst = null;
+            var w2 = wrapper();
+            if (w2) werkKnopBij(w2, winkelwagen);
+            zetBezig(false);
+          })
+          .catch(function (fout) {
+            loopt = false;
+            if (pogingen < 1) {
+              pogingen += 1;
+              console.warn('[tw-care] verzoek mislukt, nog één poging:', fout);
+              verwerk();
+              return;
+            }
+            console.error('[tw-care]', fout);
+            pogingen = 0;
+            gewenst = null;
+            haalWinkelwagen()
+              .then(function (winkelwagen) {
+                var w2 = wrapper();
+                if (w2) werkKnopBij(w2, winkelwagen);
+              })
+              .catch(function () {})
+              .then(function () {
+                zetBezig(false);
+              });
+          });
+      }
+
+      /* Klikken worden nooit genegeerd: de UI wijzigt direct, de gewenste
+         stand gaat mee, en de verwerker brengt de winkelwagen erheen. */
+      document.addEventListener('click', function (event) {
+        var w = wrapper();
+        if (!w) return;
+
+        var doel = event.target.closest('[data-tw-care-toggle], [data-tw-care-optie], [data-tw-care-chip]');
+        if (!doel || !w.contains(doel)) return;
+
+        var knop = knopVan(w);
+
+        if (doel.hasAttribute('data-tw-care-toggle')) {
+          var aan = knop.getAttribute('aria-checked') === 'true';
+          knop.setAttribute('aria-checked', aan ? 'false' : 'true');
+          werkChipsBij(w, false);
+        } else if (doel.hasAttribute('data-tw-care-optie')) {
+          if (doel.getAttribute('aria-checked') === 'true') return;
+          lijst(w, '[data-tw-care-optie]').forEach(function (o) {
+            o.setAttribute('aria-checked', o === doel ? 'true' : 'false');
+          });
+          if (knop) knop.setAttribute('data-tw-care-variant', doel.getAttribute('data-variant'));
+          werkChipsBij(w, true);
+          werkPrijsBij(w);
+        } else {
+          /* Chip. Plan voor één apparaat: radio, de actieve chip doet niets,
+             een andere wisselt direct. Groter plan: een actieve chip gaat
+             uit (de keuze mag tijdelijk onvolledig zijn), een chip die uit
+             staat gaat aan zolang er ruimte is, en bij een volle keuze
+             wisselt hij de langst geleden gekozen chip uit, in één klik. */
+          var n = dekking(w);
+          if (doel.getAttribute('aria-checked') === 'true') {
+            if (n < 2) return;
+            doel.setAttribute('aria-checked', 'false');
+          } else {
+            var gekozen = gekozenChips(w);
+            while (gekozen.length >= n && gekozen.length > 0) {
+              gekozen.shift().setAttribute('aria-checked', 'false');
+            }
+            kiesChip(w, doel);
+          }
+          werkHintBij(w);
+          werkPrijsBij(w);
+          if (knop) knop.setAttribute('data-tw-care-variant', String(variantId(w)));
+        }
+
+        var stand = leesGewenst(w);
+        /* Plan of chip wijzigen terwijl de service uit staat en er niets
+           loopt raakt de winkelwagen niet. */
+        if (!stand.aan && !gewenst && !doel.hasAttribute('data-tw-care-toggle')) return;
+        gewenst = stand;
+        verwerk();
+      });
+
+      /* Ligt de service er nog terwijl er geen geschikt apparaat meer is, dan
+         gaat die er hier één keer uit. Daarbij verdwijnt de kaart zelf ook, en
+         dat vraagt een verse pagina: dit randgeval herlaadt dus wel. De teller
+         vangt de theoretische lus af waarin het verwijderen slaagt maar de
+         regel blijft staan. */
+      function opruimen(w) {
+        var keys = (w.getAttribute('data-tw-care-cleanup') || '').split(',').filter(Boolean);
+
+        if (keys.length === 0) {
+          sessionStorage.removeItem(OPRUIM_TELLER);
+          return false;
+        }
+
+        var pogingenOpruimen = Number(sessionStorage.getItem(OPRUIM_TELLER) || 0);
+        if (pogingenOpruimen >= 3) return true;
+        sessionStorage.setItem(OPRUIM_TELLER, pogingenOpruimen + 1);
+
+        var updates = {};
+        keys.forEach(function (key) {
+          updates[key] = 0;
+        });
+
+        post('cart/update.js', { updates: updates })
+          .then(function (response) {
+            if (!response.ok) return;
+            document.dispatchEvent(new CustomEvent('cart:refresh', { bubbles: true }));
+            window.location.reload();
+          })
+          .catch(function (fout) {
+            console.error('[tw-care]', fout);
+          });
+        return true;
+      }
+
+      /* Onderhoud na het laden en na elke wijziging van de winkelwagen. Staat
+         er een gewenste stand open, dan gaat die opnieuw op de (mogelijk
+         vervangen) DOM en verder met verwerken. Anders: de service opruimen
+         zonder geschikt apparaat, terugzakken van twee naar één apparaat, en
+         de gedekte apparaten herstellen als een gekozen apparaat weg is. De
+         server zet daarvoor de vlaggen op de wrapper. */
+      function onderhoud() {
+        var w = wrapper();
+        if (!w) return;
+        if (gewenst) {
+          pasGewenstToe(w);
+          verwerk();
+          return;
+        }
+        if (loopt) return;
+        if (opruimen(w)) return;
+
+        var ruil = w.getAttribute('data-tw-care-ruil') === 'true';
+        var herstel = w.getAttribute('data-tw-care-herstel') === 'true';
+        if (!ruil && !herstel) {
+          sessionStorage.removeItem(HERSTEL_TELLER);
+          werkChipsBij(w, false);
+          return;
+        }
+        w.removeAttribute('data-tw-care-ruil');
+        w.removeAttribute('data-tw-care-herstel');
+
+        var pogingenHerstel = Number(sessionStorage.getItem(HERSTEL_TELLER) || 0);
+        if (pogingenHerstel >= 3) return;
+        sessionStorage.setItem(HERSTEL_TELLER, pogingenHerstel + 1);
+
+        werkChipsBij(w, true);
+        gewenst = leesGewenst(w);
+        gewenst.aan = true;
+        verwerk();
+      }
+
+      /* Voor metingen: de open stand en of er een verzoek loopt. */
+      window.TechweiseCareStand = function () {
+        return { gewenst: gewenst, loopt: loopt };
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', onderhoud);
+      } else {
+        onderhoud();
+      }
+      /* Het theme rendert de sectie opnieuw na een wijziging aan een regel;
+         twee keer kijken, kort erna en als de verse HTML er zeker staat. */
+      document.addEventListener('cart:refresh', function () {
+        window.setTimeout(onderhoud, 300);
+        window.setTimeout(onderhoud, 1200);
+      });
+      document.addEventListener('shopify:section:load', function () {
+        window.setTimeout(onderhoud, 300);
+      });
+    })();
+  </script>
+{%- endif -%}

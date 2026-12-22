@@ -1,19 +1,12 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-LINE ITEM
-----------------------------------------------------------------------------------------------------------------------
-
+{%- doc -%}
 This component renders a single line item product information, and is used on order and cart page.
 
-********************************************
-Supported variables
-********************************************
-
-* line_item: the line item to render (required)
-* show_line_price: if true, the whole line price (quantity * unit price) is displayed
-* show_quantity_selector: if true, a quantity selector is displayed inside the line item
-* hide_unit_price: if set to true, we hide the unit price. We do that in the cart drawer to simplify it.
-{%- endcomment -%}
+@param {object} line_item - the line item to render
+@param {boolean} [show_line_price] - if true, the whole line price (quantity * unit price) is displayed
+@param {boolean} [show_quantity_selector] - if true, a quantity selector is displayed inside the line item
+@param {boolean} [hide_unit_price] - if set to true, we hide the unit price. We do that in the cart drawer to simplify it
+@param {object} [section]
+{%- enddoc -%}
 
 {%- liquid
   assign gift_group = line_item.properties._gift_group
@@ -40,6 +33,43 @@ Supported variables
               <a href="{{ line_item.url }}" class="subheading">{{ line_item.product.title | default: line_item.title }}</a>
             {%- else -%}
               <p class="subheading">{{ line_item.product.title | default: line_item.title }}</p>
+            {%- endif -%}
+
+            {%- comment -%}
+              Black Month-winnaar #29 (okt 2026): de gele productsterren met
+              score en aantal reviews onder de naam van het apparaat (Loox-
+              velden, zelfde sterren als bovenaan de koopkolom). Alleen op
+              verzoek van de aanroeper (show_rating, de cart drawer) en alleen
+              bij apparaten (producten met een pdp_story); accessoires niet.
+            {%- endcomment -%}
+            {%- if show_rating and line_item.product.metafields.custom.pdp_story.value -%}
+              {%- liquid
+                assign tw_li_n = line_item.product.metafields.loox.num_reviews.value | plus: 0
+                assign tw_li_r = line_item.product.metafields.loox.avg_rating.value | plus: 0.0
+              -%}
+              {%- if tw_li_n > 0 -%}
+                <div class="tw-bm-sterren">
+                  {%- render 'tw-trustpilot', label: '', rating: tw_li_r, class: 'tw-bm-sterren__tp', hide_logo: true, star_style: 'loox', live: false -%}
+                  <span class="tw-bm-sterren__txt"><b>{{ tw_li_r | round: 1 | replace: '.', ',' }}</b> · {{ tw_li_n }} reviews</span>
+                </div>
+              {%- endif -%}
+            {%- endif -%}
+
+            {%- comment -%}
+              Techweise: korte omschrijving onder de productnaam.
+              Alleen als de aanroeper erom vraagt, zodat de cart-drawer en de
+              andere plekken die dit snippet gebruiken ongewijzigd blijven.
+            {%- endcomment -%}
+            {%- if show_description -%}
+              {%- liquid
+                assign regel_omschrijving = line_item.product.metafields.custom.short_description
+                if regel_omschrijving == blank
+                  assign regel_omschrijving = line_item.product.description | strip_html | truncate: 70
+                endif
+              -%}
+              {%- if regel_omschrijving != blank -%}
+                <p class="line-item__description">{{ regel_omschrijving }}</p>
+              {%- endif -%}
             {%- endif -%}
 
             {%- if hide_unit_price -%}
@@ -78,7 +108,7 @@ Supported variables
                 {%- endif -%}
 
                 <li class="subheading text-subdued">
-                  {%- if property.last contains '/uploads/' -%}
+                  {%- if property.last contains '/uploads/' or property.last contains '/files/' -%}
                     <a href="{{ property.last }}">{{ property.last | split: '/' | last }}</a>
                   {%- else -%}
                     {{ property.first }}: {{ property.last }}
@@ -91,9 +121,21 @@ Supported variables
           {%- if line_item.line_level_discount_allocations != blank -%}
             <ul role="list" class="unstyled-list">
               {%- for discount_allocation in line_item.line_level_discount_allocations -%}
+                {%- liquid
+                  assign tw_label_bedrag = discount_allocation.amount | money
+                  unless tw_label_bedrag contains '€' or cart.currency.iso_code != 'EUR'
+                    assign tw_label_bedrag = '€ ' | append: tw_label_bedrag
+                  endunless
+                  # Bundelregel in de drawer: korte naam uit de sectie-instelling in plaats van de
+                  # lange bundeltitel. De kortingsnaam zelf blijft ongemoeid (class en verwijderknop).
+                  assign tw_label_naam = discount_allocation.discount_application.title
+                  if section.settings.techweise_bundel_label_kort != blank and line_item.properties['__kaching_bundles'] != blank
+                    assign tw_label_naam = section.settings.techweise_bundel_label_kort
+                  endif
+                -%}
                 <li class="discount-badge text-xxs {{ line_item.product.title | replace: ' ', '-' }}-{{ discount_allocation.discount_application.title | replace: ' ', '-' }}" style="--db-bg:{{ settings.discount_badge_bg_color }};">
                   {%- render 'icon' with 'discount', width: 10 -%}
-                  {{ discount_allocation.discount_application.title }} <span class="discount-badge-price {{ discount_allocation.discount_application.title | replace: ' ', '-' }}">(-{{ discount_allocation.amount | money }})</span>
+                  {{ tw_label_naam }} <span class="discount-badge-price {{ discount_allocation.discount_application.title | replace: ' ', '-' }}"{% if section.settings.techweise_bundel_label_kort != blank %} style="white-space: nowrap;"{% endif %}>(-{{ tw_label_bedrag }})</span>
 
                   {%- if section.settings.allow_discount_application and discount_allocation.discount_application.type != '' -%}
                     <cart-discount-remove-button discount-code="{{ discount_allocation.discount_application.title | escape }}" class="h-stack align-center">
@@ -106,16 +148,44 @@ Supported variables
           {%- endif -%}
         </div>
 
+        {%- render 'cart-disclosures', product: line_item.product -%}
+
         {%- if show_quantity_selector -%}
           <div class="line-item__quantity-selector">
             <div class="h-stack gap-5">
-              {%- render 'quantity-selector', line_item: line_item, show_rules: false, show_spinner: true -%}
+              {%- comment -%}
+                Techweise tekent ook op mobiel een keuzelijst met
+                chevron en een kruisje bij "Verwijderen". Alleen als de aanroeper
+                erom vraagt; de cart-drawer houdt de stepper van het theme.
+              {%- endcomment -%}
+              {%- if techweise_style -%}
+                <label class="tw-cart__qty">
+                  <span class="sr-only">{{ 'cart.order.quantity' | t }}</span>
+                  <select class="tw-cart__qty-select" data-tw-qty data-line-key="{{ line_item.key }}" aria-label="{{ 'cart.order.quantity' | t }}">
+                    {%- for i in (1..10) -%}
+                      <option value="{{ i }}" {% if line_item.quantity == i %}selected{% endif %}>{{ i }}</option>
+                    {%- endfor -%}
+                    {%- if line_item.quantity > 10 -%}
+                      <option value="{{ line_item.quantity }}" selected>{{ line_item.quantity }}</option>
+                    {%- endif -%}
+                  </select>
+                  <span class="tw-cart__qty-chevron" aria-hidden="true">{%- render 'icon' with 'chevron-down', width: 16 -%}</span>
+                </label>
 
-              <a href="{{ line_item.url_to_remove }}" class="line-item__remove-button">
-                <span class="sr-only">{{ 'cart.general.remove_item' | t: title: line_item.title }}</span>
-                {%- render 'icon' with 'remove-bin' -%}
-                <span aria-hidden="true" class="text-xs">{{ 'cart.order.remove' | t }}</span>
-              </a>
+                <a href="{{ line_item.url_to_remove }}" class="tw-cart__remove">
+                  <span class="sr-only">{{ 'cart.general.remove_item' | t: title: line_item.title }}</span>
+                  <span class="tw-cart__remove-icon" aria-hidden="true">{%- render 'icon' with 'close', width: 16 -%}</span>
+                  <span aria-hidden="true">{{ 'cart.order.remove' | t }}</span>
+                </a>
+              {%- else -%}
+                {%- render 'quantity-selector', line_item: line_item, show_rules: false, show_spinner: true -%}
+
+                <a href="{{ line_item.url_to_remove }}" class="line-item__remove-button">
+                  <span class="sr-only">{{ 'cart.general.remove_item' | t: title: line_item.title }}</span>
+                  {%- render 'icon' with 'remove-bin' -%}
+                  <span aria-hidden="true" class="text-xs">{{ 'cart.order.remove' | t }}</span>
+                </a>
+              {%- endif -%}
             </div>
 
             <div class="line-item__error-container empty:hidden"></div>
@@ -130,22 +200,35 @@ Supported variables
           {% if line_item.product.handle == 'badkamer-deepclean-bundel-ts2-stoomreiniger' %}
             Gratis
           {% else %}
-            {%- if settings.currency_code_enabled -%}
-              {{- line_item.final_line_price | money_with_currency -}}
-            {%- else -%}
-              {{- line_item.final_line_price | money -}}
-            {%- endif -%}
+            {%- liquid
+              # De winkelnotatie rendert bedragen zonder valutateken; hier hoort
+              # een euroteken te staan (klantverzoek 21-08-2026).
+              if settings.currency_code_enabled
+                assign tw_regelprijs = line_item.final_line_price | money_with_currency
+              else
+                assign tw_regelprijs = line_item.final_line_price | money
+                unless tw_regelprijs contains '€' or cart.currency.iso_code != 'EUR'
+                  assign tw_regelprijs = '€ ' | append: tw_regelprijs
+                endunless
+              endif
+            -%}
+            {{- tw_regelprijs -}}
           {% endif %}
         </span>
         {%- if line_item.variant.compare_at_price > line_item.variant.price -%}
           <span class="line-item__compare-price line-through">
-            {%- assign compare_price = line_item.variant.compare_at_price | times: line_item.quantity -%}
-            
-            {%- if settings.currency_code_enabled -%}
-              {{ compare_price | money_with_currency }}
-            {%- else -%}
-              {{ compare_price | money }}
-            {%- endif -%}
+            {%- liquid
+              assign compare_price = line_item.variant.compare_at_price | times: line_item.quantity
+              if settings.currency_code_enabled
+                assign tw_vergelijk = compare_price | money_with_currency
+              else
+                assign tw_vergelijk = compare_price | money
+                unless tw_vergelijk contains '€' or cart.currency.iso_code != 'EUR'
+                  assign tw_vergelijk = '€ ' | append: tw_vergelijk
+                endunless
+              endif
+            -%}
+            {{ tw_vergelijk }}
           </span>
         {%- endif -%}
 

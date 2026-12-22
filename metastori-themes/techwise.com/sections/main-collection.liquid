@@ -1,8 +1,106 @@
-{%- if section.settings.show_filters and collection.filters.size > 0 -%}
-  {%- assign show_filters = true -%}
-{%- else -%}
-  {%- assign show_filters = false -%}
-{%- endif -%}
+{%- comment -%}
+  Twee collectievelden sturen de filters per collectie.
+  "Filters" (custom.filters) is een lijst met specificaties uit de vergelijker,
+  op naam ("Vermogen", "Bijvullen tijdens gebruik") of op sleutel
+  ("compare.vermogen"). Is het veld gevuld, staat de nieuwe productkaart aan
+  én staat de sectie-instelling "Show filters" aan, dan opent de filterknop
+  van het theme een paneel met die specificaties (snippet
+  tw-collection-filters in de drawer van het theme) in plaats van de filters
+  van de app; de cellen dragen per groep een data-tw-f-attribuut en het
+  filteren gebeurt in de browser (javascript-blok onderaan). Onbekende namen
+  worden overgeslagen. "Show filters" uit = geen filterknop en geen paneel.
+  Staat de sectie-instelling "Show sort by" aan, dan bevat het paneel ook de
+  sorteerlijst van het theme (label "Filteren en sorteren"); een gekozen
+  sortering wordt bij Toepassen als sort_by in de URL gezet (serverkant).
+  "Sorteerlijst verbergen" (custom.sorteren_verbergen) haalt de sorteerlijst
+  op die collectie weg, "Filterknop verbergen" (custom.filters_verbergen) de
+  filterknop en het paneel. Leeg veld = het gedrag van de instelling.
+  Een lijst-metafield is niet indexeerbaar, vandaar de for-loops.
+{%- endcomment -%}
+{%- liquid
+  assign toon_sort = section.settings.show_sort_by
+  if collection.metafields.custom.sorteren_verbergen.value == true
+    assign toon_sort = false
+  endif
+
+  assign tw_filter_items = collection.metafields.custom.filters.value
+  assign tw_filter_keys = ''
+  assign tw_filter_labels = ''
+  assign tw_filter_units = ''
+  if section.settings.techweise_cards and tw_filter_items != blank
+    assign tw_compare_velden = shop.metaobjects.compare_settings['default'].fields.value
+    for item in tw_filter_items
+      assign item_schoon = item | strip | downcase
+      if item_schoon == blank
+        continue
+      endif
+      for veld in tw_compare_velden
+        assign veld_key = veld.key.value | strip
+        assign veld_key_down = veld_key | downcase
+        assign veld_key_ns = veld_key_down | prepend: 'compare.'
+        assign veld_label_down = veld.label.value | strip | downcase
+        if item_schoon == veld_label_down or item_schoon == veld_key_down or item_schoon == veld_key_ns
+          assign needle = veld_key | prepend: '|' | append: '|'
+          assign keys_check = tw_filter_keys | prepend: '|' | append: '|'
+          unless keys_check contains needle
+            if tw_filter_keys != ''
+              assign tw_filter_keys = tw_filter_keys | append: '|'
+              assign tw_filter_labels = tw_filter_labels | append: '|'
+              assign tw_filter_units = tw_filter_units | append: '|'
+            endif
+            assign tw_filter_keys = tw_filter_keys | append: veld_key
+            assign tw_filter_labels = tw_filter_labels | append: veld.label.value
+            assign tw_filter_units = tw_filter_units | append: veld.unit.value
+          endunless
+          break
+        endif
+      endfor
+    endfor
+  endif
+
+  assign show_filters = false
+  if section.settings.show_filters and collection.filters.size > 0
+    assign show_filters = true
+  endif
+  comment
+    Alleen als minstens één naam uit het collectieveld een specificatie uit de
+    vergelijker oplevert, vult het eigen paneel de filterknop; bij louter
+    onbekende namen blijft het paneel van het theme gewoon staan. De
+    sectie-instelling "Show filters" blijft leidend: uit = geen filters.
+  endcomment
+  assign tw_filters_actief = false
+  assign tw_filters_paneel = ''
+  if section.settings.show_filters and section.settings.techweise_cards and tw_filter_keys != blank
+    comment
+      Het paneel wordt hier al gerenderd: levert geen enkele groep twee
+      waarden op (collectie met één model, of alle modellen gelijk), dan is er
+      niets te filteren en blijft ook de knop weg.
+    endcomment
+    capture tw_filters_paneel
+      render 'tw-collection-filters', collection: collection, keys: tw_filter_keys, labels: tw_filter_labels, units: tw_filter_units, form_id: 'tw-colfilters-form', open_groups: section.settings.open_filters_by_default, show_sort_by: toon_sort
+    endcapture
+    if tw_filters_paneel contains 'name="tw-f-'
+      assign tw_filters_actief = true
+      assign show_filters = false
+    else
+      assign tw_filters_paneel = ''
+    endif
+  endif
+  comment
+    "Filterknop verbergen" (custom.filters_verbergen) zet op die collectie
+    elke filterknop en elk paneel uit, ook de filters van de app; samen met
+    "Sorteerlijst verbergen" blijft er dan niets over (accessoires).
+  endcomment
+  if collection.metafields.custom.filters_verbergen.value == true
+    assign tw_filters_actief = false
+    assign show_filters = false
+  endif
+  assign toon_filterknop = show_filters
+  if tw_filters_actief
+    assign toon_filterknop = true
+  endif
+  assign toon_aantal = section.settings.techweise_toon_aantal
+-%}
 
 <style>
   #shopify-section-{{ section.id }}{
@@ -21,10 +119,326 @@
 
   /* grid in container */
   #shopify-section-{{ section.id }} .tw-grid-wrap{ width:100%; }
+  /* De "Bekijk alle deals"-knop in de campagnehero springt naar dit anker;
+     zonder marge verdween de productteller boven het raster achter de
+     zwevende navigatiebalk en leek de sprong te ver. */
+  #tw-deals{ scroll-margin-block-start: 140px; }
   #shopify-section-{{ section.id }} .tw-collection__grid{
     list-style:none; margin:0; padding:0;
     display:grid; gap:28px;
     grid-template-columns: repeat(var(--product-list-column-count), minmax(0,1fr));
+  }
+
+  /* Techweise/ontwerp-raster : kolommen 16px uit elkaar, rijen 24px.
+     Alleen actief met de ontwerp-kaart; het bestaande raster blijft 28px. */
+  #shopify-section-{{ section.id }} .tw-collection__grid--figma{
+    column-gap:16px; row-gap:24px;
+  }
+
+  /* Mobiel zet het ontwerp de kaarten op een pitch van 604 bij een kaart van
+     588 — dus 16px tussen de rijen, niet 24. Op een collectie van 26 producten
+     scheelt dat 200px paginahoogte. */
+  @media screen and (max-width: 999px) {
+    #shopify-section-{{ section.id }} .tw-collection__grid--figma{
+      row-gap:16px;
+    }
+  }
+
+  /* Promotegels tussen de productkaarten (Promotegel-blocks): foto met kop,
+     klantreview op zand of belofte op donkerblauw. De cel rekt mee met de
+     kaartenrij; de kleuren komen uit de scheme-class op de cel. */
+  .tw-promocel{
+    position:relative; display:flex; overflow:hidden;
+    border-radius:16px; min-height:320px; list-style:none;
+  }
+  .tw-promocel--breed{ grid-column: span 2; }
+  .tw-promocel__klik{ display:flex; width:100%; text-decoration:none; }
+  .tw-promocel__beeld{
+    position:absolute; inset:0; width:100%; height:100%;
+    max-width:none; max-height:none; object-fit:cover;
+  }
+  .tw-promocel--foto::after{
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(rgba(0,0,0,0) 12.6%, rgba(0,0,0,0.45) 81.6%);
+  }
+  .tw-promocel__onder{
+    position:absolute; inset-inline:0; inset-block-end:0; z-index:1;
+    display:flex; flex-direction:column; gap:6px; padding:20px;
+  }
+  .tw-promocel--foto .tw-promocel__kop{
+    color:#fff; font-family:var(--tw-font-heading);
+    font-size:20px; line-height:28px; font-weight:600; letter-spacing:0.2px;
+  }
+  .tw-promocel--foto .tw-promocel__linklabel{
+    color:#fff; font-family:var(--tw-font-body);
+    font-size:var(--tw-body-sm,14px); line-height:20px; font-weight:500;
+    text-decoration:underline; text-underline-offset:3px;
+  }
+  .tw-promocel__binnen{
+    display:flex; flex-direction:column; justify-content:center; align-items:flex-start;
+    gap:10px; width:100%; padding:28px 24px;
+  }
+  .tw-promocel .tw-promocel__kop{
+    font-family:var(--tw-font-heading); font-weight:600;
+  }
+  .tw-promocel--review .tw-promocel__kop,
+  .tw-promocel--tekst .tw-promocel__kop{
+    font-size:20px; line-height:28px; letter-spacing:0.2px;
+  }
+  .tw-promocel__tekst{
+    font-family:var(--tw-font-body);
+    font-size:var(--tw-body-sm,14px); line-height:20px;
+  }
+  .tw-promocel--review .tw-promocel__naam{
+    font-family:var(--tw-font-body);
+    font-size:var(--tw-body-sm,14px); line-height:20px;
+    color:var(--tw-text-muted,#707070);
+  }
+  .tw-promocel--tekst .tw-promocel__linklabel{
+    font-family:var(--tw-font-body);
+    font-size:var(--tw-body-sm,14px); line-height:20px; font-weight:500;
+    color:inherit; text-decoration:underline; text-underline-offset:3px;
+  }
+  @media screen and (max-width: 699px) {
+    /* Op smalle rasters neemt een tegel altijd de volle breedte: naast één
+       smalle kaart oogt hij geknepen. */
+    .tw-promocel{ grid-column: 1 / -1; min-height:220px; }
+    .tw-promocel__binnen{ padding:24px 20px; }
+  }
+
+  {%- if section.settings.techweise_cards -%}
+    /* het ontwerp tekent een frame van 1440 met 80px marge -> content 1280, waarin
+       drie kaarten van 416 met 16px ertussen passen. De theme-container zet hier
+       geen marge, dus de contentlijn komt van --tw-gutter (die boven 1440px
+       meecentreert). */
+    #shopify-section-{{ section.id }} .collection,
+    #shopify-section-{{ section.id }} .collection__inner{
+      max-width: calc(var(--tw-content-width) + (var(--tw-gutter) * 2));
+      margin-inline: auto;
+      padding-inline: var(--tw-gutter);
+    }
+
+    /* Niet twee keer inspringen: de binnenste erft de marge van de buitenste. */
+    #shopify-section-{{ section.id }} .collection__inner{
+      max-width: none;
+      padding-inline: 0;
+    }
+
+    /* Collectie-introductie : tekst 2fr, keuzehulp 1fr,
+       40px ertussen, 40px onder het blok voordat het raster begint. */
+    #shopify-section-{{ section.id }} .tw-collection-intro{
+      display:grid;
+      grid-template-columns: minmax(0,2fr) minmax(0,1fr);
+      align-items:start;
+      gap:40px;
+      margin-bottom:40px;
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__text{
+      display:flex; flex-direction:column; align-items:flex-start; gap:16px;
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__title{
+      margin:0; width:100%;
+      font-family:var(--tw-font-heading);
+      font-size:var(--tw-h2); line-height:var(--tw-h2-lh);
+      font-weight:600; letter-spacing:.48px;
+      color:var(--tw-text-headings);
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__description,
+    #shopify-section-{{ section.id }} .tw-collection-intro__description p{
+      margin:0; width:100%;
+      font-family:var(--tw-font-body);
+      font-size:var(--tw-body-sm); line-height:var(--tw-body-sm-lh);
+      font-weight:400;
+      color:var(--tw-text-body);
+    }
+
+    /* Tussenkopjes in een omschrijving. De intro is op body-tekst gezet, dus
+       zonder deze regels vallen koppen terug op het theme: een ander
+       lettertype, regelafstand 20 en nul witruimte, waardoor alles aan elkaar
+       plakt. Hier de eigen schaal, met lucht erboven en eronder. */
+    #shopify-section-{{ section.id }} .tw-collection-intro__description :is(h2, h3, h4, h5, h6),
+    #shopify-section-{{ section.id }} .tw-collection-seo :is(h2, h3, h4, h5, h6) {
+      font-family: var(--tw-font-heading) !important;
+      font-weight: 600;
+      color: var(--tw-text-body);
+      letter-spacing: 0.01em;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-intro__description h2,
+    #shopify-section-{{ section.id }} .tw-collection-seo h2 {
+      font-size: var(--tw-h3) !important;
+      line-height: var(--tw-h3-lh) !important;
+      margin: 40px 0 12px;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-intro__description h3,
+    #shopify-section-{{ section.id }} .tw-collection-seo h3 {
+      font-size: var(--tw-h5) !important;
+      line-height: var(--tw-h5-lh) !important;
+      margin: 32px 0 8px;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-intro__description :is(h4, h5, h6),
+    #shopify-section-{{ section.id }} .tw-collection-seo :is(h4, h5, h6) {
+      font-size: var(--tw-h6) !important;
+      line-height: var(--tw-h6-lh) !important;
+      margin: 24px 0 8px;
+    }
+
+    /* De eerste kop heeft geen lucht erboven nodig. */
+    #shopify-section-{{ section.id }} .tw-collection-intro__description > :first-child,
+    #shopify-section-{{ section.id }} .tw-collection-seo > :first-child {
+      margin-block-start: 0;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-intro__description :is(ul, ol),
+    #shopify-section-{{ section.id }} .tw-collection-seo :is(ul, ol) {
+      margin: 0 0 16px;
+      padding-inline-start: 20px;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-intro__description li,
+    #shopify-section-{{ section.id }} .tw-collection-seo li {
+      margin-block-end: 4px;
+    }
+
+    /* Uitgebreide omschrijving onder het productoverzicht: op de contentlijn,
+       leesbare regellengte, tekstmaat een slag groter dan de korte intro. */
+    #shopify-section-{{ section.id }} .tw-collection-seo {
+      max-width: 800px;
+      margin: 64px auto 0;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-md);
+      line-height: 26px;
+      color: var(--tw-text-body);
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-seo p {
+      margin: 0 0 16px;
+      font-size: inherit;
+      line-height: inherit;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-seo > :last-child {
+      margin-block-end: 0;
+    }
+
+    #shopify-section-{{ section.id }} .tw-collection-seo a {
+      color: inherit;
+      text-decoration: underline;
+      text-underline-position: from-font;
+    }
+
+    /* Keuzehulp-tegel : 132 hoog, rand in sand/100, 16px radius. */
+    #shopify-section-{{ section.id }} .tw-collection-intro__quiz{
+      display:flex; align-items:flex-end; gap:16px;
+      height:132px; padding:24px;
+      border:1px solid var(--tw-sand-100, #efe9e3);
+      border-radius:16px;
+      overflow:hidden;
+      text-decoration:none;
+      /* het ontwerp zet de tegel op x=866,67 (826,67 tekst + 40 gap) en
+         413,33 breed, dus hij eindigt op 1280 — tegen dezelfde rechterlijn als
+         het productraster eronder. De 400 die hier stond kwam uit een verkeerd
+         afgelezen getal en liet de tegel 13px vóór de contentlijn stoppen, wat
+         naast de kaarten als een inspringing te zien was. */
+      justify-self:start; width:100%; max-width:413.33px;
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__quiz-content{
+      display:flex; flex:1 1 0%; flex-direction:column; align-items:flex-start; gap:16px;
+      min-width:0;
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__quiz-title{
+      font-family:var(--tw-font-body);
+      font-size:var(--tw-body-sm); line-height:var(--tw-body-sm-lh);
+      font-weight:500;
+      color:var(--tw-text-body);
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__quiz-link{
+      font-family:var(--tw-font-body);
+      font-size:var(--tw-body-sm); line-height:var(--tw-body-sm-lh);
+      font-weight:400;
+      /* het ontwerp: hardcoded #6b6b6b, zie ook de kaartomschrijving. */
+      color:#6b6b6b;
+      text-decoration:underline;
+      white-space:nowrap;
+    }
+    #shopify-section-{{ section.id }} .tw-collection-intro__quiz-button{
+      display:flex; align-items:center; justify-content:center;
+      flex:0 0 auto;
+      width:68px; height:52px;
+      border:1px solid var(--tw-sand-100, #efe9e3);
+      border-radius:16px;
+    }
+    /* ontwerp-SVG's dragen preserveAspectRatio="none": alleen breedte zetten. */
+    #shopify-section-{{ section.id }} .tw-collection-intro__quiz-button svg{
+      display:block; width:20px; height:auto; max-width:none; max-height:none;
+    }
+
+    @media screen and (max-width: 999px){
+      /* het ontwerp: gestapeld, tegel op volle breedte, 40px onder het blok. */
+      #shopify-section-{{ section.id }} .tw-collection-intro{
+        grid-template-columns: minmax(0,1fr);
+        gap:24px;
+      }
+      #shopify-section-{{ section.id }} .tw-collection-seo {
+        margin-block-start: 40px;
+      }
+
+      #shopify-section-{{ section.id }} .tw-collection-intro__description h2,
+      #shopify-section-{{ section.id }} .tw-collection-seo h2 {
+        margin-block-start: 32px;
+      }
+
+      #shopify-section-{{ section.id }} .tw-collection-intro__quiz{
+        max-width:none; justify-self:stretch;
+      }
+    }
+
+    /* Actieve filterkeuzes boven het raster (het paneel zelf is de drawer van
+       het theme). Pill-maat gelijk aan de tabs van de collectierij; de
+       contentlijn komt van .collection. theme.css zet min-height 56px op
+       knoppen, vandaar de vaste 40. */
+    #shopify-section-{{ section.id }} .tw-colfilters__active{
+      display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px;
+      margin-block-end:24px; font-family:var(--tw-font-body);
+    }
+    #shopify-section-{{ section.id }} .tw-colfilters__active[hidden],
+    #shopify-section-{{ section.id }} .tw-colfilters__empty[hidden]{ display:none; }
+    #shopify-section-{{ section.id }} .tw-colfilters__chip{
+      display:inline-flex; align-items:center; justify-content:center; gap:8px;
+      min-height:40px; height:40px; padding:0 14px 0 16px; margin:0;
+      border:1px solid var(--tw-stroke-subtle); border-radius:var(--tw-radius-round);
+      background:transparent; color:var(--tw-text-body);
+      font-family:var(--tw-font-body); font-size:var(--tw-body-md); line-height:var(--tw-body-md-lh); font-weight:400;
+      white-space:nowrap; cursor:pointer;
+      transition:border-color .2s ease;
+    }
+    #shopify-section-{{ section.id }} .tw-colfilters__chip svg{ width:10px; height:10px; flex:0 0 10px; }
+    #shopify-section-{{ section.id }} .tw-colfilters__chip:hover{ border-color:var(--tw-almost-black); }
+    #shopify-section-{{ section.id }} .tw-colfilters__clear{
+      display:inline-flex; align-items:center; min-height:0; height:auto; padding:0; margin:0;
+      border:0; background:transparent; color:var(--tw-text-muted);
+      font-family:var(--tw-font-body); font-size:var(--tw-body-sm); line-height:var(--tw-body-sm-lh);
+      text-decoration:underline; text-underline-offset:3px; cursor:pointer;
+    }
+    #shopify-section-{{ section.id }} .tw-colfilters__clear:hover{ color:var(--tw-text-body); }
+    #shopify-section-{{ section.id }} .tw-colfilters__chip:focus-visible,
+    #shopify-section-{{ section.id }} .tw-colfilters__clear:focus-visible{ outline:2px solid var(--tw-bird-blue); outline-offset:2px; }
+    #shopify-section-{{ section.id }} .tw-colfilters__empty{
+      margin:0 0 24px; font-size:var(--tw-body-md); line-height:var(--tw-body-md-lh); color:var(--tw-text-muted);
+    }
+    #shopify-section-{{ section.id }} .tw-colfilters-hide{ display:none !important; }
+  {%- endif -%}
+  #shopify-section-{{ section.id }} .tw-collection__grid--figma > .tw-collection__cell{
+    /* theme.css zet via ":where(ol, ul):not(.unstyled-list) li" een
+       padding-inline-start van 1ch op elke <li>; die schuift de kaart scheef. */
+    padding:0; list-style:none;
+  }
+
+  /* De uitgelichte banner spant alle kolommen van het raster. */
+  #shopify-section-{{ section.id }} .tw-collection__cell--full{
+    grid-column: 1 / -1;
   }
 
   /* kaart + media (1:1) */
@@ -116,11 +530,78 @@
   #shopify-section-{{ section.id }} .tw-acc__content p{ margin:.3rem 0; }
 </style>
 
+{%- liquid
+  # Weergavetitel: het collectieveld "Custom collectietitel" wint van de
+  # echte Shopify-titel, overal waar de pagina de titel toont (kop en
+  # broodkruimel). Zo kan de collectienaam in de admin/het menu iets anders
+  # blijven dan wat een bezoeker op de pagina zelf leest.
+  assign tw_collectie_titel = collection.metafields.custom.custom_titel.value
+  if tw_collectie_titel == blank
+    assign tw_collectie_titel = collection.title
+  endif
+
+  # Korte introductie: het collectieveld wint, de collectie-omschrijving is de
+  # terugval. Zo krijgt een collectie een eigen intro zonder de omschrijving
+  # (en daarmee de meta description van het live theme) aan te raken.
+  assign tw_intro = collection.metafields.custom.short_description.value
+  if tw_intro == blank
+    assign tw_intro = collection.description
+  else
+    assign tw_intro = tw_intro | newline_to_br
+  endif
+
+  # De uitgebreide omschrijving onder het productoverzicht. Die staat alleen
+  # los als de korte omschrijving de intro bovenaan al vult; is die leeg, dan
+  # staat de omschrijving daar al en zou dit dezelfde tekst herhalen. De
+  # vergelijking gaat op platte tekst, want de intro heeft geen opmaak.
+  assign tw_seo_tekst = ''
+  if section.settings.techweise_seo_tekst and collection.description != blank
+    assign tw_kort = collection.metafields.custom.short_description.value | strip
+    if tw_kort != blank
+      assign tw_desc_plat = collection.description | strip_html | strip
+      unless tw_desc_plat == tw_kort
+        assign tw_seo_tekst = collection.description
+      endunless
+    endif
+  endif
+-%}
 <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
   {%- if collection.all_products_count == 0 -%}
-    <div class="container">
-      <div class="empty-state">
-        <div class="prose prose-justify-center">
+    {%- comment -%}
+      Ook een lege collectie houdt de collectietitel, de omschrijving en de
+      keuzehulp: zonder die kop had de pagina helemaal geen <h1> en stond er
+      alleen een melding midden in het wit.
+    {%- endcomment -%}
+    <div id="collection" class="collection">
+      {%- if section.settings.techweise_cards -%}
+        {%- comment -%}
+          het ontwerp zet de broodkruimel bovenaan het introblok.
+        {%- endcomment -%}
+        {%- render 'tw-breadcrumb' -%}
+        <div class="tw-collection-intro">
+          <div class="tw-collection-intro__text">
+            <h1 class="tw-collection-intro__title">{{ tw_collectie_titel }}</h1>
+            {%- if tw_intro != blank -%}
+              <div class="tw-collection-intro__description">{{ tw_intro }}</div>
+            {%- endif -%}
+          </div>
+
+          {%- if section.settings.quiz_url != blank -%}
+            <a class="tw-collection-intro__quiz" href="{{ section.settings.quiz_url }}">
+              <span class="tw-collection-intro__quiz-content">
+                <span class="tw-collection-intro__quiz-title">{{ section.settings.quiz_title | escape | newline_to_br }}</span>
+                <span class="tw-collection-intro__quiz-link">{{ section.settings.quiz_link_label | escape }}</span>
+              </span>
+              <span class="tw-collection-intro__quiz-button" aria-hidden="true">
+                {{ 'tw-quiz-lightbulb.svg' | inline_asset_content }}
+              </span>
+            </a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      <div class="empty-state empty-state--sm">
+        <div class="prose prose-justify-center prose--compact">
           <p class="h3">{{ 'collection.general.empty_collection' | t }}</p>
           {%- assign button_content = 'collection.general.continue_shopping' | t -%}
           {%- render 'button', href: routes.all_products_collection_url, size: 'xl', content: button_content -%}
@@ -129,7 +610,54 @@
     </div>
   {%- else -%}
     <div id="collection" class="collection">
-      {%- render 'collection-toolbar' -%}
+      {%- comment -%}
+        het ontwerp — collectietitel met omschrijving links en de
+        keuzehulp-tegel rechts. Alleen in de Techweise-modus; de titel komt
+        anders uit collection-banner.
+      {%- endcomment -%}
+      {%- if section.settings.techweise_cards -%}
+        {%- comment -%}
+          het ontwerp zet de broodkruimel bovenaan het introblok.
+        {%- endcomment -%}
+        {%- render 'tw-breadcrumb' -%}
+        <div class="tw-collection-intro">
+          <div class="tw-collection-intro__text">
+            <h1 class="tw-collection-intro__title">{{ tw_collectie_titel }}</h1>
+            {%- if tw_intro != blank -%}
+              <div class="tw-collection-intro__description">{{ tw_intro }}</div>
+            {%- endif -%}
+          </div>
+
+          {%- if section.settings.quiz_url != blank -%}
+            <a class="tw-collection-intro__quiz" href="{{ section.settings.quiz_url }}">
+              <span class="tw-collection-intro__quiz-content">
+                <span class="tw-collection-intro__quiz-title">{{ section.settings.quiz_title | escape | newline_to_br }}</span>
+                <span class="tw-collection-intro__quiz-link">{{ section.settings.quiz_link_label | escape }}</span>
+              </span>
+              <span class="tw-collection-intro__quiz-button" aria-hidden="true">
+                {{ 'tw-quiz-lightbulb.svg' | inline_asset_content }}
+              </span>
+            </a>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- liquid
+        comment
+          Zonder aantal, knop, sorteerlijst, snelkoppelingen of kaartgrootte-
+          kiezer zou de toolbar een lege strook met bovenlijn zijn (accessoires).
+        endcomment
+        assign tw_toolbar_leeg = true
+        if toon_aantal or toon_filterknop or toon_sort or section.settings.show_product_card_size_selector
+          assign tw_toolbar_leeg = false
+        endif
+        if section.settings.quick_links_menu.links.size > 0
+          assign tw_toolbar_leeg = false
+        endif
+      -%}
+      {%- unless tw_toolbar_leeg -%}
+        {%- render 'collection-toolbar', show_sort_by: toon_sort, show_filters: toon_filterknop, tw_filters: tw_filters_actief, show_count_label: toon_aantal -%}
+      {%- endunless -%}
 
       <div class="collection__inner">
         {%- paginate collection.products by section.settings.products_per_page -%}
@@ -153,12 +681,90 @@
             <div class="collection__results">
               {%- render 'active-facets', source: collection, hash: "#collection" -%}
 
-              <div class="tw-grid-wrap">
-                <ul class="tw-collection__grid" role="list">
-                  {%- assign available_products = collection.products | where: 'available', true -%}
-                  {%- assign soldout_products = collection.products | where: 'available', false -%}
-                  {%- assign sorted_products = available_products | concat: soldout_products -%}
-                  {%- for product in sorted_products -%}
+              {%- if tw_filters_actief -%}
+                <div class="tw-colfilters__active" data-tw-colfilters-active hidden></div>
+                <p class="tw-colfilters__empty" role="status" hidden>{{ 'techweise.no_products_match' | t }}</p>
+              {%- endif -%}
+
+              <div class="tw-grid-wrap" id="tw-deals">
+                <ul class="tw-collection__grid{% if section.settings.techweise_cards %} tw-collection__grid--figma{% endif %}{% if section.settings.products_per_row_mobile > 1 %} tw-collection__grid--m2{% endif %}" role="list">
+                  {%- comment -%}
+                    Techweise/ontwerp-kaart (Product Card 207:28489). Opt-in, zodat
+                    de collectiepagina's die deze sectie al gebruiken hun
+                    bestaande kaart met quick-add en voordelen-uitklap houden.
+                  {%- endcomment -%}
+                  {%- if section.settings.techweise_cards -%}
+                    {%- comment -%}
+                      De uitgelichte productbanner is sinds 21-08 een eigen
+                      sectie (tw-uitgelicht-product) en rendert niet meer in
+                      dit raster.
+                    {%- endcomment -%}
+                    {%- assign tw_filter_key_lijst = tw_filter_keys | split: '|' -%}
+                    {%- for product in collection.products -%}
+                      {%- assign kaart_positie = forloop.index -%}
+                      {%- capture tw_cel_attrs -%}
+                        {%- for tw_key in tw_filter_key_lijst -%}
+                          {%- assign tw_cel_waarde = product.metafields.compare[tw_key].value | strip -%}
+                          {%- if tw_cel_waarde != blank -%}
+                            {%- assign tw_key_attr = tw_key | handleize %} data-tw-f-{{ tw_key_attr }}="{{ tw_cel_waarde | escape }}"{% endif -%}
+                        {%- endfor -%}
+                      {%- endcapture -%}
+                      <li class="tw-collection__cell"{{ tw_cel_attrs }}>
+                        {%- render 'tw-product-card',
+                          product: product,
+                          default_rating: section.settings.default_rating,
+                          show_rating: section.settings.show_card_rating,
+                          badge_procent: section.settings.techweise_badge_procent,
+                          sale_label: section.settings.techweise_sale_label
+                        -%}
+                      </li>
+                      {%- for blok in section.blocks -%}
+                        {%- if blok.type == 'techweise_promo' -%}
+                          {%- assign blok_positie = blok.settings.positie -%}
+                          {%- if blok_positie == kaart_positie -%}
+                            {%- liquid
+                              assign promo_beeld_url = ''
+                              if blok.settings.beeld != blank
+                                assign promo_beeld_url = blok.settings.beeld | image_url: width: 900
+                              elsif blok.settings.beeld_asset != blank
+                                assign promo_beeld_url = blok.settings.beeld_asset | asset_url
+                              endif
+                            -%}
+                            <li class="tw-collection__cell tw-promocel tw-promocel--{{ blok.settings.stijl }}{% if blok.settings.breedte == '2' %} tw-promocel--breed{% endif %}{% if blok.settings.stijl == 'tekst' %} color-scheme color-scheme--tw-tech-blue{% elsif blok.settings.stijl == 'review' %} color-scheme color-scheme--tw-sand-light{% endif %}" {{ blok.shopify_attributes }}>
+                              {%- case blok.settings.stijl -%}
+                                {%- when 'foto' -%}
+                                  {%- if blok.settings.link != blank -%}<a class="tw-promocel__klik" href="{{ blok.settings.link }}">{%- endif -%}
+                                    {%- if promo_beeld_url != blank -%}
+                                      <img class="tw-promocel__beeld" src="{{ promo_beeld_url }}" alt="{{ blok.settings.kop | escape }}" loading="lazy" width="900" height="1200">
+                                    {%- endif -%}
+                                    <span class="tw-promocel__onder">
+                                      {%- if blok.settings.kop != blank -%}<span class="tw-promocel__kop">{{ blok.settings.kop | escape }}</span>{%- endif -%}
+                                      {%- if blok.settings.link_label != blank -%}<span class="tw-promocel__linklabel">{{ blok.settings.link_label | escape }}</span>{%- endif -%}
+                                    </span>
+                                  {%- if blok.settings.link != blank -%}</a>{%- endif -%}
+                                {%- when 'review' -%}
+                                  <div class="tw-promocel__binnen">
+                                    {%- render 'tw-testimonials-stars', rating: 5 -%}
+                                    {%- if blok.settings.kop != blank -%}<span class="tw-promocel__kop">{{ blok.settings.kop | escape }}</span>{%- endif -%}
+                                    {%- if blok.settings.tekst != blank -%}<span class="tw-promocel__tekst">{{ blok.settings.tekst | escape }}</span>{%- endif -%}
+                                    {%- if blok.settings.naam != blank -%}<span class="tw-promocel__naam">{{ blok.settings.naam | escape }}</span>{%- endif -%}
+                                  </div>
+                                {%- when 'tekst' -%}
+                                  <div class="tw-promocel__binnen">
+                                    {%- if blok.settings.kop != blank -%}<span class="tw-promocel__kop">{{ blok.settings.kop | escape }}</span>{%- endif -%}
+                                    {%- if blok.settings.tekst != blank -%}<span class="tw-promocel__tekst">{{ blok.settings.tekst | escape }}</span>{%- endif -%}
+                                    {%- if blok.settings.link != blank and blok.settings.link_label != blank -%}
+                                      <a class="tw-promocel__linklabel" href="{{ blok.settings.link }}">{{ blok.settings.link_label | escape }}</a>
+                                    {%- endif -%}
+                                  </div>
+                              {%- endcase -%}
+                            </li>
+                          {%- endif -%}
+                        {%- endif -%}
+                      {%- endfor -%}
+                    {%- endfor -%}
+                  {%- else -%}
+                  {%- for product in collection.products -%}
                     {%- assign product_index = forloop.index -%}
                     {%- assign has_second = false -%}
                     {%- if product.images.size > 1 -%}{% assign has_second = true %}{% endif %}
@@ -172,7 +778,7 @@
                     {%- assign compare_max = product.compare_at_price_max -%}
 
                     <li class="tw-card" data-product-id="{{ product.id }}">
-                      <a href="{{ product.url | within: collection }}" class="tw-media">
+                      <a href="{{ product.url }}" class="tw-media">
 
                         <div class="tw-badges {{ settings.product_card_badges_placement }}{% if settings.product_card_show_badges_vertically %} tw-badges--vertical{% endif %}">
                           {%- render 'product-saving-badge', product: product -%}
@@ -273,7 +879,6 @@
                             </div>
                           </div>
                       {% else %}
-                        <!-- TrustBox widget - Micro TrustScore -->
                         <div class="custom-cp-tp-wdgt tw-top-row">
                           <span>{{ settings.trustpilot_review }}</span>
                           <svg width="71" height="26" viewBox="0 0 71 26" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -281,12 +886,11 @@
                             <path d="M22.5762 8.46875V17H20.8242V8.46875H22.5762ZM25.2012 8.46875V9.8457H18.2402V8.46875H25.2012ZM27.375 12.043V17H25.6875V10.6602H27.2754L27.375 12.043ZM29.2852 10.6191L29.2559 12.1836C29.1738 12.1719 29.0742 12.1621 28.957 12.1543C28.8438 12.1426 28.7402 12.1367 28.6465 12.1367C28.4082 12.1367 28.2012 12.168 28.0254 12.2305C27.8535 12.2891 27.709 12.377 27.5918 12.4941C27.4785 12.6113 27.3926 12.7539 27.334 12.9219C27.2793 13.0898 27.248 13.2812 27.2402 13.4961L26.9004 13.3906C26.9004 12.9805 26.9414 12.6035 27.0234 12.2598C27.1055 11.9121 27.2246 11.6094 27.3809 11.3516C27.541 11.0938 27.7363 10.8945 27.9668 10.7539C28.1973 10.6133 28.4609 10.543 28.7578 10.543C28.8516 10.543 28.9473 10.5508 29.0449 10.5664C29.1426 10.5781 29.2227 10.5957 29.2852 10.6191ZM33.832 15.4824V10.6602H35.5195V17H33.9316L33.832 15.4824ZM34.0195 14.1816L34.5176 14.1699C34.5176 14.5918 34.4688 14.9844 34.3711 15.3477C34.2734 15.707 34.127 16.0195 33.9316 16.2852C33.7363 16.5469 33.4902 16.752 33.1934 16.9004C32.8965 17.0449 32.5469 17.1172 32.1445 17.1172C31.8359 17.1172 31.5508 17.0742 31.2891 16.9883C31.0312 16.8984 30.8086 16.7598 30.6211 16.5723C30.4375 16.3809 30.293 16.1367 30.1875 15.8398C30.0859 15.5391 30.0352 15.1777 30.0352 14.7559V10.6602H31.7227V14.7676C31.7227 14.9551 31.7441 15.1133 31.7871 15.2422C31.834 15.3711 31.8984 15.4766 31.9805 15.5586C32.0625 15.6406 32.1582 15.6992 32.2676 15.7344C32.3809 15.7695 32.5059 15.7871 32.6426 15.7871C32.9902 15.7871 33.2637 15.7168 33.4629 15.5762C33.666 15.4355 33.8086 15.2441 33.8906 15.002C33.9766 14.7559 34.0195 14.4824 34.0195 14.1816ZM40.2363 15.248C40.2363 15.127 40.2012 15.0176 40.1309 14.9199C40.0605 14.8223 39.9297 14.7324 39.7383 14.6504C39.5508 14.5645 39.2793 14.4863 38.9238 14.416C38.6035 14.3457 38.3047 14.2578 38.0273 14.1523C37.7539 14.043 37.5156 13.9121 37.3125 13.7598C37.1133 13.6074 36.957 13.4277 36.8438 13.2207C36.7305 13.0098 36.6738 12.7695 36.6738 12.5C36.6738 12.2344 36.7305 11.9844 36.8438 11.75C36.9609 11.5156 37.127 11.3086 37.3418 11.1289C37.5605 10.9453 37.8262 10.8027 38.1387 10.7012C38.4551 10.5957 38.8105 10.543 39.2051 10.543C39.7559 10.543 40.2285 10.6309 40.623 10.8066C41.0215 10.9824 41.3262 11.2246 41.5371 11.5332C41.752 11.8379 41.8594 12.1855 41.8594 12.5762H40.1719C40.1719 12.4121 40.1367 12.2656 40.0664 12.1367C40 12.0039 39.8945 11.9004 39.75 11.8262C39.6094 11.748 39.4258 11.709 39.1992 11.709C39.0117 11.709 38.8496 11.7422 38.7129 11.8086C38.5762 11.8711 38.4707 11.957 38.3965 12.0664C38.3262 12.1719 38.291 12.2891 38.291 12.418C38.291 12.5156 38.3105 12.6035 38.3496 12.6816C38.3926 12.7559 38.4609 12.8242 38.5547 12.8867C38.6484 12.9492 38.7695 13.0078 38.918 13.0625C39.0703 13.1133 39.2578 13.1602 39.4805 13.2031C39.9375 13.2969 40.3457 13.4199 40.7051 13.5723C41.0645 13.7207 41.3496 13.9238 41.5605 14.1816C41.7715 14.4355 41.877 14.7695 41.877 15.1836C41.877 15.4648 41.8145 15.7227 41.6895 15.957C41.5645 16.1914 41.3848 16.3965 41.1504 16.5723C40.916 16.7441 40.6348 16.8789 40.3066 16.9766C39.9824 17.0703 39.6172 17.1172 39.2109 17.1172C38.6211 17.1172 38.1211 17.0117 37.7109 16.8008C37.3047 16.5898 36.9961 16.3223 36.7852 15.998C36.5781 15.6699 36.4746 15.334 36.4746 14.9902H38.0742C38.082 15.2207 38.1406 15.4062 38.25 15.5469C38.3633 15.6875 38.5059 15.7891 38.6777 15.8516C38.8535 15.9141 39.043 15.9453 39.2461 15.9453C39.4648 15.9453 39.6465 15.916 39.791 15.8574C39.9355 15.7949 40.0449 15.7129 40.1191 15.6113C40.1973 15.5059 40.2363 15.3848 40.2363 15.248ZM46.0781 10.6602V11.8555H42.3867V10.6602H46.0781ZM43.3008 9.0957H44.9883V15.0898C44.9883 15.2734 45.0117 15.4141 45.0586 15.5117C45.1094 15.6094 45.1836 15.6777 45.2812 15.7168C45.3789 15.752 45.502 15.7695 45.6504 15.7695C45.7559 15.7695 45.8496 15.7656 45.9316 15.7578C46.0176 15.7461 46.0898 15.7344 46.1484 15.7227L46.1543 16.9648C46.0098 17.0117 45.8535 17.0488 45.6855 17.0762C45.5176 17.1035 45.332 17.1172 45.1289 17.1172C44.7578 17.1172 44.4336 17.0566 44.1562 16.9355C43.8828 16.8105 43.6719 16.6113 43.5234 16.3379C43.375 16.0645 43.3008 15.7051 43.3008 15.2598V9.0957ZM48.7266 11.8789V19.4375H47.0391V10.6602H48.6035L48.7266 11.8789ZM52.7402 13.7598V13.8828C52.7402 14.3438 52.6855 14.7715 52.5762 15.166C52.4707 15.5605 52.3145 15.9043 52.1074 16.1973C51.9004 16.4863 51.6426 16.7129 51.334 16.877C51.0293 17.0371 50.6777 17.1172 50.2793 17.1172C49.8926 17.1172 49.5566 17.0391 49.2715 16.8828C48.9863 16.7266 48.7461 16.5078 48.5508 16.2266C48.3594 15.9414 48.2051 15.6113 48.0879 15.2363C47.9707 14.8613 47.8809 14.459 47.8184 14.0293V13.707C47.8809 13.2461 47.9707 12.8242 48.0879 12.4414C48.2051 12.0547 48.3594 11.7207 48.5508 11.4395C48.7461 11.1543 48.9844 10.9336 49.2656 10.7773C49.5508 10.6211 49.8848 10.543 50.2676 10.543C50.6699 10.543 51.0234 10.6191 51.3281 10.7715C51.6367 10.9238 51.8945 11.1426 52.1016 11.4277C52.3125 11.7129 52.4707 12.0527 52.5762 12.4473C52.6855 12.8418 52.7402 13.2793 52.7402 13.7598ZM51.0469 13.8828V13.7598C51.0469 13.4902 51.0234 13.2422 50.9766 13.0156C50.9336 12.7852 50.8633 12.584 50.7656 12.4121C50.6719 12.2402 50.5469 12.1074 50.3906 12.0137C50.2383 11.916 50.0527 11.8672 49.834 11.8672C49.6035 11.8672 49.4062 11.9043 49.2422 11.9785C49.082 12.0527 48.9512 12.1602 48.8496 12.3008C48.748 12.4414 48.6719 12.6094 48.6211 12.8047C48.5703 13 48.5391 13.2207 48.5273 13.4668V14.2812C48.5469 14.5703 48.6016 14.8301 48.6914 15.0605C48.7812 15.2871 48.9199 15.4668 49.1074 15.5996C49.2949 15.7324 49.541 15.7988 49.8457 15.7988C50.0684 15.7988 50.2559 15.75 50.4082 15.6523C50.5605 15.5508 50.6836 15.4121 50.7773 15.2363C50.875 15.0605 50.9434 14.8574 50.9824 14.627C51.0254 14.3965 51.0469 14.1484 51.0469 13.8828ZM55.5703 10.6602V17H53.877V10.6602H55.5703ZM53.7715 9.00781C53.7715 8.76172 53.8574 8.55859 54.0293 8.39844C54.2012 8.23828 54.4316 8.1582 54.7207 8.1582C55.0059 8.1582 55.2344 8.23828 55.4062 8.39844C55.582 8.55859 55.6699 8.76172 55.6699 9.00781C55.6699 9.25391 55.582 9.45703 55.4062 9.61719C55.2344 9.77734 55.0059 9.85742 54.7207 9.85742C54.4316 9.85742 54.2012 9.77734 54.0293 9.61719C53.8574 9.45703 53.7715 9.25391 53.7715 9.00781ZM58.7461 8V17H57.0527V8H58.7461ZM59.8711 13.8945V13.7715C59.8711 13.3066 59.9375 12.8789 60.0703 12.4883C60.2031 12.0938 60.3965 11.752 60.6504 11.4629C60.9043 11.1738 61.2168 10.9492 61.5879 10.7891C61.959 10.625 62.3848 10.543 62.8652 10.543C63.3457 10.543 63.7734 10.625 64.1484 10.7891C64.5234 10.9492 64.8379 11.1738 65.0918 11.4629C65.3496 11.752 65.5449 12.0938 65.6777 12.4883C65.8105 12.8789 65.877 13.3066 65.877 13.7715V13.8945C65.877 14.3555 65.8105 14.7832 65.6777 15.1777C65.5449 15.5684 65.3496 15.9102 65.0918 16.2031C64.8379 16.4922 64.5254 16.7168 64.1543 16.877C63.7832 17.0371 63.3574 17.1172 62.877 17.1172C62.3965 17.1172 61.9688 17.0371 61.5938 16.877C61.2227 16.7168 60.9082 16.4922 60.6504 16.2031C60.3965 15.9102 60.2031 15.5684 60.0703 15.1777C59.9375 14.7832 59.8711 14.3555 59.8711 13.8945ZM61.5586 13.7715V13.8945C61.5586 14.1602 61.582 14.4082 61.6289 14.6387C61.6758 14.8691 61.75 15.0723 61.8516 15.248C61.957 15.4199 62.0938 15.5547 62.2617 15.6523C62.4297 15.75 62.6348 15.7988 62.877 15.7988C63.1113 15.7988 63.3125 15.75 63.4805 15.6523C63.6484 15.5547 63.7832 15.4199 63.8848 15.248C63.9863 15.0723 64.0605 14.8691 64.1074 14.6387C64.1582 14.4082 64.1836 14.1602 64.1836 13.8945V13.7715C64.1836 13.5137 64.1582 13.2715 64.1074 13.0449C64.0605 12.8145 63.9844 12.6113 63.8789 12.4355C63.7773 12.2559 63.6426 12.1152 63.4746 12.0137C63.3066 11.9121 63.1035 11.8613 62.8652 11.8613C62.627 11.8613 62.4238 11.9121 62.2559 12.0137C62.0918 12.1152 61.957 12.2559 61.8516 12.4355C61.75 12.6113 61.6758 12.8145 61.6289 13.0449C61.582 13.2715 61.5586 13.5137 61.5586 13.7715ZM70.0195 10.6602V11.8555H66.3281V10.6602H70.0195ZM67.2422 9.0957H68.9297V15.0898C68.9297 15.2734 68.9531 15.4141 69 15.5117C69.0508 15.6094 69.125 15.6777 69.2227 15.7168C69.3203 15.752 69.4434 15.7695 69.5918 15.7695C69.6973 15.7695 69.791 15.7656 69.873 15.7578C69.959 15.7461 70.0312 15.7344 70.0898 15.7227L70.0957 16.9648C69.9512 17.0117 69.7949 17.0488 69.627 17.0762C69.459 17.1035 69.2734 17.1172 69.0703 17.1172C68.6992 17.1172 68.375 17.0566 68.0977 16.9355C67.8242 16.8105 67.6133 16.6113 67.4648 16.3379C67.3164 16.0645 67.2422 15.7051 67.2422 15.2598V9.0957Z" fill="black"></path>
                           </svg>
                         </div>
-                        <!-- End TrustBox widget -->
                       {%- endif -%}
 
                       <div class="tw-info-row">
                         <div class="tw-info-left">
-                          <a class="tw-card-title subheading" href="{{ product.url | within: collection }}">{{ product.title }}</a>
+                          <a class="tw-card-title subheading" href="{{ product.url }}">{{ product.title }}</a>
 
                           {%- unless hl_text and hl_text != blank -%}
                             <div class="tw-price">
@@ -330,6 +934,7 @@
                       {%- endif -%}
                     </li>
                   {%- endfor -%}
+                  {%- endif -%}
                 </ul>
               </div>
             </div>
@@ -338,8 +943,23 @@
           {%- endif -%}
         {%- endpaginate -%}
 
-        {%- if show_filters or section.settings.show_sort_by -%}
-          {%- render 'collection-facets-floating-button' -%}
+        {%- comment -%}
+          In de techweise-modus geen zwevende filterknop bij het scrollen
+          (klantverzoek 20-08); de vaste knop boven het raster blijft.
+        {%- endcomment -%}
+        {%- if show_filters or toon_sort -%}
+          {%- unless section.settings.techweise_cards -%}
+            {%- render 'collection-facets-floating-button', data_source: collection, show_sort_by: toon_sort, show_filters: show_filters -%}
+          {%- endunless -%}
+        {%- endif -%}
+
+        {%- if tw_seo_tekst != blank -%}
+          {%- comment -%}
+            Uitgebreide omschrijving onder de producten. Hier staat de tekst
+            die de collectie zelf draagt, met tussenkopjes; de intro bovenaan
+            blijft de korte samenvatting.
+          {%- endcomment -%}
+          <div class="tw-collection-seo rte">{{ tw_seo_tekst }}</div>
         {%- endif -%}
       </div>
     </div>
@@ -351,7 +971,7 @@
     <h2 class="h7" slot="header">{{ 'collection.faceting.filters' | t }}</h2>
     {%- render 'facets',
       source: collection,
-      show_sort_by: section.settings.show_sort_by,
+      show_sort_by: toon_sort,
       open_filters_by_default: section.settings.open_filters_by_default,
       swatch_selector_size: section.settings.swatch_selector_size,
       update_on_change: false,
@@ -365,6 +985,21 @@
           render 'button', content: reset_button, style: 'outline', form: 'facets-drawer-form', type: 'reset'
           assign apply_button = 'collection.faceting.apply_filters' | t
           render 'button', content: apply_button, form: 'facets-drawer-form', type: 'submit'
+        -%}
+      </div>
+    </div>
+  </facets-drawer>
+{%- elsif tw_filters_actief -%}
+  <facets-drawer class="drawer drawer--narrow drawer--facets color-scheme color-scheme--{{ settings.default_color_scheme.id }}" id="facets-drawer">
+    <h2 class="h7" slot="header">{{ 'collection.faceting.filters' | t }}</h2>
+    {{ tw_filters_paneel }}
+    <div slot="footer">
+      <div class="button-group button-group--same-width w-full">
+        {%- liquid
+          assign reset_button = 'collection.faceting.clear_filters' | t
+          render 'button', content: reset_button, style: 'outline', form: 'tw-colfilters-form', type: 'reset'
+          assign apply_button = 'collection.faceting.apply_filters' | t
+          render 'button', content: apply_button, form: 'tw-colfilters-form', type: 'submit'
         -%}
       </div>
     </div>
@@ -427,6 +1062,131 @@
   })();
 </script>
 
+{% javascript %}
+  /* Filterpaneel met specificaties (collectieveld "Filters"): het formulier in
+     de drawer van het theme draagt per groep checkboxes (name tw-f-<sleutel>).
+     Binnen een groep telt elk vinkje (OF), groepen combineren met EN. Het
+     filteren gebeurt in de browser: cellen zonder passende waarde krijgen
+     tw-colfilters-hide, promotegels blijven staan. Boven het raster staan de
+     actieve keuzes als verwijderbare chips met een wis-alles-knop. Toepassen
+     en Alles wissen sluiten het paneel (de drawer luistert zelf naar submit en
+     reset); een gewijzigde sortering in het paneel gaat als sort_by in de URL
+     naar de server (de pagina herlaadt, aangevinkte filters beginnen dan
+     opnieuw). Luistert ook naar shopify:section:load, want de editor
+     voegt de sectie na elke instelling opnieuw in. */
+  (function () {
+    var PREFIX = 'tw-f-';
+    var KRUIS = '<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+
+    function initFilters(scope) {
+      var forms = (scope || document).querySelectorAll('form[data-tw-colfilters]');
+      Array.prototype.forEach.call(forms, function (form) {
+        if (form.twColfilters) return;
+        form.twColfilters = true;
+        var sectie = form.closest('.shopify-section') || document;
+        var raster = sectie.querySelector('.tw-collection__grid');
+        var actief = sectie.querySelector('[data-tw-colfilters-active]');
+        var leeg = sectie.querySelector('.tw-colfilters__empty');
+        var wisLabel = form.getAttribute('data-tw-clear-label') || '';
+        if (!raster) return;
+
+        function inputs() {
+          return form.querySelectorAll('input[type="checkbox"][name^="' + PREFIX + '"]');
+        }
+
+        function keuzes() {
+          var per = {};
+          Array.prototype.forEach.call(inputs(), function (input) {
+            if (!input.checked) return;
+            var key = input.name.slice(PREFIX.length);
+            if (!per[key]) per[key] = [];
+            per[key].push(input.value);
+          });
+          return per;
+        }
+
+        function pasToe() {
+          var per = keuzes();
+          var keys = Object.keys(per);
+          var zichtbaar = 0;
+          var cellen = raster.querySelectorAll('li.tw-collection__cell:not(.tw-promocel)');
+          Array.prototype.forEach.call(cellen, function (cel) {
+            var ok = keys.every(function (k) { return per[k].indexOf(cel.getAttribute('data-tw-f-' + k)) !== -1; });
+            cel.classList.toggle('tw-colfilters-hide', !ok);
+            if (ok) zichtbaar += 1;
+          });
+          if (leeg) leeg.hidden = !(keys.length > 0 && zichtbaar === 0);
+          if (!actief) return;
+          actief.innerHTML = '';
+          keys.forEach(function (k) {
+            per[k].forEach(function (waarde) {
+              var chip = document.createElement('button');
+              chip.type = 'button';
+              chip.className = 'tw-colfilters__chip';
+              chip.setAttribute('data-tw-key', k);
+              chip.setAttribute('data-tw-value', waarde);
+              chip.appendChild(document.createTextNode(waarde));
+              chip.insertAdjacentHTML('beforeend', KRUIS);
+              actief.appendChild(chip);
+            });
+          });
+          if (keys.length > 0 && wisLabel) {
+            var wis = document.createElement('button');
+            wis.type = 'button';
+            wis.className = 'tw-colfilters__clear';
+            wis.textContent = wisLabel;
+            actief.appendChild(wis);
+          }
+          actief.hidden = keys.length === 0;
+        }
+
+        form.addEventListener('change', pasToe);
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          var sortInput = form.querySelector('input[name="sort_by"]:checked');
+          var huidig = form.getAttribute('data-tw-sort-current') || '';
+          if (sortInput && sortInput.value !== huidig) {
+            var doel = new URL(window.location.href);
+            doel.searchParams.set('sort_by', sortInput.value);
+            doel.hash = '';
+            window.location.href = doel.toString();
+            return;
+          }
+          pasToe();
+        });
+        form.addEventListener('reset', function () { window.setTimeout(pasToe, 0); });
+
+        if (actief) {
+          actief.addEventListener('click', function (e) {
+            var chip = e.target.closest('.tw-colfilters__chip');
+            if (chip) {
+              var key = chip.getAttribute('data-tw-key');
+              var waarde = chip.getAttribute('data-tw-value');
+              Array.prototype.forEach.call(inputs(), function (input) {
+                if (input.name === PREFIX + key && input.value === waarde) input.checked = false;
+              });
+              pasToe();
+              return;
+            }
+            if (e.target.closest('.tw-colfilters__clear')) {
+              Array.prototype.forEach.call(inputs(), function (input) { input.checked = false; });
+              pasToe();
+            }
+          });
+        }
+        pasToe();
+      });
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { initFilters(document); });
+    } else {
+      initFilters(document);
+    }
+    document.addEventListener('shopify:section:load', function (e) { initFilters(e.target); });
+  })();
+{% endjavascript %}
+
 {% schema %}
 {
   "name": "t:sections.main_collection.name",
@@ -440,6 +1200,21 @@
     { "type": "range", "id": "products_per_page", "label": "t:global.faceting.products_per_page", "min": 8, "max": 50, "step": 1, "default": 36 },
     { "type": "range", "id": "products_per_row_mobile", "label": "t:global.product_list.products_per_row_mobile", "min": 1, "max": 3, "default": 1 },
     { "type": "range", "id": "products_per_row_desktop", "label": "t:global.product_list.products_per_row_desktop", "min": 1, "max": 5, "default": 4 },
+
+    { "type": "header", "content": "Productkaart" },
+    { "type": "checkbox", "id": "techweise_cards", "label": "Nieuwe productkaart gebruiken", "info": "Vervangt de bestaande kaart door de nieuwe kaartopmaak. Uit = huidige kaart met quick-add en voordelen-uitklap.", "default": false },
+    { "type": "checkbox", "id": "techweise_badge_procent", "label": "Kortingslabel als percentage", "info": "Toont bijvoorbeeld -25% op de kaart in plaats van het bespaarde bedrag. Werkt alleen met de nieuwe productkaart.", "default": false },
+    { "type": "text", "id": "techweise_sale_label", "label": "Actienaam op de kaartlabels", "info": "Vervangt de tekst van het Sale-label op de kaarten, bijvoorbeeld door de campagnenaam. Leeg = Sale." },
+    { "type": "checkbox", "id": "show_card_rating", "label": "Beoordeling op de kaart tonen", "default": true },
+    { "type": "range", "id": "default_rating", "label": "Terugval-beoordeling", "info": "Gebruikt zolang een product nog geen Loox-reviews heeft.", "min": 0, "max": 5, "step": 0.1, "default": 4.6 },
+
+
+    { "type": "checkbox", "id": "techweise_seo_tekst", "label": "Uitgebreide omschrijving onder de producten tonen", "info": "Toont de omschrijving van de collectie onder het productoverzicht, met opmaak voor tussenkopjes. Staat er bij Korte omschrijving dezelfde tekst, of is dat veld leeg, dan verschijnt hij niet dubbel.", "default": false },
+
+    { "type": "header", "content": "Keuzehulp-tegel" },
+    { "type": "url", "id": "quiz_url", "label": "Link", "info": "Leeg laten om de tegel te verbergen." },
+    { "type": "textarea", "id": "quiz_title", "label": "Titel", "default": "De perfecte stoomreiniger\nvoor jouw huis vinden?" },
+    { "type": "text", "id": "quiz_link_label", "label": "Linktekst", "default": "Doe de quiz" },
 
     { "type": "header", "content": "Quick-add" },
     { "type": "text", "id": "quick_add_label", "label": "Verborgen label (screen readers)", "default": "Toevoegen aan winkelmand" },
@@ -460,6 +1235,8 @@
     ], "default": "drawer" },
     { "type": "checkbox", "id": "show_sort_by", "label": "t:global.faceting.show_sort_by", "default": true },
     { "type": "checkbox", "id": "show_filters", "label": "t:global.faceting.show_filters", "default": true },
+    { "type": "checkbox", "id": "techweise_toon_aantal", "label": "Aantal producten boven het raster tonen", "default": false },
+    { "type": "paragraph", "content": "Per collectie: het collectieveld Filters vult het filterpaneel met specificaties uit de vergelijker in plaats van de filters van de app; Sorteerlijst verbergen en Filterknop verbergen zetten de sorteerlijst of de hele knop op die collectie uit. Show filters en Show sort by hierboven gelden voor alle collecties." },
     { "type": "checkbox", "id": "show_filter_group_name", "label": "t:global.faceting.show_group_name", "default": false },
     { "type": "checkbox", "id": "show_filter_values_count", "label": "t:global.faceting.show_filter_values_count", "default": true },
     { "type": "checkbox", "id": "open_filters_by_default", "label": "t:global.faceting.open_filters_by_default", "default": false },
@@ -484,6 +1261,42 @@
         { "type": "color", "id": "bg", "label": "Achtergrondkleur", "default": "#E6F0D0" },
         { "type": "range", "id": "size", "label": "Tekstgrootte (px)", "min": 10, "max": 28, "step": 1, "default": 12 },
         { "type": "range", "id": "radius", "label": "Border radius (px)", "min": 0, "max": 28, "step": 1, "default": 12 }
+      ]
+    },
+    {
+      "type": "techweise_promo",
+      "name": "Promotegel",
+      "settings": [
+        { "type": "paragraph", "content": "Tegel tussen de productkaarten in het raster, bijvoorbeeld een foto, klantreview of belofte. Werkt alleen met de nieuwe productkaart." },
+        { "type": "range", "id": "positie", "label": "Na hoeveel producten", "min": 1, "max": 24, "step": 1, "default": 3 },
+        {
+          "type": "select",
+          "id": "stijl",
+          "label": "Stijl",
+          "options": [
+            { "value": "foto", "label": "Foto met kop" },
+            { "value": "review", "label": "Klantreview" },
+            { "value": "tekst", "label": "Tekst op donkerblauw" }
+          ],
+          "default": "foto"
+        },
+        {
+          "type": "select",
+          "id": "breedte",
+          "label": "Breedte",
+          "options": [
+            { "value": "1", "label": "Eén kolom" },
+            { "value": "2", "label": "Twee kolommen" }
+          ],
+          "default": "1"
+        },
+        { "type": "image_picker", "id": "beeld", "label": "Afbeelding" },
+        { "type": "text", "id": "beeld_asset", "label": "Afbeelding uit de theme-assets", "info": "Alleen gebruikt zolang er geen afbeelding is gekozen." },
+        { "type": "text", "id": "kop", "label": "Kop" },
+        { "type": "textarea", "id": "tekst", "label": "Tekst" },
+        { "type": "text", "id": "naam", "label": "Naam", "info": "Alleen zichtbaar bij de stijl Klantreview." },
+        { "type": "url", "id": "link", "label": "Link" },
+        { "type": "text", "id": "link_label", "label": "Linktekst" }
       ]
     }
   ]

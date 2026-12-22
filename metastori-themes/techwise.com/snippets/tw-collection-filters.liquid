@@ -1,0 +1,128 @@
+{%- doc -%}
+  Inhoud van het filterpaneel op een collectiepagina: per specificatie uit het
+  collectieveld "Filters" een uitklapgroep met een vinkje per unieke waarde van
+  de producten in de collectie (compare-metafields). Volgorde: waarden die met
+  een getal beginnen oplopend op dat getal (komma als decimaalteken; een
+  voorloopteken zoals ± telt niet mee), daarna de
+  tekstwaarden alfabetisch (Ja voor Nee, Onbeperkt achteraan). Een groep met
+  maar één waarde filtert niets en blijft weg. Het formulier staat in de drawer
+  van het theme; het gedrag (OF binnen een groep, EN tussen groepen, cellen
+  verbergen, actieve chips) zit in het javascript-blok van main-collection.
+
+  @param {object} collection - de collectie waarvan de producten de waarden leveren
+  @param {string} keys - compare-sleutels, gescheiden door |
+  @param {string} labels - groepslabels in dezelfde volgorde, gescheiden door |
+  @param {string} [units] - eenheden in dezelfde volgorde, gescheiden door |
+  @param {string} form_id - id van het formulier, ook voor de knoppen in de drawer-footer
+  @param {boolean} [open_groups] - groepen open bij het openen van het paneel
+  @param {boolean} [show_sort_by] - de sorteerlijst van het theme bovenaan het paneel (radio's, name sort_by)
+{%- enddoc -%}
+
+{%- liquid
+  assign key_lijst = keys | split: '|'
+  assign label_lijst = labels | split: '|'
+  assign unit_lijst = units | split: '|'
+  assign wis_label = 'collection.faceting.clear_filters' | t
+-%}
+
+{%- capture groepen -%}
+  {%- for key in key_lijst -%}
+    {%- liquid
+      assign idx = forloop.index0
+      assign label = label_lijst[idx] | default: key
+      assign unit = unit_lijst[idx]
+      assign key_attr = key | handleize
+      assign naam = key_attr | prepend: 'tw-f-'
+      assign gezien = '|'
+      assign sorteer = ''
+
+      for product in collection.products limit: 50
+        assign waarde = product.metafields.compare[key].value | strip
+        if waarde == blank
+          continue
+        endif
+        assign needle = waarde | prepend: '|' | append: '|'
+        if gezien contains needle
+          continue
+        endif
+        assign gezien = gezien | append: waarde | append: '|'
+
+        assign eerste = waarde | remove: '±' | remove: '~' | strip | split: ' ' | first
+        assign eerste_teken = eerste | slice: 0, 1
+        if '0123456789' contains eerste_teken
+          assign getal = eerste | replace: ',', '.' | times: 1000 | round
+          comment
+            Tijden met verschillende eenheden op één schaal (seconden): anders
+            staat "±10 sec" achter "±8-10 min".
+          endcomment
+          assign waarde_down = waarde | downcase
+          if waarde_down contains 'min'
+            assign getal = getal | times: 60
+          elsif waarde_down contains 'uur'
+            assign getal = getal | times: 3600
+          endif
+          assign sleutel = getal | prepend: '000000000000' | slice: -12, 12 | prepend: '0'
+        else
+          assign sleutel = waarde | downcase | prepend: '1'
+        endif
+
+        if sorteer != ''
+          assign sorteer = sorteer | append: '~~'
+        endif
+        assign sorteer = sorteer | append: sleutel | append: '|' | append: waarde
+      endfor
+
+      assign opties = sorteer | split: '~~' | sort
+    -%}
+    {%- if opties.size > 1 -%}
+      {%- capture inhoud -%}
+        <div class="v-stack gap-2.5">
+          {%- for optie in opties -%}
+            {%- liquid
+              assign delen = optie | split: '|'
+              assign optie_waarde = delen[1]
+              assign optie_label = optie_waarde
+              if unit != blank
+                assign optie_label = optie_waarde | append: ' ' | append: unit
+              endif
+              assign optie_label = optie_label | escape
+              assign optie_id = key_attr | append: '-' | append: forloop.index
+            -%}
+            {%- render 'checkbox', label: optie_label, name: naam, value: optie_waarde, id_prefix: optie_id, form: form_id -%}
+          {%- endfor -%}
+        </div>
+      {%- endcapture -%}
+      {%- assign label_veilig = label | escape -%}
+      {%- render 'accordion', title: label_veilig, content: inhoud, subheading_title: true, open: open_groups -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- liquid
+  assign sort_huidig = collection.sort_by | default: collection.default_sort_by
+-%}
+{%- if show_sort_by -%}
+  {%- capture sorteer_inhoud -%}
+    <div class="v-stack gap-2">
+      {%- for sort_option in collection.sort_options -%}
+        {%- liquid
+          assign sort_id = 'sort-' | append: forloop.index
+          if sort_huidig == sort_option.value
+            assign sort_actief = true
+          else
+            assign sort_actief = false
+          endif
+        -%}
+        {%- render 'checkbox', type: 'radio', label: sort_option.name, name: 'sort_by', value: sort_option.value, checked: sort_actief, id_prefix: sort_id, form: form_id -%}
+      {%- endfor -%}
+    </div>
+  {%- endcapture -%}
+  {%- assign sorteer_titel = 'collection.faceting.sort_by' | t -%}
+{%- endif -%}
+
+<form id="{{ form_id }}" class="facets tw-colfilters" data-tw-colfilters data-tw-clear-label="{{ wis_label | escape }}" data-tw-sort-current="{{ sort_huidig | escape }}" action="{{ request.path }}" method="GET">
+  {%- if show_sort_by -%}
+    {%- render 'accordion', title: sorteer_titel, content: sorteer_inhoud, subheading_title: true -%}
+  {%- endif -%}
+  {{ groepen }}
+</form>

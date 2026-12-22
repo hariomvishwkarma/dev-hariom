@@ -7,12 +7,38 @@
   endif
 -%}
 
-<a class="collection-list__item @container/content-box snap-center color-scheme color-scheme--{{ color_scheme.id }}" href="{{ collection.url | default: '#' }}" {{ block.shopify_attributes }}>
+{%- liquid
+  comment
+    Techweise: niet elke tegel uit het ontwerp heeft een collectie in de winkel.
+    Een losse url voorkomt dat de kaart op `#` uitkomt.
+  endcomment
+  assign kaart_url = collection.url
+  if kaart_url == blank
+    assign kaart_url = block.settings.link
+  endif
+  if kaart_url == blank
+    assign kaart_url = routes.all_products_collection_url
+  endif
+-%}
+<a class="collection-list__item @container/content-box snap-center color-scheme color-scheme--{{ color_scheme.id }}" href="{% render 'tw-localize-url', url: kaart_url %}" {{ block.shopify_attributes }}>
   {%- capture image -%}
     {%- liquid
       assign collection_image = block.settings.image | default: collection.featured_image
 
-      if collection_image != blank
+      if collection_image == blank and block.settings.image_asset != blank
+        comment
+          Techweise: theme-asset in plaats van shop-media. Geen
+          `asset_url | image_tag` — dat crasht. Let op de volgorde: eerst
+          asset_url op de bestandsnaam, pas daarna de string opbouwen.
+        endcomment
+        assign asset_src = block.settings.image_asset | asset_url | append: '&width=640'
+        capture asset_img
+          echo '<img class="zoom-image group-hover:zoom" src="'
+          echo asset_src
+          echo '" alt="" loading="lazy" decoding="async">'
+        endcapture
+        echo asset_img
+      elsif collection_image != blank
         assign desktop_size = 100.0 | divided_by: section.settings.items_per_row | ceil
 
         if section.settings.stack_on_mobile
@@ -87,6 +113,18 @@
       "id": "image",
       "label": "t:global.image.image",
       "info": "t:blocks.collection_card.image_size_recommendation"
+    },
+    {
+      "type": "text",
+      "id": "image_asset",
+      "label": "Of een bestandsnaam uit de theme-assets",
+      "info": "Bijvoorbeeld tw-intent-row-badkamer.svg. Alleen gebruikt als er geen afbeelding of collectiebeeld is."
+    },
+    {
+      "type": "url",
+      "id": "link",
+      "label": "Of een losse link",
+      "info": "Gebruikt als er geen collectie gekozen is."
     },
     {
       "type": "inline_richtext",

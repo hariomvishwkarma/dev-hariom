@@ -1,15 +1,44 @@
 {% liquid
   assign desktop_image = section.settings.desktop_image
   assign mobile_image = section.settings.mobile_image
+  assign is_lcp = false
+  if template.name == 'index' and section.location == 'template' and section.index == 1
+    assign is_lcp = true
+  endif
+  assign img_loading = 'eager'
+  assign img_priority = 'auto'
+  if is_lcp
+    assign img_priority = 'high'
+  elsif section.index > 2
+    assign img_loading = 'lazy'
+    assign img_priority = 'low'
+  endif
 %}
 
-{% if template.name == 'index' %}
-    {% if mobile_image != blank %}
-        <link rel="preload" as="image" media="(max-width: 767px)" href="{{ mobile_image | image_url: width: 900 }}" fetchpriority="high" >
-    {% endif %}
-    {% if desktop_image != blank %}
-        <link rel="preload" as="image" href="{{ desktop_image | image_url: width: 1800 }}" imagesrcset=" {{ desktop_image | image_url: width: 420 }} 420w, {{ desktop_image | image_url: width: 768 }} 768w, {{ desktop_image | image_url: width: 1200 }} 1200w, {{ desktop_image | image_url: width: 1500 }} 1500w " imagesizes="100vw" fetchpriority="high" >
-    {% endif %}
+{%- comment -%}
+  Preload widths must match the img srcset. A mismatch makes the browser ignore the preload, so desktop LCP starts late.
+{%- endcomment -%}
+{% if is_lcp and mobile_image != blank %}
+  <link
+    rel="preload"
+    as="image"
+    media="(max-width: 767px)"
+    href="{{ mobile_image | image_url: width: 900 }}"
+    imagesrcset="{{ mobile_image | image_url: width: 400 }} 400w, {{ mobile_image | image_url: width: 600 }} 600w, {{ mobile_image | image_url: width: 900 }} 900w"
+    imagesizes="100vw"
+    fetchpriority="high"
+  >
+{% endif %}
+{% if is_lcp and desktop_image != blank %}
+  <link
+    rel="preload"
+    as="image"
+    {% if mobile_image != blank %}media="(min-width: 768px)"{% endif %}
+    href="{{ desktop_image | image_url: width: 1920 }}"
+    imagesrcset="{{ desktop_image | image_url: width: 800 }} 800w, {{ desktop_image | image_url: width: 1200 }} 1200w, {{ desktop_image | image_url: width: 1920 }} 1920w, {{ desktop_image | image_url: width: 2560 }} 2560w"
+    imagesizes="100vw"
+    fetchpriority="high"
+  >
 {% endif %}
 
 <section class="rt-image-banner rt-image-banner--{{ section.id }}">
@@ -40,8 +69,8 @@
             class: 'rt-image-banner__image',
             widths: '800,1200,1920,2560',
             sizes: '100vw',
-            loading: 'eager',
-            fetchpriority: 'high',
+            loading: img_loading,
+            fetchpriority: img_priority,
             preload: false,
             alt: desktop_image.alt | escape
         }}

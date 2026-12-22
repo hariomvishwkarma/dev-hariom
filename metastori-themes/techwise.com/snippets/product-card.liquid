@@ -1,8 +1,6 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-PRODUCT CARD COMPONENT
-----------------------------------------------------------------------------------------------------------------------
-
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- doc -%}
 This component is used in collection and featured collection to render a single product as a card.
 
 A card can be highlighted (takes bigger space in listing) by creating a metafield definition with the key
@@ -14,27 +12,27 @@ using the least amount of code possible. We however had to do some deep nesting 
 the conditions. If you have to modify extensively this code, we would eventually recommend to first simplify the structure
 based on your desired layout (and remove most of the settings associated), and then do your customizations on top of it.
 
-********************************************
-Supported variables
-********************************************
-
-* product: the product to render
-* reveal: if set to true, the card will be revealed on scroll through animation
-* position: the position of the card in the list. If specified, the theme will eagerly load the first 3 cards images
-* color_scheme: the color scheme to use (if none is set, it defaults to the default card scheme)
-* section_color_scheme: the color scheme of the section, which is used to calculate if the card blends or not with the section
-* allow_highlight: if set to true, this card is allowed to be highlighted (shown bigger) if the "custom.highlight_card" metafield is set
-* show_badges: show or not the badges (default to true if nothing is set).
-* show_rating: show or not the rating. If nothing is set, the theme uses the default product card setting
-* show_vendor: show or not the vendor. If nothing is set, the theme uses the default product card setting
-* show_quick_buy: show or not the quick buy (which open a modal if the product contains more than 1 choice)
-* show_secondary_image: show or not the secondary media on hover. If nothing is set, the theme uses the default product card setting
-* show_swatches: show or not the swatches. The swatch type is inferred from setting, and will default to true if nothing is set.
-* force_no_border: if set to true, no border will be added around cards, even if the global setting ask to
-* sizes: the value of the sizes attribute (because it depends of the context, it should be calculated outside)
-* prefix_id: an optional prefix being used to prefix all the inputs. This is useful when we have to output multiple
-             product card on the same page, to avoid any ID conflicts.
-{%- endcomment -%}
+@param {object} product - the product to render
+@param {boolean} [reveal] - if set to true, the card will be revealed on scroll through animation
+@param {number} [position] - the position of the card in the list. If specified, the theme will eagerly load the first 3 cards images
+@param {object} [color_scheme] - the color scheme to use (if none is set, it defaults to the default card scheme)
+@param {object} [section_color_scheme] - the color scheme of the section, which is used to calculate if the card blends or not with the section
+@param {boolean} [allow_highlight] - if set to true, this card is allowed to be highlighted (shown bigger) if the "custom.highlight_card" metafield is set
+@param {boolean} [show_badges] - show or not the badges (default to true if nothing is set)
+@param {boolean} [show_rating] - show or not the rating. If nothing is set, the theme uses the default product card setting
+@param {boolean} [show_vendor] - show or not the vendor. If nothing is set, the theme uses the default product card setting
+@param {boolean} [show_quick_buy] - show or not the quick buy (which open a modal if the product contains more than 1 choice)
+@param {boolean} [show_description] - Techweise: korte omschrijving onder de titel 
+@param {boolean} [techweise_fab] - Techweise: quick buy als compacte pill met plus + tas 
+@param {boolean} [show_secondary_image] - show or not the secondary media on hover. If nothing is set, the theme uses the default product card setting
+@param {boolean} [show_swatches] - show or not the swatches. The swatch type is inferred from setting, and will default to true if nothing is set
+@param {boolean} [force_no_border] - if set to true, no border will be added around cards, even if the global setting ask to
+@param {string} [sizes] - the value of the sizes attribute (because it depends of the context, it should be calculated outside)
+@param {string} [prefix_id] - an optional prefix being used to prefix all the inputs. This is useful when we have to output multiple product card on the same page, to avoid any ID conflicts
+@param {string} [quick_buy_context]
+@param {object} [block]
+@param {object} [section]
+{%- enddoc -%}
 
 {%- liquid
   assign color_scheme = color_scheme | default: settings.product_card_color_scheme
@@ -128,7 +126,7 @@ Supported variables
   endif
 -%}
 
-<product-card class="{{ product_card_classes }} color-scheme color-scheme--{{ color_scheme.id }}" {% if reveal and settings.stagger_products %}reveal-on-scroll="true"{% endif %} handle="{{ product.handle | escape }}">
+<product-card class="{{ product_card_classes }}{% if techweise_fab %} tw-fabcard{% endif %} color-scheme color-scheme--{{ color_scheme.id }}" {% if reveal and settings.stagger_products %}reveal-on-scroll="true"{% endif %} handle="{{ product.handle | escape }}">
   {%- comment -%}
   --------------------------------------------------------------------------------------------------------------------
   PRODUCT MEDIA
@@ -137,10 +135,15 @@ Supported variables
 
   <div class="product-card__figure">
     {%- if show_badges and show_badges_along_info != true -%}
-      {%- render 'product-badges', 
+      {%- comment -%}
+        show_custom_badge staat uit: de eigen labels uit het productveld
+        "Productlabels" (custom.badges) renderen hieronder als pill in de
+        huisstijl, anders staan ze er dubbel in de kale theme-opmaak.
+      {%- endcomment -%}
+      {%- render 'product-badges',
         product: product,
         context: 'card',
-        show_custom_badge: true,
+        show_custom_badge: false,
         show_sold_out_badge: settings.product_card_show_sold_out_badge,
         show_discount_badge: false,
         direction: 'column', 
@@ -150,7 +153,116 @@ Supported variables
       -%}
     {%- endif -%}
     <div class="tw-badges {{ settings.product_card_badges_placement }}{% if settings.product_card_show_badges_vertically %} tw-badges--vertical{% endif %}">
-      {%- render 'product-saving-badge', product: product -%}
+      {%- comment -%}
+        In de compacte variant dezelfde labels als op de andere productkaarten:
+        een "Sale"-pill plus het bespaarde bedrag (feedback klant 21-08:
+        overal "Bespaar € X" in plaats van een percentage).
+      {%- endcomment -%}
+      {%- for tw_eigen_label in product.metafields.custom.badges.value -%}
+        <span class="tw-badge tw-badge--eigen" style="background: {{ tw_eigen_label.achtergrondkleur.value | default: settings.tw_badge_bg | default: '#E6F0D0' }}; color: {{ tw_eigen_label.tekstkleur.value | default: settings.tw_badge_text_color | default: '#1A1A1A' }};">{{ tw_eigen_label.naam.value | escape }}</span>
+      {%- endfor -%}
+      {%- if product.compare_at_price > product.price -%}
+        {%- liquid
+          assign tw_korting = product.compare_at_price | minus: product.price | money_without_trailing_zeros
+          unless tw_korting contains '€' or cart.currency.iso_code != 'EUR'
+            assign tw_korting = '€ ' | append: tw_korting
+          endunless
+          # Centrale actielabels (thema-instellingen "Actielabels") winnen
+          # tijdens een actie van de vaste teksten.
+          capture tw_actie_geldt
+            render 'tw-actie-check', product: product
+          endcapture
+          # Uitzondering (thema-instelling "Collecties zonder actielabels"):
+          # geen actie- of Black Month-label, terugval op standaard/sale/geen.
+          capture tw_uitz
+            render 'tw-label-uitzondering', product: product
+          endcapture
+          assign tw_uitz = tw_uitz | strip
+          assign tw_label_bm = tw_camp_bm
+          if tw_uitz != blank
+            assign tw_label_bm = false
+            assign tw_actie_geldt = '0'
+          endif
+          assign tw_sale_tekst = settings.tw_label_sale
+          if tw_label_bm and settings.tw_bm_sale_label != blank
+            assign tw_sale_tekst = settings.tw_bm_sale_label
+          endif
+          if tw_sale_tekst == blank
+            assign tw_sale_tekst = 'product.general.on_sale_badge' | t
+          endif
+          assign tw_toon_pct = settings.tw_label_procent_tonen
+          assign tw_toon_bespaar = settings.tw_label_bespaar_tonen
+          if tw_uitz == 'sale'
+            assign tw_toon_pct = false
+            assign tw_toon_bespaar = false
+          endif
+          if tw_actie_geldt == '1'
+            if settings.tw_actie_naam != blank
+              assign tw_sale_tekst = settings.tw_actie_naam
+            endif
+            assign tw_toon_pct = settings.tw_actie_procent
+            assign tw_toon_bespaar = settings.tw_actie_bespaar_tonen
+          endif
+          # Heeft het product een eigen label ("Nieuw"), dan blijven Sale en
+          # Bespaar weg: te veel labels op één kaart (feedback klant
+          # 04-09-2026). Tijdens een tijdelijke actie horen de actielabels
+          # er juist wél bij.
+          assign tw_toon_korting = true
+          if tw_uitz == 'geen'
+            assign tw_toon_korting = false
+          endif
+          if product.metafields.custom.badges.value.size > 0 and tw_actie_geldt != '1' and tw_label_bm != true
+            assign tw_toon_korting = false
+          endif
+          # Kleur van het Sale-, actie- en bespaarlabel uit de thema-instellingen.
+          # Alleen een kleur met dekking telt als gekozen: een leeg veld en de
+          # doorzichtige keuze geven allebei alpha 0. Een toets op leeg volstaat
+          # hier niet, want de doorzichtige keuze is een geldige kleur. Zonder
+          # keuze blijft er geen stijl staan en houdt het stylesheet het label
+          # zoals het was.
+          assign tw_sale_stijl = ''
+          assign tw_bespaar_stijl = ''
+          assign tw_sale_bg = settings.tw_label_bg
+          assign tw_sale_fg = settings.tw_label_tekst
+          if tw_actie_geldt == '1'
+            if settings.tw_actie_bg.alpha > 0
+              assign tw_sale_bg = settings.tw_actie_bg
+            endif
+            if settings.tw_actie_tekst.alpha > 0
+              assign tw_sale_fg = settings.tw_actie_tekst
+            endif
+          endif
+          if tw_sale_bg.alpha > 0
+            assign tw_sale_stijl = tw_sale_stijl | append: 'background:' | append: tw_sale_bg | append: ';'
+          endif
+          if tw_sale_fg.alpha > 0
+            assign tw_sale_stijl = tw_sale_stijl | append: 'color:' | append: tw_sale_fg | append: ';'
+          endif
+          if settings.tw_label_bespaar_bg.alpha > 0
+            assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'background:' | append: settings.tw_label_bespaar_bg | append: ';'
+          endif
+          if settings.tw_label_bespaar_tekst.alpha > 0
+            assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'color:' | append: settings.tw_label_bespaar_tekst | append: ';'
+          endif
+
+          assign tw_bespaar_tekst = ''
+          if tw_toon_pct
+            assign tw_pct_delta = product.compare_at_price | minus: product.price | times: 100.0
+            assign tw_pct = tw_pct_delta | divided_by: product.compare_at_price | round
+            if tw_pct > 0
+              assign tw_bespaar_tekst = '-' | append: tw_pct | append: '%'
+            endif
+          elsif tw_toon_bespaar
+            assign tw_bespaar_tekst = 'product.general.discount_badge_html' | t: savings: tw_korting
+          endif
+        -%}
+        {%- if tw_toon_korting -%}
+          {%- if tw_uitz != 'bespaar' -%}<span class="tw-badge tw-badge--sale"{% if tw_sale_stijl != blank %} style="{{ tw_sale_stijl }}"{% endif %}>{{ tw_sale_tekst | escape }}</span>{%- endif -%}
+          {%- if tw_bespaar_tekst != blank -%}
+            <span class="tw-badge tw-badge--dark"{% if tw_bespaar_stijl != blank %} style="{{ tw_bespaar_stijl }}"{% endif %}>{{ tw_bespaar_tekst | escape }}</span>
+          {%- endif -%}
+        {%- endif -%}
+      {%- endif -%}
       {%- for lb in blocks -%}
           {%- if lb.type != 'label' -%}{% continue %}{%- endif -%}
           {%- assign label_pos_str = lb.settings.position | default: '1' -%}
@@ -216,13 +328,19 @@ Supported variables
               <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
 
               {%- assign button_label = 'product.general.add_to_cart_button' | t -%}
-              {%- render 'button', content: button_label, type: 'submit', stretch: true, background: settings.default_color_scheme.settings.background, text_color: settings.default_color_scheme.settings.text_color, class: 'touch:hidden' -%}
+              {%- unless techweise_fab -%}
+                {%- render 'button', content: button_label, type: 'submit', stretch: true, background: settings.default_color_scheme.settings.background, text_color: settings.default_color_scheme.settings.text_color, class: 'touch:hidden' -%}
+              {%- endunless -%}
 
-              <button type="submit" class="block tap-area no-touch:hidden">
+              <button type="submit" class="block tap-area {% unless techweise_fab %}no-touch:hidden{% endunless %} {% if techweise_fab %}product-card__fab{% endif %}">
                 <span class="sr-only">{{ button_label }}</span>
 
                 <button-content>
-                  {%- render 'icon' with 'cart' -%}
+                  {%- if techweise_fab -%}
+                    {%- render 'tw-fab-icons' -%}
+                  {%- else -%}
+                    {%- render 'icon' with 'cart' -%}
+                  {%- endif -%}
                 </button-content>
               </button>
             {%- endform -%}
@@ -232,14 +350,20 @@ Supported variables
 
           {%- if show_product_size_selector == false -%}
             {%- assign button_label = 'product.general.choose_options' | t -%}
-            {%- render 'button', content: button_label, aria_controls: quick_buy_id, stretch: true, background: settings.default_color_scheme.settings.background, text_color: settings.default_color_scheme.settings.text_color, class: 'touch:hidden' -%}
+            {%- unless techweise_fab -%}
+              {%- render 'button', content: button_label, aria_controls: quick_buy_id, stretch: true, background: settings.default_color_scheme.settings.background, text_color: settings.default_color_scheme.settings.text_color, class: 'touch:hidden' -%}
+            {%- endunless -%}
           {%- endif -%}
 
-          <button type="button" aria-controls="{{ quick_buy_id }}" class="block tap-area no-touch:hidden">
+          <button type="button" aria-controls="{{ quick_buy_id }}" class="block tap-area {% unless techweise_fab %}no-touch:hidden{% endunless %} {% if techweise_fab %}product-card__fab{% endif %}">
             <span class="sr-only">{{ button_label }}</span>
 
             <button-content>
-              {%- render 'icon' with 'cart' -%}
+              {%- if techweise_fab -%}
+                {%- render 'tw-fab-icons' -%}
+              {%- else -%}
+                {%- render 'icon' with 'cart' -%}
+              {%- endif -%}
             </button-content>
           </button>
 
@@ -363,6 +487,22 @@ Supported variables
               <a href="{{ product.url }}" class="product-title {{ title_class }} {% if settings.product_card_title_max_lines > 0 %}line-clamp{% else %}{% if show_vendor == false %}trim-start{% endif %}{% endif %}" {% if settings.product_card_title_max_lines > 0 %}style="--line-clamp-count: {{ settings.product_card_title_max_lines }}"{% endif %}>
                 {{- product.title -}}
               </a>
+
+              {%- comment -%}
+                Techweise. Alleen als de aanroeper erom vraagt,
+                zodat elke andere plek die dit snippet gebruikt gelijk blijft.
+              {%- endcomment -%}
+              {%- if show_description -%}
+                {%- liquid
+                  assign kaart_omschrijving = product.metafields.custom.short_description
+                  if kaart_omschrijving == blank
+                    assign kaart_omschrijving = product.description | strip_html | truncate: 45
+                  endif
+                -%}
+                {%- if kaart_omschrijving != blank -%}
+                  <p class="product-card__description">{{ kaart_omschrijving }}</p>
+                {%- endif -%}
+              {%- endif -%}
             </div>
             
             {%- if show_rating and settings.product_card_info_horizontal_alignment == 'split' -%}

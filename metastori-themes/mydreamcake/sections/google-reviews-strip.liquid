@@ -1,0 +1,249 @@
+{%- comment -%}
+  Google reviews strip – Places API (New) via google-reviews-strip.js
+{%- endcomment -%}
+
+<script src="{{ 'google-reviews-strip.js' | asset_url }}" defer="defer"></script>
+
+{%- liquid
+  assign color_scheme = section.settings.color_scheme
+  assign bg_color = false
+
+  if color_scheme == '1'
+    assign bg_color = settings.color_scheme_1_bg
+  elsif color_scheme == '2'
+    assign bg_color = settings.color_scheme_2_bg
+  elsif color_scheme == '3'
+    assign bg_color = settings.color_scheme_3_bg
+  endif
+
+  if bg_color == settings.bg_color or bg_color == 'rgba(0,0,0,0)'
+    assign bg_color = false
+  endif
+
+  assign default_place_id = ''
+  assign first_place_id = ''
+  assign location_count = 0
+  for block in section.blocks
+    assign place_id = block.settings.place_id | strip
+    if place_id != blank
+      assign location_count = location_count | plus: 1
+      if first_place_id == blank
+        assign first_place_id = place_id
+      endif
+      if block.settings.default_location and default_place_id == blank
+        assign default_place_id = place_id
+      endif
+    endif
+  endfor
+  if default_place_id == blank
+    assign default_place_id = first_place_id
+  endif
+-%}
+
+<div class="google-reviews-strip section{% unless bg_color == false %} section--padded{% if section.settings.full_width %} section--full-width{% endif %}{% endunless %}{% unless color_scheme == 'default' %} color-scheme color-scheme--{{ color_scheme }}{% endunless %}" id="{{ section.id }}"{% if settings.animations_enabled != "disabled" and request.visual_preview_mode == false %} data-cc-animate{% endif %}>
+  <google-reviews-strip
+    class="container block"
+    data-api-key="{{ section.settings.api_key | strip | escape }}"
+    data-place-id="{{ default_place_id | escape }}"
+    data-max-reviews="{{ section.settings.max_reviews }}"
+    data-autoplay="{{ section.settings.autoplay }}"
+    data-autoplay-speed="{{ section.settings.autoplay_speed }}"
+    data-text-loading="Loading reviews…"
+    data-text-reviews="reviews"
+    data-text-rated="Rated [rating] out of 5"
+    data-text-empty="No reviews to show yet."
+    data-text-error="{{ section.settings.fallback_text | escape }}"
+    data-text-editor-error="Google reviews blocked: enable Billing on this API key’s Google Cloud project, then turn on Maps JavaScript API + Places API (New).">
+    <div class="reviews-layout">
+      <div class="reviews-left">
+        {%- if section.settings.title != blank -%}
+          <h2 class="reviews-title h4 mb-0">{{ section.settings.title | escape }}</h2>
+        {%- endif -%}
+
+        {%- if location_count > 1 -%}
+          <label class="visually-hidden" for="ReviewsLocation-{{ section.id }}">Store location</label>
+          <div class="select relative">
+            <select class="w-full input js-reviews-location" id="ReviewsLocation-{{ section.id }}">
+              {%- for block in section.blocks -%}
+                {%- assign place_id = block.settings.place_id | strip -%}
+                {%- if place_id != blank -%}
+                  <option value="{{ place_id | escape }}"{% if place_id == default_place_id %} selected{% endif %}>
+                    {{- block.settings.name | default: place_id | escape -}}
+                  </option>
+                {%- endif -%}
+              {%- endfor -%}
+            </select>
+          </div>
+        {%- endif -%}
+
+        <div class="reviews-summary js-reviews-summary" aria-live="polite"></div>
+
+        {%- if section.settings.button_label != blank and default_place_id != blank -%}
+          <a class="reviews-btn btn btn--primary w-full js-reviews-link" href="https://search.google.com/local/reviews?placeid={{ default_place_id | url_encode }}" target="_blank" rel="noopener">
+            {{- section.settings.button_label | escape -}}
+          </a>
+        {%- endif -%}
+
+        <p class="reviews-attribution mb-0">Reviews from Google</p>
+      </div>
+
+      <div class="reviews-right">
+        <div class="reviews-slider js-reviews-slider">
+          <button type="button" class="reviews-nav reviews-nav--prev js-reviews-prev" aria-label="{{ 'general.slider.previous' | t }}" hidden>
+            {% render 'icon-chevron-left' %}
+          </button>
+          <div class="reviews-track">
+            <div class="reviews-list js-reviews-list" role="list"></div>
+          </div>
+          <button type="button" class="reviews-nav reviews-nav--next js-reviews-next" aria-label="{{ 'general.slider.next' | t }}" hidden>
+            {% render 'icon-chevron-right' %}
+          </button>
+        </div>
+      </div>
+    </div>
+  </google-reviews-strip>
+
+  {%- if request.design_mode and location_count == 0 -%}
+    <div class="container">
+      <p class="reviews-editor-note mb-0">Add a "Store location" block with a Google Place ID to show reviews.</p>
+    </div>
+  {%- endif -%}
+</div>
+
+{% schema %}
+{
+  "name": "Google reviews strip",
+  "settings": [
+    {
+      "type": "text",
+      "id": "title",
+      "label": "Heading",
+      "default": "Google Reviews"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Button label",
+      "default": "VIEW ALL REVIEWS",
+      "info": "Opens the selected store's reviews on Google."
+    },
+    {
+      "type": "text",
+      "id": "fallback_text",
+      "label": "Text when reviews can't load",
+      "default": "See what our customers say about us on Google."
+    },
+    {
+      "type": "header",
+      "content": "Google Maps API"
+    },
+    {
+      "type": "text",
+      "id": "api_key",
+      "label": "Google Maps API key",
+      "info": "Browser key. Billing must be enabled on the Google Cloud project, plus Maps JavaScript API and Places API (New). Allow store domains as HTTP referrers."
+    },
+    {
+      "type": "header",
+      "content": "Reviews"
+    },
+    {
+      "type": "range",
+      "id": "max_reviews",
+      "label": "Reviews to show",
+      "min": 1,
+      "max": 5,
+      "step": 1,
+      "default": 5,
+      "info": "Google returns up to 5 reviews per location."
+    },
+    {
+      "type": "checkbox",
+      "id": "autoplay",
+      "label": "Auto-rotate reviews",
+      "default": true
+    },
+    {
+      "type": "range",
+      "id": "autoplay_speed",
+      "label": "Change reviews every",
+      "min": 3,
+      "max": 9,
+      "step": 1,
+      "unit": "s",
+      "default": 5
+    },
+    {
+      "type": "header",
+      "content": "Layout"
+    },
+    {
+      "type": "select",
+      "id": "color_scheme",
+      "label": "Color scheme",
+      "options": [
+        {
+          "value": "default",
+          "label": "Default"
+        },
+        {
+          "value": "1",
+          "label": "Scheme 1"
+        },
+        {
+          "value": "2",
+          "label": "Scheme 2"
+        },
+        {
+          "value": "3",
+          "label": "Scheme 3"
+        }
+      ],
+      "default": "1"
+    },
+    {
+      "type": "checkbox",
+      "id": "full_width",
+      "label": "Full width",
+      "default": true
+    }
+  ],
+  "blocks": [
+    {
+      "type": "location",
+      "name": "Store location",
+      "limit": 10,
+      "settings": [
+        {
+          "type": "text",
+          "id": "name",
+          "label": "Store name",
+          "default": "My Dream Cake"
+        },
+        {
+          "type": "text",
+          "id": "place_id",
+          "label": "Google Place ID",
+          "info": "Find it with Google's Place ID Finder, e.g. ChIJ…"
+        },
+        {
+          "type": "checkbox",
+          "id": "default_location",
+          "label": "Show this store first",
+          "default": false
+        }
+      ]
+    }
+  ],
+  "presets": [
+    {
+      "name": "Google reviews strip",
+      "blocks": [
+        {
+          "type": "location"
+        }
+      ]
+    }
+  ]
+}
+{% endschema %}

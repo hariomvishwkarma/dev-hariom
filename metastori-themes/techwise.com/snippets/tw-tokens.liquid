@@ -1,0 +1,462 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{% comment %}
+  Techweise merk-tokens uit het het ontwerp design-system.
+
+  Kleuren die een color-scheme vertegenwoordigen staan NIET hier — die horen in
+  config/settings_data.json (tw-page, tw-sand-light, tw-sand, tw-tech-blue,
+  tw-natural-blue). Hier staan alleen de accenten, de type-schaal en de radii
+  waar het theme geen tegenhanger voor heeft.
+
+  Gerenderd vanuit layout/theme.liquid, één keer per pagina.
+
+  Hieronder hangt ook de stylesheet van de ontwerp-productkaart. Die staat als
+  losse asset omdat meerdere secties hem gebruiken (collectiepagina, winkelwagen)
+  en een sectie-stylesheet dan dubbel zou laden.
+{% endcomment %}
+
+{{ 'tw-product-card.css' | asset_url | stylesheet_tag }}
+{{ 'tw-upsell-row.css' | asset_url | stylesheet_tag }}
+{%- if tw_camp_bm -%}
+  {%- comment -%}
+    Black Month-look (thema-instelling in de groep Actielabels): de gedeelde
+    stylesheet en het script voor de lichtgloed en de blacklight-knoppen.
+    Staat de schakelaar uit, dan laadt er niets en ziet de winkel er uit als
+    ervoor.
+  {%- endcomment -%}
+  {{ 'tw-black-month.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'tw-black-month.js' | asset_url }}" defer></script>
+  {%- comment -%}
+    Oude actiecollecties (thema-instelling "Oude actiecollecties doorsturen",
+    bijv. woonmaand) sturen tijdens de campagne door naar de dealpagina
+    (de link van het Black Month-menu-item), zodat via oude links, mails of
+    Google niets van de vorige actie meer te zien is. Meta-refresh in de
+    head: werkt zonder JavaScript en vóór de pagina zichtbaar wordt.
+  {%- endcomment -%}
+  {%- if request.page_type == 'collection' and settings.tw_bm_menu_url != blank and settings.tw_bm_oude_collecties != blank -%}
+    {%- assign tw_oude = settings.tw_bm_oude_collecties | downcase | replace: ' ', '' | split: ',' -%}
+    {%- if tw_oude contains collection.handle -%}
+      <meta http-equiv="refresh" content="0; url={{ settings.tw_bm_menu_url }}">
+    {%- endif -%}
+  {%- endif -%}
+{%- endif -%}
+{%- if tw_camp_tests -%}
+  {%- comment -%}
+    Black Month: de winnende A/B-tests (thema-instellingen, groep Actielabels,
+    kop "Black Month: winnende A/B-tests"). Eén stylesheet en één script voor
+    alle tests; welke onderdelen actief zijn volgt uit de losse schakelaars
+    (data-attributen op <html>, gezet door het inline script hieronder, zodat
+    CSS en JS er vóór DOM-ready op kunnen sturen).
+
+    De vlaggen __twOffer en __twModel zijn dezelfde die de Intelligems-varianten
+    van #11 en #59 zetten: staat zo'n variant per ongeluk nog aan (bijvoorbeeld
+    de 100%-kopie van #11), dan ziet die de vlag en doet niets, zodat de pop-up
+    niet dubbel verschijnt. Hoofdschakelaar uit = niets van dit alles laadt.
+  {%- endcomment -%}
+  {%- liquid
+    assign tw_bm_html_flags = ''
+    if settings.tw_bm_t59
+      assign tw_bm_html_flags = tw_bm_html_flags | append: ' t59'
+    endif
+    if settings.tw_bm_t11
+      assign tw_bm_html_flags = tw_bm_html_flags | append: ' t11'
+      comment
+        De Kaching-bundel gaat alleen weg op de producten waar #11 hem door de
+        pop-up verving (lijst in settings.tw_bm_t11_bundel_weg). Elders, zoals
+        op nieuwe producten (TS Refine, 1 nov 2026), blijft de bundel staan.
+      endcomment
+      if request.page_type == 'product'
+        assign tw_bm_t11_weg = settings.tw_bm_t11_bundel_weg | default: '' | replace: ' ', '' | split: ','
+        for tw_bm_t11_handle in tw_bm_t11_weg
+          comment
+            Ook op product-id: in andere talen is product.handle de vertaalde handle
+            en bleef de bundel daar naast de pop-up staan (11-11-2026).
+          endcomment
+          assign tw_bm_t11_product = all_products[tw_bm_t11_handle]
+          if tw_bm_t11_handle == product.handle or tw_bm_t11_product.id == product.id
+            assign tw_bm_html_flags = tw_bm_html_flags | append: ' t11-bundel-weg'
+            break
+          endif
+        endfor
+      endif
+    endif
+    if settings.tw_bm_t26
+      assign tw_bm_html_flags = tw_bm_html_flags | append: ' t26'
+    endif
+    if settings.tw_bm_t29
+      assign tw_bm_html_flags = tw_bm_html_flags | append: ' t29'
+    endif
+  -%}
+  <script>
+    document.documentElement.setAttribute('data-tw-bm', '{{ tw_bm_html_flags | strip }}');
+    {%- if settings.tw_bm_t11 %} window.__twOffer = true;{% endif %}
+    {%- if settings.tw_bm_t59 %} window.__twModel = true;{% endif %}
+    {%- if request.page_type == 'product' and product %} window.__twProductId = {{ product.id | json }};{% endif %}
+  </script>
+  {{ 'tw-bm-tests.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'tw-bm-tests.js' | asset_url }}" defer></script>
+{%- endif -%}
+<script src="{{ 'tw-kaart-toevoegen.js' | asset_url }}" defer></script>
+
+{% style %}
+  /*
+  Font:       Britti Sans
+  Foundry:    Nois — https://youworkforthem.com/designer/1360/nois
+  License:    https://www.youworkforthem.com/font-license
+  De WebFont(s) in dit blok moeten de YouWorkForThem WebFont-licentie volgen.
+  Alle andere partijen mogen deze WebFont(s) niet gebruiken zonder een
+  aangeschafte licentie. Deze regels moeten onveranderd en zichtbaar blijven.
+  */
+  @font-face {
+    font-family: 'Britti Sans';
+    src: url('{{ 'tw-britti-sans-regular.woff2' | asset_url }}') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  @font-face {
+    font-family: 'Britti Sans';
+    src: url('{{ 'tw-britti-sans-semibold.woff2' | asset_url }}') format('woff2');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  {%- comment -%}
+    De winkelnotatie laat het valutateken weg, dus zet de CSS er "€ " voor
+    (content: var(--tw-valuta-prefix, '€ ')). In een markt met een andere
+    valuta levert Shopify het teken zelf mee en moet het euroteken weg.
+  {%- endcomment -%}
+  {%- if cart.currency.iso_code != 'EUR' %}
+  :root { --tw-valuta-prefix: ''; }
+  {%- endif %}
+
+  :root {
+    /* Accenten zonder scheme-tegenhanger  */
+    --tw-sand-800: #a28868;
+    --tw-bird-blue: #0075d5;
+    --tw-natural-blue: #1d4260;
+    --tw-almost-black: #232728;
+    /* Figma brand/tech-grey: vlak achter het PDP-vinkje (ontwerp Remco, nov 2026). */
+    --tw-tech-grey: #efefef;
+    /* Standaardkleuren van een productlabel zonder eigen kleur (metaobject
+       Productlabel en thema-instelling leeg). */
+    --tw-label-bg: #e6f0d0;
+    --tw-label-text: #1a1a1a;
+    --tw-tech-blue: #183345;
+    --tw-tech-blue-alpha: #18334533;
+    /* Black Month (ontwerp okt 2026): het nachtblauw van de knoppen en de
+       navigatiebalk, en de lichtpaarse rand van de timer-vakjes. */
+    --tw-night: #061825;
+    --tw-bm-stroke: rgba(156, 161, 255, 0.4);
+
+    /* Tekst en randen  */
+    --tw-text-body: #141414;
+    --tw-text-headings: #121212;
+    --tw-text-muted: #707070;
+    --tw-text-inverse: #ffffff;
+    --tw-surface-inverse: #ffffff;
+    --tw-stroke-subtle: #c7c7c7;
+
+    /* Groen accent van de USP-strook op de collectiepagina (het ontwerp:
+       Brand/Grass/50 als vlak, het icoon zelf in #198022). */
+    --tw-grass-50: #ebfff2;
+    /* Success/50 uit het ontwerp: het lichte groen van het 14-dagenkader en
+       van positieve labels zoals de besparing op een staffelkaart. */
+    --tw-success-50: #e6f6e5;
+    --tw-grass-700: #198022;
+
+    /* Brand/Sand/50 en /100 als losse vlak- en randkleur. Er zijn schemes met
+       dezelfde waarden (tw-sand-light, tw-sand), maar een rand of een klein
+       vlak binnen een sectie kan geen eigen scheme dragen. */
+    --tw-sand-50: #f9f8f6;
+    --tw-sand-100: #efe9e3;
+
+    /* Scrim over hero-beeld  */
+    --tw-media-scrim: linear-gradient(180deg, rgba(0, 0, 0, 0) 12.6%, rgba(0, 0, 0, 0.4) 81.6%);
+
+    /* Volledige type-schaal 1-op-1 met de ontwerpvariabelen, opnieuw
+       uitgelezen 19-08-2026: de designer heeft de koppen verkleind
+       (h2 van 40 naar 32, h3 van 32/40 naar 28/32). De rest is ongewijzigd
+       gebleven. Lees deze waarden altijd uit het ontwerp zelf en niet uit een
+       losse sectie — een sectie kan een eigen maat hardcoden. */
+    --tw-h1: 56px;   --tw-h1-lh: 64px;
+    --tw-h2: 32px;   --tw-h2-lh: 48px;
+    --tw-h3: 28px;   --tw-h3-lh: 32px;
+    --tw-h4: 28px;   --tw-h4-lh: 28px;
+    --tw-h5: 24px;   --tw-h5-lh: 28px;
+    --tw-h6: 20px;   --tw-h6-lh: 28px;
+    --tw-body-lg: 20px;  --tw-body-lg-lh: 30px;
+    --tw-body-md: 16px;  --tw-body-md-lh: 20px;
+    --tw-body-sm: 14px;  --tw-body-sm-lh: 20px;
+    --tw-body-xs: 12px;  --tw-body-xs-lh: 20px;
+
+    /* Radii  */
+    --tw-radius-lg: 8px;
+    --tw-radius-round: 999px;
+
+    /* "Squircle" (feedback 31-08-2026): in het ontwerp gemeten als een kale
+       hoekradius in de verhouding 32 op 120 (geen corner smoothing, geen
+       superellipse) — gebruik gewoon border-radius in die verhouding, zoals
+       de expertfoto (32px op 120) en de USP-icoonvlakken (15px op 56). */
+
+    /* Contentbreedte uit het ontwerp-frame: 1440 breed, 80px marge -> 1280.
+       Sinds 10-08-2026 vast op 1280 op elk scherm (de gangbare
+       webshopnorm, klantkeuze): de eerdere meegroei tot 1760 boven de
+       ontwerpbreedte is vervallen, want ook op grote schermen oogde alles
+       daardoor te groot. Het oorspronkelijke argument voor de meegroei
+       (kaartenstroken liepen verder door dan de content) is sinds 05-08
+       ondervangen doordat de stroken op de contentlijn eindigen.
+
+       Geen 100vw gebruiken — dat telt de scrollbar mee en veroorzaakt
+       overflow. En géén `100%` in --tw-content-width: die resolvet tegen
+       de ouder van het element dat de variabele gebruikt — binnen een
+       container die de gutter al heeft afgetrokken rekent zo'n formule
+       zich stuk. Elk gebruik is een `max-width` naast `width: 100%`, dus
+       het minimum ontstaat vanzelf. */
+    --tw-content-width: 1280px;
+    --tw-gutter: max(80px, calc((100% - var(--tw-content-width)) / 2));
+
+    /* Typografie: Britti Sans (licentie ontvangen 03-09-2026), met de
+       theme-font als terugval voor de tijd dat het lettertype nog laadt of
+       een gewicht ontbreekt. Secties verwijzen uitsluitend naar deze twee
+       variabelen, dus dit is de enige plek die ooit hoefde te wijzigen. */
+    --tw-font-heading: 'Britti Sans', var(--heading-font-family);
+    --tw-font-body: 'Britti Sans', var(--text-font-family);
+  }
+
+  /* theme.liquid zet de templatenaam óók als class op <body>
+     (`{{ template | handleize }}`), en theme.css stijlt `.collection` en
+     `.product` als sectie-wrapper. De body matcht die selectors dus mee en erft
+     hun padding en grid-layout. Op een collectie zonder eigen template gaf dat
+     64px bodempadding onder de footer — wit, omdat `--page-background` nergens
+     gedefinieerd is en `body { background: rgb(var(--page-background)) }`
+     daardoor ongeldig is; je kijkt dan tegen het browser-canvas aan.
+     `body.x` (0,1,1) wint van `.x` (0,1,0), ongeacht de laadvolgorde. */
+  body.collection {
+    padding-block-end: 0;
+  }
+
+  body.product {
+    display: block;
+    padding-block-end: 0;
+  }
+
+  /* GEEN donkere canvaskleur op de body zetten: de afgeronde bovenhoeken van
+     tw-rounded-top en de hero-/collectiekappen kijken in hun hoekuitsparing
+     door de sectiestack heen naar het canvas, en elke subpixel-naad tussen
+     secties toont het canvas als dunne streep. Met een donker canvas werden
+     al die hoeken en naden zwart zichtbaar (gemeld 05-08-2026). Het canvas
+     blijft dus wit; kieren worden per naad gedicht met een 1px-overlap. */
+
+  /* De twini-chatbot rendert als app-block ná de footer een lege wrapper van
+     1px hoog (inline-strut), waardoor het document 1px langer is dan de
+     footer en er een wit strookje onder verscheen. De pill zelf is fixed en
+     blijft gewoon werken; alleen de flow-hoogte gaat naar 0. */
+  .shopify-block:has(twini-chatbot) {
+    height: 0;
+    line-height: 0;
+    /* Clipt de 1px-strut van de binnenste app-div; de pill zelf is fixed en
+       ontsnapt aan overflow van een gewone ancestor. */
+    overflow: clip;
+  }
+
+  twini-chatbot {
+    display: block;
+    height: 0;
+  }
+
+  /* De pijlen van de Loox video slider zijn buttons met position: absolute
+     en z-index: 50 in containers zonder eigen stacking context — daarmee
+     stonden ze op paginaniveau exact gelijk aan de sticky bestelbalk (ook
+     50), en won de app-sectie op DOM-volgorde: pijlen dwars over de balk.
+     isolation kapselt de interne z-indexen van de widget in; binnen de
+     slider blijven de pijlen gewoon boven de tegels werken. */
+  loox-video-slider-widget {
+    isolation: isolate;
+  }
+
+  @media screen and (max-width: 999px) {
+    :root {
+      --tw-gutter: 20px;
+      /* Mobiele kopmaten 1-op-1 met de mobiele modus van de
+         ontwerpvariabelen (uitgelezen 19-08-2026 op het mobiele frame; de
+         waarden in een ontwerpcontext zijn altijd die van dát frame).
+         Hiermee vervalt de zelfgekozen schaal van eerder die dag, die op
+         eigen metingen bij vergelijkbare winkels leunde. */
+      --tw-h1: 40px;  --tw-h1-lh: 56px;
+      --tw-h2: 24px;  --tw-h2-lh: 32px;
+      --tw-h3: 20px;  --tw-h3-lh: 24px;
+      --tw-h4: 24px;  --tw-h4-lh: 20px;
+      --tw-h5: 24px;  --tw-h5-lh: 24px;
+      --tw-h6: 20px;  --tw-h6-lh: 20px;
+      --tw-body-lg: 20px;  --tw-body-lg-lh: 28px;
+    }
+  }
+
+  /* == Compacte schaal, per-sectie (10-08-2026) ==
+     Klantfeedback: alles oogde te groot; referentie is de dichtheid van de
+     helloklean-productpagina. De tokens hierboven dragen de schaal; dit
+     blok dekt de maten die niet aan tokens hangen. Eerst als proef alleen
+     op de producttemplates, sinds 10-08 sitebreed. Oorspronkelijke waarden
+     zijn de theme-defaults van Stretch 2.1. De body-prefix is nodig
+     om bij gelijke selectors van de sectie-stylesheets te winnen; die
+     laden na dit bestand. Het koopformulier is bewust ongemoeid. */
+  body .tw-statfig .prose :is(h1, .h1) {
+    font-size: 80px;
+  }
+
+  body .tw-videorow .multicolumn-media__heading {
+    margin-block-end: 24px;
+    font-size: 28px;
+    line-height: 34px;
+  }
+
+  /* Sectieritme: 80 wordt 48, 40/80 wordt 32/48, 120 wordt 72. De
+     video-rij zet zijn paddings inline vanuit section-settings met een
+     section-id-scope; daar wint alleen !important van. */
+  body .tw-videorow.multicolumn-media {
+    padding-block: 48px !important;
+  }
+
+  body .tw-compare { padding: 48px 0; }
+  body .tw-versus { padding: 48px 0; }
+  body .tw-quotes { padding-block: 32px 48px; }
+  body .tw-presslogos { padding-block: 32px 48px; }
+  body .section-split.tw-faq--product { padding-block: 48px 32px; }
+  body .tw-prodinfo .container { padding-block: 32px 48px; }
+  body .tw-statfig .content-box { padding-block: 48px 72px; }
+  body .tw-footerfig .container { padding-block: 72px 48px; }
+
+  /* Secundaire CTA-knoppen van 68 naar 56; de bestelknop blijft staan. */
+  body .tw-compare__button { height: 48px; }
+
+  /* De producttitel hangt aan de h4-token maar stond al op de goede maat;
+     expliciet vastgezet op zijn oorspronkelijke 32/32 (mobiel 24/30). */
+  body .product-info .product-title {
+    font-size: 28px;
+    line-height: 32px;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* Secties die hun mobiele kop hard boven de tokenschaal zetten (40/48
+       in het ontwerp) schalen evenredig mee: sectiekoppen naar 30/36, de
+       hero en de slotbanner naar 32/38. Bij de brede banner moet
+       !important mee, want de sectie zet het daar zelf ook tegen de clamp
+       in fonts.css. */
+    body .slideshow.tw-wideslides .prose :is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6) {
+      font-size: 26px !important;
+      line-height: 32px !important;
+    }
+
+    /* Alleen nog PDP-secties (die ronde staat on hold); de homepage-koppen
+       volgen sinds de designer-refresh (11-08) weer de mobiele tokenschaal
+       van 40/48 hierboven. */
+    body .tw-upsell__heading,
+    body .tw-compare__heading {
+      font-size: 26px;
+      line-height: 32px;
+    }
+
+    body .tw-videorow .multicolumn-media__heading {
+      font-size: 24px;
+      line-height: 30px;
+    }
+
+    body .tw-calc__num {
+      font-size: 28px;
+      line-height: 34px;
+    }
+
+    body .tw-statfig .prose :is(h1, .h1) {
+      font-size: 64px;
+    }
+
+    body .tw-testimonials__inner {
+      padding-block: 48px;
+    }
+
+    /* "Gezien bij" op de ontwerpmaat: sectie 200 hoog met 40 lucht boven de
+       kop en 40 onder de logobalk. Stond kort op 24 na een melding over lege
+       ruimte, maar die ruimte zat in de sectie erboven. Wint op volgorde van
+       de 32/48-basisregel; logo-list zet in zijn eigen mobiele blok dezelfde
+       waarde. */
+    body .tw-presslogos {
+      padding-block: 40px;
+    }
+
+    body .product-info .product-title {
+      font-size: 22px;
+      line-height: 28px;
+    }
+  }
+
+
+  /* Alleen desktop: op mobiel heeft de mosaic een eigen tweekoloms
+     layout waarvoor de full-bleed-padding juist de insprong is; zonder die
+     padding staken de tegels 62px buiten het scherm. */
+  @media screen and (min-width: 1000px) {
+    /* == Compacte contentsecties (klantverzoek 10-08-2026,
+       tweede ronde; de eerste ronde was op verzoek teruggedraaid en is nu
+       inclusief de contentlijn-breedte terug). Alleen op de tweede
+       producttemplate; de sectie-ids matchen op suffix vanwege de
+       template-prefix in de DOM-id. De mosaic-rijen hebben !important nodig
+       omdat de sectie zijn grid met een ID-selector zet. */
+    body.product-1-diek-template [id$="__tw2_kop_gebruik"] .section-spacing {
+      padding-block: 48px 20px;
+    }
+
+    body.product-1-diek-template [id$="__tw2_mosaic"] .mosaic-tiles__outer {
+      max-width: var(--tw-content-width);
+      margin-inline: auto;
+      /* !important om dezelfde reden als de rijen: de sectie zet zijn
+         full-bleed-padding met een ID-selector. */
+      padding-inline: 0 !important;
+    }
+
+    body.product-1-diek-template [id$="__tw2_mosaic"] .mosaic-tiles__grid {
+      grid-template-rows: repeat(3, 220px) !important;
+    }
+
+    body.product-1-diek-template [id$="__tw2_mosaic"] .mosaic-tiles__box,
+    body.product-1-diek-template [id$="__tw2_mosaic"] .mosaic-tiles__media {
+      height: 100%;
+      object-fit: cover;
+    }
+
+    body.product-1-diek-template [id$="__tw2_beforeafter"] .section-spacing {
+      padding-block: 48px;
+    }
+
+    body.product-1-diek-template [id$="__tw2_beforeafter"] .section-stack :is(h1, h2, h3, .h1, .h2, .h3) {
+      font-size: 32px;
+      line-height: 40px;
+    }
+
+    body.product-1-diek-template [id$="__tw2_beforeafter"] .before-after {
+      max-height: 560px;
+      overflow: hidden;
+    }
+
+    body.product-1-diek-template [id$="__tw2_beforeafter"] .before-after img {
+      height: 100%;
+      max-height: 560px;
+      object-fit: cover;
+    }
+  }
+
+{% endstyle %}
+
+{%- comment -%}
+  Live Trustpilot-bedrijfsscore (25-08-2026): één script voor elke sterrenrij
+  met [data-tw-live-rating] (navbar, hero, testimonials-regel, reviewkaartje)
+  en elk aantal met [data-tw-live-count]. De ster-assets gaan als globale
+  variabele mee omdat het script zelf geen Liquid kent.
+{%- endcomment -%}
+<script>window.twTpAssets = { full: {{ 'tw-star-full.svg' | asset_url | json }}, empty: {{ 'tw-star-empty.svg' | asset_url | json }}, halfBg: {{ 'tw-star-half-bg.svg' | asset_url | json }}, halfFg: {{ 'tw-star-half-fg.svg' | asset_url | json }} };</script>
+<script src="{{ 'tw-trustpilot-live.js' | asset_url }}" defer></script>
+{%- comment -%}Sjabloon voor het voorgelezen sterrenlabel dat de scripts zetten, in de winkeltaal.{%- endcomment -%}
+<meta name="tw-stars-label" content="{{ 'techweise.stars_of_five' | t: rating: '__RATING__' | escape }}">

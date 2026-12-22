@@ -1,0 +1,92 @@
+{{ 'rr-product-redesign.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'video-play.js' | asset_url }}" defer="defer"></script>
+{%- liquid
+  assign items = product.metafields.custom.rr_content_blocks.value | default: product.metafields.custom.rr_content_blocks
+-%}
+{% if items != blank %}
+  {%- liquid
+    assign heading = section.settings.heading
+    assign p_heading = product.metafields.custom.rr_content_heading.value | default: product.metafields.custom.rr_content_heading
+    if p_heading != blank
+      assign heading = p_heading
+    endif
+  -%}
+  <section class="rr-section rr-content-blocks" style="--rr-bg:{{ section.settings.bg }};--rr-text:{{ section.settings.text_color }};--rr-pt:{{ section.settings.padding_top }}px;--rr-pb:{{ section.settings.padding_bottom }}px;">
+    <div class="rr-section__inner">
+      {% if heading != blank %}
+        <header class="rr-section__header">
+          <h2 class="rr-section__title">{{ heading }}</h2>
+        </header>
+      {% endif %}
+      {%- liquid
+        assign pending = null
+      -%}
+      {% for item in items %}
+        {%- liquid
+          assign subheading = item.subheading.value | default: item.subheading
+          assign text = item.text
+          assign media_d = item.media_desktop.value | default: item.media_desktop
+          assign is_half = false
+          if item.half_width.value == true or item.half_width == true
+            assign is_half = true
+          endif
+
+          if subheading == blank and text == blank and media_d == blank
+            continue
+          endif
+        -%}
+        {% if is_half %}
+          {% if pending %}
+            {%- comment -%}
+              Two entries in a row, each marked half_width: they pair up into one row, each
+              keeping its own image + its own text underneath (not a shared caption) — the case
+              the client actually asked for.
+            {%- endcomment -%}
+            {%- liquid
+              assign pending_position = pending.position.value | default: pending.position | default: 'left'
+              assign item_position = item.position.value | default: item.position | default: 'left'
+            -%}
+            <div class="rr-content-block rr-content-block--pair">
+              <div class="rr-content-block__half rr-content-block__half--{{ pending_position }}">{% render 'rr-content-block-item', item: pending %}</div>
+              <div class="rr-content-block__half rr-content-block__half--{{ item_position }}">{% render 'rr-content-block-item', item: item %}</div>
+            </div>
+            {% assign pending = null %}
+          {% else %}
+            {% assign pending = item %}
+          {% endif %}
+        {% else %}
+          {% if pending %}
+            {% render 'rr-content-block-half-alone', item: pending %}
+            {% assign pending = null %}
+          {% endif %}
+          {%- liquid
+            assign position = item.position.value | default: item.position | default: 'left'
+          -%}
+          <div class="rr-content-block rr-content-block--{{ position }}">
+            {% render 'rr-content-block-item', item: item %}
+          </div>
+        {% endif %}
+      {% endfor %}
+      {% if pending %}
+        {% render 'rr-content-block-half-alone', item: pending %}
+      {% endif %}
+    </div>
+  </section>
+{% endif %}
+
+{% schema %}
+{
+  "name": "RR Content blocks",
+  "settings": [
+    {"type":"text","id":"heading","label":"Heading","info":"One heading for the whole section (H2). Overridden per product by custom.rr_content_heading when it's filled in. Leave blank to hide it."},
+    {"type":"paragraph","content":"Renders nothing until custom.rr_content_blocks has an entry filled in. Fields: subheading, text, desktop/mobile media, position (left/right/top/bottom/center), half_width (true/false). Two consecutive half_width:true entries pair into one row, each with its own image and text. An unpaired half stays half-width, leaving the other side of the row empty."},
+    {"type":"header","content":"Colors"},
+    {"type":"color","id":"bg","label":"Background","default":"#ffffff"},
+    {"type":"color","id":"text_color","label":"Text","default":"#0b0b0b"},
+    {"type":"range","id":"padding_top","label":"Padding top","min":0,"max":120,"step":4,"unit":"px","default":60},
+    {"type":"range","id":"padding_bottom","label":"Padding bottom","min":0,"max":120,"step":4,"unit":"px","default":60}
+  ],
+  "presets": [{"name":"RR Content blocks"}],
+  "disabled_on":{"groups":["header","footer"]}
+}
+{% endschema %}

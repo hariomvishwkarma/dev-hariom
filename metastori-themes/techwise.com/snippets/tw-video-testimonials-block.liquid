@@ -1,0 +1,475 @@
+{%- comment -%}
+  Video-testimonials als blok in de productkolom: een rij kleine thumbnails,
+  klik opent een modal met de video's (9:16, snap-swipe) en een glazen
+  productkaart onderin. Gevoed door het metaobject video_testimonial,
+  gefilterd op het huidige product — zelfde databron als tw-video-reels.
+
+  Native <dialog> met showModal(): geen theme-componenten nodig, backdrop en
+  focus-trap komen van de browser. Mp4-bron vóór HLS (Chrome-les), er speelt
+  nooit meer dan één video tegelijk, alles gedempt met loop (reels-idioom).
+
+  @param {object} product - Het huidige product.
+  @param {string} [heading] - Regel boven de thumbnails.
+{%- endcomment -%}
+
+{%- liquid
+  assign entries = shop.metaobjects.video_testimonial.values
+  assign eigen = ''
+  for entry in entries
+    for p in entry.products.value
+      if p.handle == product.handle
+        assign eigen = eigen | append: 'x'
+        break
+      endif
+    endfor
+  endfor
+-%}
+
+{%- if eigen != blank -%}
+  <div class="tw-vtd" data-tw-vtd>
+    {%- if heading != blank -%}
+      <span class="tw-vtd__heading">{{ heading }}</span>
+    {%- endif -%}
+
+    <div class="tw-vtd__toggles">
+      {%- liquid
+        assign index = 0
+      -%}
+      {%- for entry in entries -%}
+        {%- liquid
+          assign hoort = false
+          for p in entry.products.value
+            if p.handle == product.handle
+              assign hoort = true
+              break
+            endif
+          endfor
+        -%}
+        {%- if hoort -%}
+          {%- liquid
+            assign vid = entry.video.value
+            assign poster = entry.poster.value | default: vid.preview_image
+          -%}
+          <button type="button" class="tw-vtd__toggle" data-tw-vtd-open="{{ index }}"
+                  aria-label="Klantvideo {{ index | plus: 1 }} afspelen">
+            {%- if poster != blank -%}
+              <img class="tw-vtd__toggle-img" src="{{ poster | image_url: width: 288 }}"
+                   width="140" height="249" alt="" loading="lazy" decoding="async">
+            {%- endif -%}
+            <span class="tw-vtd__toggle-play" aria-hidden="true"></span>
+          </button>
+          {%- assign index = index | plus: 1 -%}
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+
+    <dialog class="tw-vtd__dialog" data-tw-vtd-dialog>
+      <button type="button" class="tw-vtd__close" data-tw-vtd-close aria-label="{{ 'general.accessibility.close' | t }}">&times;</button>
+      <div class="tw-vtd__track" data-tw-vtd-track>
+        {%- for entry in entries -%}
+          {%- liquid
+            assign hoort = false
+            for p in entry.products.value
+              if p.handle == product.handle
+                assign hoort = true
+                break
+              endif
+            endfor
+          -%}
+          {%- if hoort -%}
+            {%- liquid
+              assign vid = entry.video.value
+              assign poster = entry.poster.value | default: vid.preview_image
+            -%}
+            <figure class="tw-vtd__slide">
+              <video class="tw-vtd__video" preload="metadata" playsinline muted loop
+                     {% if poster != blank %}poster="{{ poster | image_url: width: 720 }}"{% endif %}>
+                {%- for bron in vid.sources -%}
+                  {%- if bron.mime_type == 'video/mp4' -%}<source src="{{ bron.url }}" type="video/mp4">{%- endif -%}
+                {%- endfor -%}
+                {%- for bron in vid.sources -%}
+                  {%- unless bron.mime_type == 'video/mp4' -%}<source src="{{ bron.url }}" type="{{ bron.mime_type }}">{%- endunless -%}
+                {%- endfor -%}
+              </video>
+              {%- if entry.quote.value != blank or entry.naam.value != blank -%}
+                <figcaption class="tw-vtd__caption">
+                  {%- assign avatar = entry.avatar.value -%}
+                  {%- if avatar != blank -%}
+                    <img class="tw-vtd__avatar" src="{{ avatar | image_url: width: 96, height: 96, crop: 'center' }}"
+                         width="32" height="32" alt="" loading="lazy" decoding="async">
+                  {%- endif -%}
+                  <span class="tw-vtd__caption-tekst">
+                    {%- if entry.quote.value != blank -%}<span class="tw-vtd__quote">&ldquo;{{ entry.quote.value }}&rdquo;</span>{%- endif -%}
+                    {%- if entry.naam.value != blank -%}<span class="tw-vtd__naam">{{ entry.naam.value }}</span>{%- endif -%}
+                  </span>
+                </figcaption>
+              {%- endif -%}
+
+              {%- comment -%}
+                Glazen productkaart per video: hij toont het apparaat dat in
+                déze video gebruikt wordt, niet het product van de pagina.
+                Staat de bezoeker al op die productpagina, dan is de kaart
+                geen link. Een lijst uit een metaveld is niet indexeerbaar en
+                kent geen `first`, dus het eerste item komt uit een lus.
+              {%- endcomment -%}
+              {%- liquid
+                assign video_product = blank
+                for p in entry.products.value
+                  assign video_product = p
+                  break
+                endfor
+              -%}
+              {%- if video_product != blank -%}
+                {%- assign is_deze_pagina = false -%}
+                {%- if video_product.handle == product.handle -%}
+                  {%- assign is_deze_pagina = true -%}
+                {%- endif -%}
+                {%- assign kaart_tag = 'a' -%}
+                {%- if is_deze_pagina -%}
+                  {%- assign kaart_tag = 'div' -%}
+                {%- endif -%}
+                <{{ kaart_tag }} class="tw-vtd__card{% unless is_deze_pagina %} tw-vtd__card--link{% endunless %}"
+                  {%- unless is_deze_pagina %} href="{{ video_product.url }}"{% endunless -%}>
+                  {%- if video_product.featured_image != blank -%}
+                    <img class="tw-vtd__card-img" src="{{ video_product.featured_image | image_url: width: 100 }}"
+                         width="50" height="50" alt="" loading="lazy" decoding="async">
+                  {%- endif -%}
+                  <span class="tw-vtd__card-info">
+                    <span class="tw-vtd__card-titel">{{ video_product.title }}</span>
+                    <span class="tw-vtd__card-prijs">
+                      {{ video_product.price | money }}
+                      {%- if video_product.compare_at_price > video_product.price -%}
+                        <s>{{ video_product.compare_at_price | money }}</s>
+                      {%- endif -%}
+                    </span>
+                  </span>
+                </{{ kaart_tag }}>
+              {%- endif -%}
+            </figure>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+
+    </dialog>
+  </div>
+
+  <script>
+    // Idempotent per pagina; ook na een section-reload in de editor.
+    (() => {
+      const init = () => {
+        document.querySelectorAll('[data-tw-vtd]').forEach((blok) => {
+          if (blok.dataset.twVtdInit) return;
+          blok.dataset.twVtdInit = '1';
+
+          const dialoog = blok.querySelector('[data-tw-vtd-dialog]');
+          const track = blok.querySelector('[data-tw-vtd-track]');
+          if (!dialoog || !track) return;
+          const slides = [...track.children];
+
+          const pauzeerAlles = () => track.querySelectorAll('video').forEach((v) => v.pause());
+          const speelZichtbare = () => {
+            const midden = track.scrollLeft + track.clientWidth / 2;
+            let dichtst = null;
+            let afstand = Infinity;
+            slides.forEach((slide) => {
+              const d = Math.abs(slide.offsetLeft + slide.offsetWidth / 2 - midden);
+              if (d < afstand) { afstand = d; dichtst = slide; }
+            });
+            slides.forEach((slide) => {
+              const video = slide.querySelector('video');
+              if (!video) return;
+              if (slide === dichtst) video.play().catch(() => {});
+              else video.pause();
+            });
+          };
+
+          blok.querySelectorAll('[data-tw-vtd-open]').forEach((knop) => {
+            knop.addEventListener('click', () => {
+              dialoog.showModal();
+              const doel = slides[parseInt(knop.dataset.twVtdOpen, 10)];
+              if (doel) track.scrollLeft = doel.offsetLeft - track.offsetLeft;
+              speelZichtbare();
+            });
+          });
+
+          let timer;
+          track.addEventListener('scroll', () => {
+            clearTimeout(timer);
+            timer = setTimeout(speelZichtbare, 120);
+          });
+
+          const sluit = () => { pauzeerAlles(); dialoog.close(); };
+          blok.querySelector('[data-tw-vtd-close]')?.addEventListener('click', sluit);
+          // Klik op de backdrop (buiten de inhoud) sluit ook.
+          dialoog.addEventListener('click', (e) => { if (e.target === dialoog) sluit(); });
+          dialoog.addEventListener('close', pauzeerAlles);
+        });
+      };
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+      else init();
+      document.addEventListener('shopify:section:load', init);
+    })();
+  </script>
+
+
+{%- endif -%}
+
+{% stylesheet %}
+  .tw-vtd {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tw-vtd__heading {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  /* Thumbnail-rij: element-radius 8, 1px zandrand, 3px lucht erbinnen. */
+  .tw-vtd__toggles {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tw-vtd__toggles::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tw-vtd__toggle {
+    position: relative;
+    flex: 0 0 auto;
+    padding: 3px;
+    border: 1px solid var(--tw-sand-100);
+    border-radius: 8px;
+    background: none;
+    cursor: pointer;
+    transition: border-color 0.2s ease;
+  }
+
+  .tw-vtd__toggle:hover {
+    border-color: var(--tw-almost-black);
+  }
+
+  .tw-vtd__toggle-img {
+    display: block;
+    width: 140px;
+    height: 249px;
+    border-radius: 6px;
+    object-fit: cover;
+  }
+
+  .tw-vtd__toggle-play {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .tw-vtd__toggle-play::after {
+    content: "";
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: 0;
+    height: 0;
+    border-block: 7px solid transparent;
+    border-inline-start: 11px solid var(--tw-almost-black);
+    transform: translate(-38%, -50%);
+  }
+
+  /* De modal: 9:16, mobiel als bottom-sheet. */
+  .tw-vtd__dialog {
+    width: min(362px, calc(100vw - 32px));
+    max-height: 85dvh;
+    padding: 16px;
+    border: 0;
+    border-radius: 16px;
+    background: #fff;
+  }
+
+  .tw-vtd__dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+  }
+
+  .tw-vtd__close {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 8px;
+    z-index: 2;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    font-size: 20px;
+    line-height: 1;
+    color: var(--tw-almost-black);
+    cursor: pointer;
+  }
+
+  .tw-vtd__track {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    border-radius: 12px;
+  }
+
+  .tw-vtd__track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tw-vtd__slide {
+    position: relative;
+    flex: 0 0 100%;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 12px;
+    background: var(--tw-almost-black);
+    scroll-snap-align: start;
+  }
+
+  .tw-vtd__video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 9 / 16;
+    max-height: calc(85dvh - 130px);
+    max-width: none;
+    object-fit: cover;
+  }
+
+  .tw-vtd__caption {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 48px 12px 84px;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.6) 100%);
+    pointer-events: none;
+  }
+
+  /* Klant-avatar: rond, dunne witte rand — naast de quote. */
+  .tw-vtd__avatar {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border: 1.5px solid rgba(255, 255, 255, 0.8);
+    border-radius: 999px;
+    object-fit: cover;
+  }
+
+  .tw-vtd__caption-tekst {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .tw-vtd__quote {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: 18px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .tw-vtd__naam {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  /* Glazen productkaart over de video — blur + wit-alpha, geen schaduw. */
+  .tw-vtd__card {
+    position: absolute;
+    inset-inline: 28px;
+    inset-block-end: 28px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.25);
+    backdrop-filter: blur(16px);
+    text-decoration: none;
+    color: inherit;
+  }
+
+  /* Alleen klikbaar wanneer de kaart naar een ándere productpagina wijst. */
+  .tw-vtd__card--link {
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+
+  .tw-vtd__card--link:hover {
+    background: rgba(255, 255, 255, 0.38);
+  }
+
+  .tw-vtd__card-img {
+    display: block;
+    width: 50px;
+    height: 50px;
+    border-radius: 8px;
+    background: #fff;
+    object-fit: contain;
+  }
+
+  .tw-vtd__card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .tw-vtd__card-titel {
+    overflow: hidden;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: #fff;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .tw-vtd__card-prijs {
+    display: flex;
+    gap: 6px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .tw-vtd__card-prijs s {
+    font-weight: 400;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  @media screen and (max-width: 999px) {
+    /* Bottom-sheet: onderaan vast, volle breedte, ronde bovenhoeken. */
+    .tw-vtd__dialog {
+      width: 100vw;
+      max-width: 100vw;
+      margin: auto 0 0;
+      border-radius: 16px 16px 0 0;
+    }
+  }
+{% endstylesheet %}

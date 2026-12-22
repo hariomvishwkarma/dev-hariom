@@ -1,0 +1,182 @@
+{%- comment -%}
+  Eén bron voor elke aftelklok van een tijdelijke actie.
+
+  Elke sectie met een actieklok rendert dit snippet en vraagt zijn eindtijd op
+  bij window.TechweiseActieTimer. Geen enkele sectie rekent nog zelf, dus de
+  balk bovenaan de site, de klok op een collectiepagina en het actiekader op een
+  productpagina tonen op hetzelfde moment dezelfde tijd.
+
+  Instellingen (Thema-instellingen, groep Actielabels, kopje Aftelklok):
+    settings.tw_actie_dagen   aantal dagen van de rollende cyclus
+    settings.tw_actie_start   startdatum: het rooster van blokken begint hier
+    settings.tw_actie_einde   vaste einddatum; gevuld wint die van de cyclus
+
+  API op window.TechweiseActieTimer:
+    getEindTijd()            epoch-ms van het eerstvolgende afloopmoment, of
+                             null zodra een vaste einddatum verstreken is
+    getDagen()               het ingestelde aantal dagen
+    getVastEinde()           epoch-ms van de vaste einddatum, of null
+    getNextCycleEndTime(d)   oude naam, blijft werken voor bestaande aanroepers;
+                             geeft de gedeelde eindtijd, en pas als er geen actie
+                             meer loopt de eigen cyclus met het meegegeven aantal
+                             dagen (die naam mag nooit null geven, want de oude
+                             aanroepers rekenen er direct mee)
+    pad(n)                   getal met twee cijfers
+
+  Twee dingen die dit snippet bewust zo doet:
+
+  1. De instellingen staan als data-attributen op een verborgen element en
+     worden bij élke aanroep opnieuw uit de DOM gelezen, niet in JS gecachet.
+     Een inline script draait namelijk niet opnieuw nadat de theme-editor een
+     sectie opnieuw heeft ingevoegd; de verse HTML staat er dan wél. Zo pikt
+     een wijziging in de editor meteen op zonder herladen.
+  2. Het script definieert het object alleen als het nog niet bestaat. Meerdere
+     secties op één pagina kunnen dit snippet dus gerust allemaal renderen.
+{%- endcomment -%}
+
+{%- liquid
+  assign tw_at_dagen = settings.tw_actie_dagen
+  if tw_at_dagen == blank or tw_at_dagen == 0
+    assign tw_at_dagen = 3
+  endif
+  assign tw_at_vast = settings.tw_actie_einde | default: '' | strip
+  assign tw_at_start = settings.tw_actie_start | default: '' | strip
+  # Een vaste einddatum van vóór de campagnestart hoort bij de vorige actie
+  # (bijv. Woonmaand t/m 31-10 23:59). Loopt de campagne, dan telt die niet
+  # meer mee; anders verdween de balk om 00:00 precies op het moment dat de
+  # Black Month-campagne begint. Een einddatum ná de campagnestart geldt wel.
+  if tw_at_vast != blank
+    capture tw_at_camp
+      render 'tw-campagne'
+    endcapture
+    if tw_at_camp contains 'bm'
+      assign tw_at_chk = tw_at_vast
+      if tw_at_chk.size <= 10
+        assign tw_at_chk = tw_at_chk | append: ' 23:59'
+      endif
+      assign tw_at_chk_s = tw_at_chk | date: '%s' | plus: 0
+      assign tw_at_camp_start_s = settings.tw_campagne_start | strip | date: '%s' | plus: 0
+      if tw_at_chk_s > 1000000000 and tw_at_camp_start_s > 1000000000 and tw_at_chk_s < tw_at_camp_start_s
+        assign tw_at_vast = ''
+      endif
+    endif
+  endif
+-%}
+
+<span
+  data-tw-actie-timer
+  data-dagen="{{ tw_at_dagen }}"
+  data-vast="{{ tw_at_vast | escape }}"
+  data-vast-absoluut="{% if tw_at_vast != blank %}{{ tw_at_vast | date: '%FT%T%:z' }}{% endif %}"
+  data-start="{{ tw_at_start | escape }}"
+  data-start-absoluut="{% if tw_at_start != blank %}{{ tw_at_start | date: '%FT%T%:z' }}{% endif %}"
+  style="display: none;"
+  aria-hidden="true"
+></span>
+
+<script>
+  (function () {
+    if (window.TechweiseActieTimer) return;
+
+    // Terugval als er geen startdatum is ingesteld: lokale middernacht, dezelfde
+    // referentie als de klokken hiervoor gebruikten, zodat een lopende cyclus
+    // niet verspringt.
+    var REFERENTIE = new Date('2025-01-01T00:00:00').getTime();
+
+    function pad(n) {
+      return n < 10 ? '0' + n : String(n);
+    }
+
+    // Leest een datum uit de instellingen. Zonder tijd geldt de meegegeven
+    // standaardtijd: einde van de dag voor een einddatum, begin van de dag
+    // voor een startdatum.
+    function leesMoment(tekst, standaardUur, standaardMinuut) {
+      if (!tekst) return null;
+      // Staat er een tijdzone in (2026-09-12T00:00:00+02:00), dan is dat het
+      // moment in de tijd van de winkel. Elke bezoeker telt dan af naar
+      // hetzelfde moment. Zonder tijdzone zou de browser de tekst als lokale
+      // tijd lezen en zag iemand in Helsinki een uur meer of minder dan
+      // iemand in Amsterdam.
+      if (/[+-]\d{2}:?\d{2}$|Z$/.test(String(tekst).trim())) {
+        var abs = new Date(String(tekst).trim()).getTime();
+        if (!isNaN(abs)) return abs;
+      }
+      // 2026-09-30 23:59, 2026-09-30T23:59 en 2026-09-30 zijn allemaal goed.
+      var m = String(tekst)
+        .trim()
+        .match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/);
+      if (!m) return null;
+      var uur = m[4] === undefined ? standaardUur : parseInt(m[4], 10);
+      var min = m[5] === undefined ? standaardMinuut : parseInt(m[5], 10);
+      var t = new Date(+m[1], +m[2] - 1, +m[3], uur, min, 0, 0).getTime();
+      return isNaN(t) ? null : t;
+    }
+
+    function instellingen() {
+      var el = document.querySelector('[data-tw-actie-timer]');
+      var dagen = el ? parseInt(el.getAttribute('data-dagen'), 10) : NaN;
+      return {
+        dagen: dagen > 0 ? dagen : 3,
+        vast: leesMoment(el ? (el.getAttribute('data-vast-absoluut') || el.getAttribute('data-vast')) : '', 23, 59),
+        start: leesMoment(el ? (el.getAttribute('data-start-absoluut') || el.getAttribute('data-start')) : '', 0, 0),
+      };
+    }
+
+    // Het eerstvolgende einde van een blok van zoveel dagen. Het rooster van
+    // blokken begint bij de startdatum uit de instellingen, anders bij de
+    // vaste referentie. De stap gaat via setDate en niet via milliseconden,
+    // zodat een blok ook na de wissel van zomer- naar wintertijd op dezelfde
+    // kloktijd eindigt.
+    function cyclusEinde(dagen, start) {
+      var n = dagen > 0 ? dagen : 3;
+      var anker = typeof start === 'number' ? start : REFERENTIE;
+      var nu = Date.now();
+      var k = Math.floor((nu - anker) / (n * 86400000)) + 1;
+      var eind = new Date(anker);
+      eind.setDate(eind.getDate() + k * n);
+      if (eind.getTime() <= nu) {
+        eind.setDate(eind.getDate() + n);
+      } else {
+        var vorige = new Date(eind.getTime());
+        vorige.setDate(vorige.getDate() - n);
+        if (vorige.getTime() > nu) eind = vorige;
+      }
+      return eind.getTime();
+    }
+
+    function getEindTijd() {
+      var i = instellingen();
+      if (i.vast !== null) return i.vast > Date.now() ? i.vast : null;
+      return cyclusEinde(i.dagen, i.start);
+    }
+
+    window.TechweiseActieTimer = {
+      getEindTijd: getEindTijd,
+      getDagen: function () {
+        return instellingen().dagen;
+      },
+      getVastEinde: function () {
+        return instellingen().vast;
+      },
+      getNextCycleEndTime: function (dagen) {
+        var eind = getEindTijd();
+        if (eind !== null) return eind;
+        var i = instellingen();
+        var d = parseInt(dagen, 10);
+        return cyclusEinde(d > 0 ? d : i.dagen, i.start);
+      },
+      pad: pad,
+    };
+
+    // Oude naam: de aanroepers die er al zijn blijven werken en lezen vanaf nu
+    // dezelfde bron. De secties zetten hem met || , dus wie eerst is wint en
+    // dat is deze.
+    window.TechweiseRollingCountdown = window.TechweiseRollingCountdown || {
+      getNextCycleEndTime: window.TechweiseActieTimer.getNextCycleEndTime,
+      getSourceTimer: function () {
+        return document.querySelector('[data-announcement-rolling-timer]');
+      },
+      pad: pad,
+    };
+  })();
+</script>

@@ -1,0 +1,40 @@
+{%- comment -%}
+  Black Month: banner bovenin de winkelwagen (drawer en cartpagina).
+  Nachtblauw vlak met de lichtgloed uit het ontwerp (CSS-variant, want de
+  drawer rendert opnieuw na elke wijziging), een label in de stijl van de
+  timer-vakjes, de besparing in deze mand en de urgentieregel "deals worden
+  niet gereserveerd" (afspraak call 28-10: cart in Black Friday-stijl,
+  besparing tonen). Copy via thema-instellingen tw_bm_cart_label /
+  tw_bm_cart_regel; besparing = som van (vergelijkprijs - prijs) per regel,
+  alleen getoond als die groter is dan nul. Rendert alleen met producten in
+  de mand; alleen aanroepen binnen de campagnepoort (tw_camp_bm).
+
+  @param {boolean} [compact] - true in de drawer (kleinere maten).
+{%- endcomment -%}
+{%- liquid
+  assign bmcb_besparing = 0
+  for bmcb_item in cart.items
+    if bmcb_item.variant.compare_at_price > bmcb_item.variant.price
+      assign bmcb_verschil = bmcb_item.variant.compare_at_price | minus: bmcb_item.variant.price | times: bmcb_item.quantity
+      assign bmcb_besparing = bmcb_besparing | plus: bmcb_verschil
+    endif
+  endfor
+  assign bmcb_bedrag = bmcb_besparing | money
+  unless bmcb_bedrag contains '€' or cart.currency.iso_code != 'EUR'
+    assign bmcb_bedrag = '€ ' | append: bmcb_bedrag
+  endunless
+  assign bmcb_label = settings.tw_bm_cart_label | default: 'Black Month deals'
+  assign bmcb_regel = settings.tw_bm_cart_regel | default: 'Deals worden niet gereserveerd. Bestel voordat ze weg zijn.'
+-%}
+{%- unless cart.empty? -%}
+  <div class="tw-bmcb{% if compact %} tw-bmcb--compact{% endif %}" data-tw-bm-cart-banner>
+    <span class="tw-bm-glow tw-bm-glow--css" aria-hidden="true"></span>
+    <div class="tw-bmcb__in">
+      <span class="tw-bmcb__tag tw-bm-vak">{{ bmcb_label | escape }}</span>
+      {%- if bmcb_besparing > 0 -%}
+        <p class="tw-bmcb__kop">{% if request.locale.iso_code == 'nl' %}Je bespaart nu {{ bmcb_bedrag }}{% else %}{{ 'product.general.discount_badge_html' | t: savings: bmcb_bedrag }}{% endif %}</p>
+      {%- endif -%}
+      <p class="tw-bmcb__sub">{{ bmcb_regel | escape }}</p>
+    </div>
+  </div>
+{%- endunless -%}

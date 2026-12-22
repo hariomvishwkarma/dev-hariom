@@ -1,10 +1,49 @@
+{%- liquid
+  comment
+    Techweise/het ontwerp restyle (01-08-2026): static "topbar" layout for the header-group
+    (USPs left, customer service + locale right), used instead of the carousel/marquee
+    when the merchant adds "usp" blocks. The original message/countdown carousel and
+    marquee code paths below are untouched and still work if "usp" blocks aren't used.
+  endcomment
+  assign usp_blocks = section.blocks | where: 'type', 'usp'
+  assign is_overlay = false
+  comment
+    Overlay op paginatypes die met een ontwerp-hero beginnen. De collectiepagina
+    hoort daar sinds 03-08-2026 ook bij: die opent met de collectie-hero uit
+    collection-banner, en de balk hoort daaroverheen te liggen — niet op een
+    witte strook erboven.
+  endcomment
+  assign tw_overlay_types = 'index,collection' | split: ','
+  if section.settings.overlay_first_section and tw_overlay_types contains request.page_type
+    assign is_overlay = true
+  endif
+  comment
+    Landingstemplates: daar loopt de hero tot bovenaan de pagina, dus de balk
+    ligt eroverheen — zelfde gedrag als de homepage, herkend aan de
+    template-suffix (gewone pagina's blijven ongemoeid).
+  endcomment
+  assign tw_overlay_suffixes = 'a-landingspage' | split: ','
+  if section.settings.overlay_first_section and tw_overlay_suffixes contains template.suffix
+    assign is_overlay = true
+  endif
+-%}
 {%- if section.blocks.size > 0 -%}
+{%- unless request.page_type != 'index' and section.settings.show_on_homepage_only -%}
   <style>
     :root {
       --announcement-bar-is-sticky: {% if section.settings.enable_sticky %}1{% else %}0{% endif %};
     }
 
-    {%- if section.settings.enable_sticky -%}
+    /* De balk moet boven de navigatie liggen, ook op pagina's waar hij gewoon
+       in de flow staat: de header (stapelniveau 5) beslaat de volle breedte en
+       kwam anders over de geopende keuzelijst voor land en valuta heen. Onder
+       een geopend menupaneel (101), dat hoort te winnen. */
+    #shopify-section-{{ section.id }} {
+      position: relative;
+      z-index: 6;
+    }
+
+    {%- if section.settings.enable_sticky and is_overlay == false -%}
       #shopify-section-{{ section.id }} {
         position: sticky;
         top: 0;
@@ -15,6 +54,231 @@
         top: calc(var(--header-is-sticky, 0) * var(--header-is-visible, 0) * var(--header-height, 0px));
       }
     {%- endif -%}
+
+    {%- if is_overlay -%}
+      /* Techweise/het ontwerp (01-08-2026): homepage only — float the topbar over the
+         hero at y=0, same mechanism as the navbar in header.liquid below it.
+         Staat de actiebalk met aftelklok erboven (sectie announcement-countdown,
+         in de flow), dan begint de topbar onder die balk; zonder die balk is de
+         variabele 0 en verandert er niets. */
+      #shopify-section-{{ section.id }} {
+        position: absolute;
+        top: var(--announcement-countdown-height, 0px);
+        left: 0;
+        right: 0;
+        /* Boven de header (die staat op 5): de balk van de header beslaat de
+           volle breedte en ving anders de kliks op de keuzelijst voor land en
+           valuta af. Onder een geopend menupaneel (101), dat hoort te winnen. */
+        z-index: 6;
+      }
+    {%- endif -%}
+
+    /* === Techweise topbar (01-08-2026) — static USP row === */
+    #shopify-section-{{ section.id }} .announcement-bar__topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      height: 38px;
+      padding: 8px var(--tw-gutter);
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__usps {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__usp {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      font-weight: 500;
+      white-space: nowrap;
+      color: var(--tw-text-inverse);
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__usp-icon {
+      display: block;
+      flex: 0 0 auto;
+      max-width: none;
+      max-height: none;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex: 0 0 auto;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__topbar-link {
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      font-weight: 500;
+      text-decoration: none;
+      color: var(--tw-text-inverse);
+      white-space: nowrap;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__topbar-link:hover {
+      text-decoration: underline;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__locale {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      font-weight: 500;
+      color: var(--tw-text-inverse);
+      white-space: nowrap;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__topbar-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+    }
+
+    /* De keuzelijst voor land en valuta draagt hier geen eigen vlak: hij moet
+       ogen als de tekst ernaast, alleen wél klikbaar. */
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer button {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer .subheading {
+      font-family: var(--tw-font-body);
+      font-size: var(--tw-body-xs);
+      line-height: var(--tw-body-xs-lh);
+      font-weight: 500;
+      letter-spacing: 0;
+      text-transform: none;
+      color: var(--tw-text-inverse);
+    }
+
+    /* De taal- en landkeuze als twee kolommen in de popover, elk met een
+       gedempt kopje en een lijn ertussen. Bewust zonder sectie-scope: de
+       popover kan buiten de sectie-wrapper renderen. */
+    /* De maat en plaats zitten op het content-part van x-popover, niet op
+       het element zelf; de part-regel moet het element meeselecteren,
+       anders wint de theme-CSS. Rechts uitlijnen op de pill, anders steekt
+       de brede popover buiten beeld: het theme lijnt standaard links uit
+       met een maximum van 15rem. */
+    x-popover.popover:has(.tw-popover-duo)::part(content) {
+      max-width: none;
+      width: max-content;
+      inset-inline: auto 0;
+    }
+
+    .tw-popover-duo {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .tw-popover-duo__kolom {
+      min-width: max-content;
+    }
+
+    .tw-popover-duo__kolom + .tw-popover-duo__kolom {
+      border-inline-start: 1px solid var(--tw-stroke-subtle, #c7c7c7);
+      padding-inline-start: 16px;
+      margin-inline-start: 8px;
+    }
+
+    .tw-popover-duo__kop {
+      margin: 0 0 8px;
+      opacity: .55;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer svg {
+      width: 10px;
+      height: 10px;
+    }
+
+    /* In de lijst staan vlaggen (net als in de footer), maar op de knop zelf
+       niet: daar staat de wereldbol uit het ontwerp. */
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer > .relative > button .country-flag {
+      display: none;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer .country-flag {
+      width: 24px;
+      height: auto;
+      border-radius: 2px;
+      flex: 0 0 auto;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer .popover__value-option {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* De keuzelijst erft het standaard-kleurenschema van de winkel, en dat is
+       donker: op het witte paneel werd de landenlijst wit-op-wit. Hier dus
+       expliciet donkere tekst, en het paneel rechts uitgelijnd zodat het niet
+       buiten het scherm valt. */
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer x-popover.popover,
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer x-popover.popover * {
+      color: var(--tw-text-body, #141414);
+    }
+
+    /* Het theme plaatst dit paneel zelf; het lijnt links uit met de knop en
+       liep daardoor het scherm uit. Insets helpen niet (de basis staat
+       `static`), dus de lijst schuift terug met een verplaatsing. */
+    #shopify-section-{{ section.id }} .announcement-bar__locale--kiezer x-popover.popover::part(base) {
+      transform: translateX(-96px);
+      max-width: min(320px, calc(100vw - 40px));
+      background: #fff;
+    }
+
+    #shopify-section-{{ section.id }} .announcement-bar__topbar-icon img {
+      display: block;
+      max-width: none;
+      max-height: none;
+    }
+
+    @media screen and (max-width: 999px) {
+      #shopify-section-{{ section.id }} .announcement-bar__topbar {
+        justify-content: center;
+        padding: 8px var(--tw-gutter);
+      }
+
+      #shopify-section-{{ section.id }} .announcement-bar__usps {
+        gap: 0;
+      }
+
+      /* Mobiele ontwerp-frame toont maar één USP, gecentreerd. */
+      #shopify-section-{{ section.id }} .announcement-bar__usp ~ .announcement-bar__usp {
+        display: none;
+      }
+
+      #shopify-section-{{ section.id }} .announcement-bar__topbar-right {
+        display: none;
+      }
+    }
 
     /* === Typography controls (applies to both slide + marquee) === */
     #shopify-section-{{ section.id }} .announcement-bar .announcement-bar__message-list p,
@@ -337,7 +601,51 @@
 
   <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
     <height-observer variable="announcement-bar">
-      {%- if section.settings.display_mode == 'marquee' -%}
+      {%- if usp_blocks.size > 0 -%}
+        {%- comment -%} ===================== TOPBAR MODE (Techweise/het ontwerp, 01-08-2026) ===================== {%- endcomment -%}
+        <div class="announcement-bar__topbar">
+          <ul class="announcement-bar__usps" role="list">
+            {%- for block in usp_blocks -%}
+              <li class="announcement-bar__usp" {{ block.shopify_attributes }}>
+                <img class="announcement-bar__usp-icon" src="{{ 'tw-header-check.svg' | asset_url }}" width="12" height="9" alt="" loading="eager" decoding="async">
+                <span>{%- render 'tw-levertijd-land', tekst: block.settings.text -%}</span>
+              </li>
+            {%- endfor -%}
+          </ul>
+
+          <div class="announcement-bar__topbar-right">
+            {%- if section.settings.customer_service_label != blank -%}
+              <a class="announcement-bar__topbar-link" href="{% render 'tw-localize-url', url: section.settings.customer_service_url, fallback: '#' %}">{{ section.settings.customer_service_label }}</a>
+            {%- endif -%}
+            {%- comment -%}
+              Land en valuta zijn hier een echte keuzelijst: dit stond als
+              platte tekst in de balk en was dus niet aanklikbaar. De
+              instelling blijft als terugval voor winkels met één land, waar
+              het theme de keuzelijst niet rendert.
+            {%- endcomment -%}
+            {%- if localization.available_countries.size > 1 -%}
+              <span class="announcement-bar__locale announcement-bar__locale--kiezer">
+                <span class="announcement-bar__topbar-icon">
+                  <img src="{{ 'tw-header-globe.svg' | asset_url }}" width="14" height="14" alt="" loading="eager" decoding="async">
+                </span>
+                {%- comment -%}
+                  id_prefix 'secondary-nav' laat de keuzelijst ónder de knop
+                  openen; zonder die waarde kiest het theme "boven", en dan
+                  klapt hij tegen de bovenrand van het scherm open.
+                {%- endcomment -%}
+                {%- render 'localization-selector', type: 'country', show_country_flag: true, techweise_compact: true, techweise_talen: true, preferred_alignment: 'end', id_prefix: 'secondary-nav' -%}
+              </span>
+            {%- elsif section.settings.locale_label != blank -%}
+              <span class="announcement-bar__locale">
+                <span class="announcement-bar__topbar-icon">
+                  <img src="{{ 'tw-header-globe.svg' | asset_url }}" width="14" height="14" alt="" loading="eager" decoding="async">
+                </span>
+                {{ section.settings.locale_label }}
+              </span>
+            {%- endif -%}
+          </div>
+        </div>
+      {%- elsif section.settings.display_mode == 'marquee' -%}
         {%- if visible_block_count > 0 -%}
         {%- comment -%} ===================== MARQUEE MODE ===================== {%- endcomment -%}
         {%- assign marquee_id = 'marquee-' | append: section.id -%}
@@ -721,6 +1029,7 @@
       })();
     </script>
   {%- endif -%}
+{%- endunless -%}
 {%- endif -%}
 
 {% schema %}
@@ -737,7 +1046,7 @@
       "type": "color_scheme",
       "id": "color_scheme",
       "label": "t:global.colors.scheme",
-      "default": "scheme-1"
+      "default": "tw-tech-blue"
     },
     {
       "type": "checkbox",
@@ -747,21 +1056,55 @@
     },
     {
       "type": "header",
-      "content": "Display mode"
+      "content": "Topbalk"
+    },
+    {
+      "type": "checkbox",
+      "id": "overlay_first_section",
+      "label": "Over de eerste sectie zweven",
+      "info": "De bovenbalk ligt over het herobeeld, direct boven de navigatiebalk.",
+      "default": true
+    },
+    {
+      "type": "text",
+      "id": "customer_service_label",
+      "label": "Tekst klantenservice-link",
+      "default": "Klantenservice"
+    },
+    {
+      "type": "url",
+      "id": "customer_service_url",
+      "label": "Link klantenservice"
+    },
+    {
+      "type": "text",
+      "id": "locale_label",
+      "label": "Tekst taal en valuta",
+      "default": "NL | EUR €"
+    },
+    {
+      "type": "header",
+      "content": "Weergave"
     },
     {
       "type": "select",
       "id": "display_mode",
-      "label": "Display mode",
+      "label": "Weergave",
       "default": "slide",
       "options": [
-        { "value": "slide", "label": "Slide / rotate (one at a time)" },
+        { "value": "slide", "label": "Wisselend (één tegelijk)" },
         { "value": "marquee", "label": "Marquee (continuous scroll)" }
       ]
     },
     {
       "type": "header",
-      "content": "Slide settings"
+      "content": "Instellingen wisselen"
+    },
+    {
+      "type": "checkbox",
+      "id": "show_on_homepage_only",
+      "label": "t:sections.announcement_bar.show_on_homepage_only",
+      "default": false
     },
     {
       "type": "checkbox",
@@ -802,15 +1145,15 @@
       "label": "Scroll direction",
       "default": "left",
       "options": [
-        { "value": "left", "label": "Right to left" },
-        { "value": "right", "label": "Left to right" }
+        { "value": "left", "label": "Rechts naar links" },
+        { "value": "right", "label": "Links naar rechts" }
       ],
       "visible_if": "{{ section.settings.display_mode == 'marquee' }}"
     },
     {
       "type": "checkbox",
       "id": "marquee_pause_on_hover",
-      "label": "Pause on hover",
+      "label": "Pauzeren bij aanwijzen",
       "default": true,
       "visible_if": "{{ section.settings.display_mode == 'marquee' }}"
     },
@@ -874,6 +1217,18 @@
   ],
   "blocks": [
     {
+      "type": "usp",
+      "name": "USP",
+      "settings": [
+        {
+          "type": "text",
+          "id": "text",
+          "label": "Tekst",
+          "default": "Binnen 1-2 werkdagen in huis"
+        }
+      ]
+    },
+    {
       "type": "message",
       "name": "t:sections.announcement_bar.blocks.message.name",
       "settings": [
@@ -885,29 +1240,29 @@
         },
         {
           "type": "header",
-          "content": "Button"
+          "content": "Knop"
         },
         {
           "type": "text",
           "id": "button_label",
-          "label": "Button text",
+          "label": "Knoptekst",
           "default": "Shop now"
         },
         {
           "type": "url",
           "id": "button_link",
-          "label": "Button link"
+          "label": "Knoplink"
         },
         {
           "type": "color",
           "id": "button_bg_color",
-          "label": "Button background color",
+          "label": "Achtergrondkleur knop",
           "default": "#ffffff"
         },
         {
           "type": "color",
           "id": "button_text_color",
-          "label": "Button text color",
+          "label": "Tekstkleur knop",
           "default": "#0f2137"
         }
       ]
@@ -1082,7 +1437,12 @@
   ],
   "presets": [
     {
-      "name": "t:sections.announcement_bar.name"
+      "name": "t:sections.announcement_bar.name",
+      "blocks": [
+        { "type": "usp", "settings": { "text": "Binnen 1-2 werkdagen in huis" } },
+        { "type": "usp", "settings": { "text": "Twee jaar garantie" } },
+        { "type": "usp", "settings": { "text": "Uitstekend beoordeeld" } }
+      ]
     }
   ]
 }

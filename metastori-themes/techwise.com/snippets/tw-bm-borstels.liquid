@@ -1,0 +1,106 @@
+{%- comment -%}
+  Black Month-winnaar #11 (okt 2026): borstel-upsell in de cart drawer.
+  Ligt er een apparaat in de mand, dan staan hieronder maximaal twee
+  bijpassende borstelsets die nog niet in de mand liggen, elk met een
+  aantal-stepper en een knop "Toevoegen" (assets/tw-bm-tests.js doet de
+  toevoeging via /cart/add.js en ververst de drawer). Zonder apparaat, of
+  als alles al in de mand ligt, rendert er niets.
+
+  Welke sets bij welk apparaat horen staat hier vast (zelfde lijst als de
+  Intelligems-variant van #11); de drawer rendert server-side opnieuw na elke
+  wijziging, dus de lijst klopt altijd met de mand.
+{%- endcomment -%}
+{%- liquid
+  # Herkenning op product-id, niet op handle: in andere talen geeft Shopify de
+  # vertaalde handle terug en bleef de drawer daar zonder borstelrijen (11-11-2026).
+  assign tw_bb_model = blank
+  for tw_bb_item in cart.items
+    case tw_bb_item.product_id
+      when 8436429455709
+        assign tw_bb_model = 'ts1-stoomreiniger-met-21-accessoires'
+      when 9858472051037
+        assign tw_bb_model = 'ts2-performance-stoomreiniger'
+      when 16167521157469
+        assign tw_bb_model = 'ts3-edge-stoomreiniger'
+      when 15856252223837
+        assign tw_bb_model = 'ts-compact-handstoomreiniger'
+    endcase
+    if tw_bb_model != blank
+      break
+    endif
+  endfor
+  case tw_bb_model
+    when 'ts1-stoomreiniger-met-21-accessoires'
+      assign tw_bb_handles = 'extra-set-van-8-borstels-ts1,extra-set-van-4-stalen-borstels-ts1' | split: ','
+    when 'ts2-performance-stoomreiniger'
+      assign tw_bb_handles = 'extra-set-van-8-borstels-ts2,extra-set-van-4-stalen-borstels-ts2' | split: ','
+    when 'ts3-edge-stoomreiniger'
+      assign tw_bb_handles = 'extra-set-van-8-borstels-ts3-stoomreiniger,extra-set-van-3-schuursponsen-ts3,extra-set-van-3-voegen-borstels-ts3' | split: ','
+    when 'ts-compact-handstoomreiniger'
+      assign tw_bb_handles = 'extra-set-van-8-borstels-ts-compact,dweilset-voor-ts-compact-handstoomreiniger' | split: ','
+    else
+      assign tw_bb_handles = '' | split: ','
+  endcase
+  assign tw_bb_in_mand = ''
+  for tw_bb_item in cart.items
+    assign tw_bb_in_mand = tw_bb_in_mand | append: ',' | append: tw_bb_item.product_id
+  endfor
+  assign tw_bb_in_mand = tw_bb_in_mand | append: ','
+-%}
+{%- if tw_bb_handles.size > 0 -%}
+  {%- capture tw_bb_rijen -%}
+    {%- assign tw_bb_getoond = 0 -%}
+    {%- for tw_bb_handle in tw_bb_handles -%}
+      {%- if tw_bb_getoond >= 2 -%}{%- break -%}{%- endif -%}
+      {%- assign tw_bb_p = all_products[tw_bb_handle] -%}
+      {%- if tw_bb_p == blank or tw_bb_p.available == false -%}{%- continue -%}{%- endif -%}
+      {%- assign tw_bb_zoek = ',' | append: tw_bb_p.id | append: ',' -%}
+      {%- if tw_bb_in_mand contains tw_bb_zoek -%}{%- continue -%}{%- endif -%}
+      {%- assign tw_bb_v = tw_bb_p.selected_or_first_available_variant -%}
+      {%- assign tw_bb_getoond = tw_bb_getoond | plus: 1 -%}
+      {%- liquid
+        assign tw_bb_prijs = tw_bb_v.price | money
+        unless tw_bb_prijs contains '€' or cart.currency.iso_code != 'EUR'
+          assign tw_bb_prijs = '€ ' | append: tw_bb_prijs
+        endunless
+      -%}
+      <div class="tw-bmo__rij" data-tw-bmo-rij data-variant="{{ tw_bb_v.id }}">
+        {%- if tw_bb_p.featured_image != blank -%}
+          <img src="{{ tw_bb_p.featured_image | image_url: width: 200 }}" alt="" width="96" height="96" loading="lazy">
+        {%- else -%}
+          <span></span>
+        {%- endif -%}
+        <div>
+          <span class="tw-bmo__rijtitel">{{ tw_bb_p.title | escape }}</span>
+          <span class="tw-bmo__rijprijs">{{ tw_bb_prijs }}</span>
+          <div class="tw-bmo__rijacties">
+            <div class="tw-bmo__stepper">
+              <button type="button" data-tw-bmo-min aria-label="{%- render 'tw-bm-tekst', sleutel: 'minder' -%}">&minus;</button>
+              <span data-tw-bmo-aantal>1</span>
+              <button type="button" data-tw-bmo-plus aria-label="{%- render 'tw-bm-tekst', sleutel: 'meer' -%}">+</button>
+            </div>
+            <button type="button" class="tw-bmo__rijknop" data-tw-bmo-toevoegen>{%- render 'tw-bm-tekst', sleutel: 'toevoegen' -%}</button>
+          </div>
+        </div>
+      </div>
+    {%- endfor -%}
+  {%- endcapture -%}
+  {%- if tw_bb_rijen contains 'tw-bmo__rij' -%}
+    <div class="tw-bmo__borstels" data-tw-bmo-borstels>
+      {%- liquid
+        assign tw_bb_kop = settings.tw_bm_borstels_kop
+        assign tw_bb_kop_sleutel = 'kop'
+        if tw_bb_model == 'ts-compact-handstoomreiniger'
+          assign tw_bb_kop = settings.tw_bm_borstels_kop_compact
+          assign tw_bb_kop_sleutel = 'kop_compact'
+        endif
+      -%}
+      {%- comment -%}De kop-instelling is Nederlands; andere talen krijgen de vaste vertaling (snippets/tw-bm-tekst).{%- endcomment -%}
+      {%- capture tw_bb_kop_vertaald -%}{%- render 'tw-bm-tekst', sleutel: tw_bb_kop_sleutel -%}{%- endcapture -%}
+      {%- assign tw_bb_kop_vertaald = tw_bb_kop_vertaald | strip -%}
+      {%- if tw_bb_kop != blank and tw_bb_kop_vertaald != blank -%}{%- assign tw_bb_kop = tw_bb_kop_vertaald -%}{%- endif -%}
+      {%- if tw_bb_kop != blank -%}<h3>{{ tw_bb_kop | escape }}</h3>{%- endif -%}
+      {{ tw_bb_rijen }}
+    </div>
+  {%- endif -%}
+{%- endif -%}

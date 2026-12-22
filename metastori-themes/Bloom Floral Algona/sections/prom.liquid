@@ -1,0 +1,1936 @@
+{%- liquid
+  assign wrist_product = section.settings.main_product_wristCorsage
+  assign tied_product = section.settings.main_product_Hand_Tied_Bouquet
+  assign lead_days = section.settings.min_lead_days | default: 2
+  assign lead_seconds = lead_days | times: 86400
+  assign min_date = 'now' | date: '%s' | plus: lead_seconds | date: '%Y-%m-%d'
+  assign form_title = section.settings.form_title | default: 'Prom Order Form'
+  assign next_label = section.settings.next_label | default: 'Next'
+  assign back_label = section.settings.back_label | default: 'Back'
+  assign checkout_label = section.settings.checkout_label | default: 'Checkout'
+
+  assign bracelet_images = section.settings.bracelet_images | split: ','
+-%}
+
+{%- if section.settings.banner_image != blank -%}
+  <div class="prom-form__banner">
+    {{
+      section.settings.banner_image
+      | image_url: width: 2400
+      | image_tag: widths: '750, 1100, 1500, 2000, 2400', sizes: '100vw', loading: 'eager', alt: ''
+    }}
+  </div>
+{%- endif -%}
+
+<div class="prom-section">
+  <prom-form
+    class="prom-form"
+    data-wrist-product="{{ wrist_product.handle }}"
+    data-cart-url="{{ routes.cart_add_url }}.json"
+    data-checkout-url="{{ routes.root_url }}checkout"
+  >
+
+    <div class="prom-form__container">
+      {%- comment -%} Step 1: flower type {%- endcomment -%}
+      <section class="prom-step" data-step="1">
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        <fieldset class="prom-fieldset">
+          <legend class="prom-legend">Choose Your Flower Type</legend>
+          <div class="prom-choices">
+            <label class="prom-radio"><input type="radio" name="flowerType" value="Fresh Flower"><span>Fresh</span></label>
+            <label class="prom-radio"><input type="radio" name="flowerType" value="Artificial"><span>Artificial</span></label>
+          </div>
+        </fieldset>
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+        <p class="prom-note">Please have a photo of the dress ready before you start the form! It takes 3-5 minutes to complete.</p>
+      </section>
+
+      {%- comment -%} Step 2: floral piece {%- endcomment -%}
+      <section class="prom-step" data-step="2" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        <fieldset class="prom-fieldset">
+          <legend class="prom-legend">Choose Your Floral Piece</legend>
+          <p class="prom-help">(Click NEXT if you are ordering ONLY a boutonniere)</p>
+          <div class="prom-choices">
+            <label class="prom-radio"><input type="radio" name="flowerStyle" value="Wrist Corsage"><span>Wrist Corsage</span></label>
+            <label class="prom-radio"><input type="radio" name="flowerStyle" value="Hand Tied Bouquet"><span>Hand Tied Bouquet</span></label>
+          </div>
+        </fieldset>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+        <p class="prom-note">Selecting your style leads to 5 personalized steps.</p>
+      </section>
+
+      {%- comment -%} Step 3: bracelet (wrist corsage) or bouquet style (hand tied) {%- endcomment -%}
+      <section class="prom-step" data-step="3" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+
+        <div data-step3-panel="Hand Tied Bouquet" hidden>
+          <fieldset class="prom-fieldset">
+            <legend class="prom-legend">Choose Your Style</legend>
+            <ul class="prom-options">
+              {%- for variant in tied_product.variants -%}
+                <li class="prom-option">
+                  <input
+                    type="radio"
+                    id="prom-tied-{{ variant.id }}"
+                    name="bracelet"
+                    value="{{ variant.title | escape }}"
+                    data-variant-id="{{ variant.id }}"
+                  >
+                  <label for="prom-tied-{{ variant.id }}">
+                    {%- if variant.featured_image -%}
+                      <img
+                        src="{{ variant.featured_image | image_url: width: 230 }}"
+                        alt="{{ variant.title | escape }}"
+                        width="115"
+                        height="115"
+                        loading="lazy"
+                      >
+                    {%- endif -%}
+                    <span>{{ variant.price | money }} - {{ variant.title }}</span>
+                  </label>
+                  {%- if variant.featured_image -%}
+                    <button
+                      type="button"
+                      class="prom-zoom"
+                      data-zoom="{{ variant.featured_image | image_url: width: 1000 }}"
+                      aria-label="View {{ variant.title | escape }} full size"
+                    >
+                      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2H2v6M12 2h6v6M8 18H2v-6M12 18h6v-6"/></svg>
+                    </button>
+                  {%- endif -%}
+                </li>
+              {%- endfor -%}
+            </ul>
+          </fieldset>
+        </div>
+
+        <div data-step3-panel="Wrist Corsage" hidden>
+          {%- for option in wrist_product.options_with_values -%}
+            {%- if option.name == 'Bracelet' -%}
+              <fieldset class="prom-fieldset">
+                <legend class="prom-legend">{{ option.name }}</legend>
+                <ul class="prom-options">
+                  {%- for value in option.values -%}
+                    {%- assign image = bracelet_images[forloop.index0] | strip -%}
+                    {%- assign image_thumb = blank -%}
+                    {%- if image != blank -%}
+                      {%- if image contains '?' -%}{%- assign sep = '&' -%}{%- else -%}{%- assign sep = '?' -%}{%- endif -%}
+                      {%- assign image_thumb = image | append: sep | append: 'width=230' -%}
+                      {%- assign image = image | append: sep | append: 'width=1000' -%}
+                    {%- else -%}
+                      {%- assign opt_idx = option.position | minus: 1 -%}
+                      {%- for variant in wrist_product.variants -%}
+                        {%- if variant.options[opt_idx] == value and variant.featured_image -%}
+                          {%- assign image_thumb = variant.featured_image | image_url: width: 230 -%}
+                          {%- assign image = variant.featured_image | image_url: width: 1000 -%}
+                          {%- break -%}
+                        {%- endif -%}
+                      {%- endfor -%}
+                    {%- endif -%}
+                    <li class="prom-option">
+                      <input type="radio" id="prom-bracelet-{{ value | handle }}" name="bracelet" value="{{ value | escape }}">
+                      <label for="prom-bracelet-{{ value | handle }}">
+                        {%- if image != blank -%}
+                          <img src="{{ image_thumb }}" alt="{{ value | escape }}" width="115" height="115" loading="lazy" decoding="async">
+                        {%- endif -%}
+                        <span>{{ value }}</span>
+                      </label>
+                      {%- if image != blank -%}
+                        <button
+                          type="button"
+                          class="prom-zoom"
+                          data-zoom="{{ image }}"
+                          aria-label="View {{ value | escape }} full size"
+                        >
+                          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2H2v6M12 2h6v6M8 18H2v-6M12 18h6v-6"/></svg>
+                        </button>
+                      {%- endif -%}
+                    </li>
+                  {%- endfor -%}
+                </ul>
+              </fieldset>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+      </section>
+
+      {%- comment -%} Step 4: ribbon {%- endcomment -%}
+      <section class="prom-step" data-step="4" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        {% content_for 'block', type: '_prom-ribbons', id: 'ribbon-step' %}
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+      </section>
+
+      {%- comment -%} Step 5: flower color (+ optional shade) {%- endcomment -%}
+      <section class="prom-step" data-step="5" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        {% content_for 'block', type: '_prom-flower-colors', id: 'flower-color-step' %}
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+      </section>
+
+      {%- comment -%} Step 6: style (wrist corsage only) {%- endcomment -%}
+      <section class="prom-step" data-step="6" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        {%- for option in wrist_product.options_with_values -%}
+          {%- if option.name == 'Style' -%}
+            <fieldset class="prom-fieldset">
+              <legend class="prom-legend">{{ option.name }}</legend>
+              <ul class="prom-options">
+                {%- assign opt_idx = option.position | minus: 1 -%}
+                {%- for value in option.values -%}
+                  {%- assign image = blank -%}
+                  {%- assign image_thumb = blank -%}
+                  {%- for variant in wrist_product.variants -%}
+                    {%- if variant.options[opt_idx] == value and variant.featured_image -%}
+                      {%- assign image_thumb = variant.featured_image | image_url: width: 230 -%}
+                      {%- assign image = variant.featured_image | image_url: width: 1000 -%}
+                      {%- break -%}
+                    {%- endif -%}
+                  {%- endfor -%}
+                  <li class="prom-option">
+                    <input type="radio" id="prom-style-{{ value | handle }}" name="style" value="{{ value | escape }}">
+                    <label for="prom-style-{{ value | handle }}">
+                      {%- if image != blank -%}
+                        <img src="{{ image_thumb }}" alt="{{ value | escape }}" width="115" height="115" loading="lazy" decoding="async">
+                      {%- endif -%}
+                      <span>{{ value }}</span>
+                    </label>
+                    {%- if image != blank -%}
+                      <button
+                        type="button"
+                        class="prom-zoom"
+                        data-zoom="{{ image }}"
+                        aria-label="View {{ value | escape }} full size"
+                      >
+                        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 2H2v6M12 2h6v6M8 18H2v-6M12 18h6v-6"/></svg>
+                      </button>
+                    {%- endif -%}
+                  </li>
+                {%- endfor -%}
+              </ul>
+            </fieldset>
+          {%- endif -%}
+        {%- endfor -%}
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+        <p class="prom-note">Sample images show sizing, quantity of elements used and the time it takes to create... NOT EXACTLY the look of what you will receive. The Bloom Designers tailor every piece uniquely to each order... Write a your design preferences in the order notes at the end of the form or leave blank and let Bloom work their magic!</p>
+      </section>
+
+      {%- comment -%} Step 7: accessories {%- endcomment -%}
+      <section class="prom-step" data-step="7" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        {% content_for 'block', type: '_prom-accessories', id: 'accessories-step' %}
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+      </section>
+
+      {%- comment -%} Step 8: customer information {%- endcomment -%}
+      <section class="prom-step" data-step="8" hidden>
+        <h2 class="prom-step__title">{{ form_title }}</h2>
+        <p class="prom-lead">Do you have any special requests? Include it below or stop in the store and talk with a designer to create a one-of-a-kind floral accessory. Special requests may result in additional charges.</p>
+
+        <div class="prom-fields">
+          <div class="prom-field">
+            <label for="firstName">First Name:*</label>
+            <input type="text" id="firstName" name="firstName" autocomplete="given-name" data-required data-message="Please fill in your First Name">
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+          <div class="prom-field">
+            <label for="lastName">Last Name:*</label>
+            <input type="text" id="lastName" name="lastName" autocomplete="family-name" data-required data-message="Please fill in your Last Name">
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+        </div>
+        <div class="prom-fields prom-fields--full">
+          <div class="prom-field">
+            <label for="cellPhone">Cell Phone:*</label>
+            <input type="tel" id="cellPhone" name="cellPhone" autocomplete="tel" inputmode="tel" placeholder="(515) 555-1234" maxlength="16" data-phone data-required data-message="Please fill in your Cell Phone">
+            {%- if section.settings.phone_help != blank -%}
+              <p class="prom-help">{{ section.settings.phone_help }}</p>
+            {%- endif -%}
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+        </div>
+        <div class="prom-fields">
+          <div class="prom-field">
+            <label for="dateFirstName">First Name of your Date:*</label>
+            <input type="text" id="dateFirstName" name="dateFirstName" data-required data-message="Please fill in the First Name of your Date">
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+          <div class="prom-field">
+            <label for="dateLastName">Last Name of your Date:*</label>
+            <input type="text" id="dateLastName" name="dateLastName" data-required data-message="Please fill in the Last Name of your Date">
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+        </div>
+        <div class="prom-fields">
+          <div class="prom-field">
+            <label for="promDate">Prom Date:*</label>
+            <input type="date" id="promDate" name="promDate" min="{{ min_date }}" data-min-label="{{ min_date | date: '%b %-d, %Y' }}" data-required data-message="Please fill in the Prom Date">
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+          <div class="prom-field">
+            <label for="pickUpDate">Pick up Date:*</label>
+            <input type="date" id="pickUpDate" name="pickUpDate" min="{{ min_date }}" data-required data-message="Please fill in the Pick up Date">
+            <p class="prom-help">Pick up can be the same day as prom or earlier.</p>
+            <p class="prom-error" data-field-error hidden></p>
+          </div>
+        </div>
+        <div class="prom-fields prom-fields--full">
+          <div class="prom-field">
+            <label for="ordernotes">Order notes</label>
+            <textarea id="ordernotes" name="ordernotes" rows="4"></textarea>
+          </div>
+        </div>
+        <div class="prom-fields">
+          <div class="prom-field">
+            <label for="dressPhoto">Upload photos of what you are wearing:</label>
+            <input type="file" id="dressPhoto" name="dressPhoto" accept="image/*" data-file>
+            <p class="prom-error" data-file-error hidden>Photos too large? Email them to <a href="mailto:Bloomalgona@gmail.com">Bloomalgona@gmail.com</a></p>
+          </div>
+          <div class="prom-field">
+            <label for="inspirationPhotos">Upload inspiration photos:</label>
+            <input type="file" id="inspirationPhotos" name="inspirationPhotos" accept="image/*" data-file>
+            <p class="prom-error" data-file-error hidden>Photos too large? Email them to <a href="mailto:Bloomalgona@gmail.com">Bloomalgona@gmail.com</a></p>
+          </div>
+          <p class="prom-help prom-help--wide"><u>Please upload a photo of your dress and an inspiration photo you'd like us to keep in mind (max 10 MB each)</u></p>
+        </div>
+
+        <div class="prom-terms">
+          <label class="prom-check prom-check--label">
+            <input type="checkbox" id="termsAndConditions" name="termsAndConditions" data-required data-message="Please Check TermsAndConditions">
+            <span>I agree to the <button type="button" class="prom-link" data-open-terms>Terms and Conditions*</button></span>
+          </label>
+          <p class="prom-error" data-field-error hidden></p>
+        </div>
+
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-next>{{ next_label }}</button>
+        </div>
+      </section>
+
+      {%- comment -%} Step 9: summary and checkout {%- endcomment -%}
+      <section class="prom-step" data-step="9" hidden>
+        <h2 class="prom-step__title">Summary</h2>
+        <div class="prom-summary" data-summary></div>
+        {%- if section.settings.checkout_note != blank -%}
+          <p class="prom-lead">{{ section.settings.checkout_note }}</p>
+        {%- endif -%}
+        <p class="prom-error" data-error role="alert" hidden></p>
+        <div class="prom-actions">
+          <button type="button" class="button button-secondary" data-back>{{ back_label }}</button>
+          <button type="button" class="button" data-checkout>{{ checkout_label }}</button>
+        </div>
+      </section>
+    </div>
+
+    <dialog class="prom-dialog" data-zoom-dialog aria-label="Image preview">
+      <button type="button" class="prom-dialog__close" data-close-dialog aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg></button>
+      <img src="" alt="" data-zoom-image>
+    </dialog>
+
+    <dialog class="prom-dialog prom-dialog--text" data-terms-dialog aria-label="Terms and Conditions">
+      <button type="button" class="prom-dialog__close" data-close-dialog aria-label="Close"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16"/></svg></button>
+      {{ section.settings.terms_text }}
+    </dialog>
+  </prom-form>
+</div>
+
+<script src="{{ 'prom-form.js' | asset_url }}" defer></script>
+
+{% stylesheet %}
+  prom-form {
+    --prom-green: var(--color-primary-button-background);
+    --prom-font-heading: var(--font-heading--family);
+    --prom-font-body: var(--font-body--family);
+    display: block;
+    width: 100%;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+  }
+
+  .prom-form__banner {
+    width: 100%;
+  }
+
+  .prom-form__banner img {
+    display: block;
+    width: 100%;
+    height: auto;
+    vertical-align: top;
+  }
+
+  prom-form .prom-form__container {
+    padding-block-start: 91px;
+    padding-block-end: 60px;
+    max-width: 1240px;
+    margin-inline: auto;
+    padding-inline: 15px;
+  }
+
+  prom-form [hidden] {
+    display: none !important;
+  }
+
+  /* headings and copy */
+  prom-form .prom-step__title {
+    margin: 0 0 20px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-heading);
+    font-size: var(--font-h2--size, 64px);
+    font-weight: var(--font-heading--weight, 400);
+    line-height: normal;
+    letter-spacing: normal;
+    text-transform: none;
+  }
+
+  prom-form .prom-fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+
+  prom-form .prom-legend {
+    display: block;
+    width: 100%;
+    margin: 0 0 20px;
+    padding: 0;
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: normal;
+  }
+
+  prom-form .prom-lead,
+  prom-form .prom-fieldset > .prom-help {
+    margin: 0 0 65px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 22px;
+    font-weight: 400;
+    line-height: normal;
+  }
+
+  prom-form .prom-fieldset > .prom-help {
+    margin-block-end: 30px;
+  }
+
+  prom-form .prom-note {
+    margin: 10px 0 0;
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 12px;
+    line-height: normal;
+  }
+
+  prom-form .prom-error {
+    margin: 8px 0 0;
+    color: var(--color-error, red);
+    font-family: var(--prom-font-body);
+    font-size: 13px;
+    font-weight: 300;
+    line-height: 18px;
+  }
+
+  prom-form .prom-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+    margin-block-start: 0;
+  }
+
+
+
+
+
+
+  /* radios and checkboxes */
+  prom-form .prom-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px 30px;
+    margin: 0 0 50px;
+  }
+
+  prom-form .prom-choices--colors {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 550px;
+  }
+
+  prom-form label.prom-radio {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 18px;
+    text-transform: capitalize;
+    cursor: pointer;
+  }
+
+  prom-form input[type='radio'] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    inline-size: 30px;
+    block-size: 30px;
+    margin: 0;
+    border: 2px solid var(--prom-green);
+    border-radius: 50%;
+    background: var(--color-input-background, #fff);
+    cursor: pointer;
+  }
+
+  prom-form input[type='radio']::before {
+    content: '';
+    inline-size: 20px;
+    block-size: 20px;
+    border-radius: 50%;
+    background: var(--prom-green);
+    transform: scale(0);
+    transition: transform 0.1s;
+  }
+
+  prom-form input[type='radio']:checked::before {
+    transform: scale(1);
+  }
+
+  prom-form input[type='checkbox'] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    inline-size: 30px;
+    block-size: 30px;
+    margin: 0;
+    border: 1px solid var(--prom-green);
+    border-radius: 5px;
+    background: var(--color-input-background, #fff);
+    cursor: pointer;
+  }
+
+  prom-form input[type='checkbox']::before {
+    content: '';
+    inline-size: 9px;
+    block-size: 16px;
+    margin-block-start: -3px;
+    border: solid var(--color-primary-button-text, var(--color-input-background, #fff));
+    border-width: 0 3px 3px 0;
+    transform: rotate(45deg) scale(0);
+  }
+
+  prom-form input[type='checkbox']:checked {
+    background: var(--prom-green);
+  }
+
+  prom-form input[type='checkbox']:checked::before {
+    transform: rotate(45deg) scale(1);
+  }
+
+  prom-form input:focus-visible {
+    outline: 2px solid var(--prom-green);
+    outline-offset: 3px;
+  }
+
+  /* image options (bracelet / style) */
+  prom-form .prom-options {
+    list-style: none;
+    margin: 0 0 40px;
+    padding: 0;
+    display: grid;
+    gap: 20px;
+  }
+
+  prom-form .prom-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  prom-form .prom-option > input {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 0;
+    translate: 0 -50%;
+    z-index: 1;
+  }
+
+  prom-form .prom-option label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 16px;
+    padding-inline-start: 46px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 18px;
+    text-transform: capitalize;
+    cursor: pointer;
+  }
+
+  prom-form .prom-option img {
+    box-sizing: content-box;
+    inline-size: 115px;
+    block-size: 115px;
+    padding: 10px;
+    border-radius: 20px;
+    object-fit: contain;
+    flex-shrink: 0;
+  }
+
+  prom-form .prom-zoom {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 40px;
+    block-size: 40px;
+    padding: 0;
+    border: 1px solid var(--prom-green);
+    border-radius: 50%;
+    background: var(--color-input-background, #fff);
+    color: var(--prom-green);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  prom-form .prom-zoom svg {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+
+  prom-form .prom-ribbon-image {
+    margin: 0 0 60px;
+  }
+
+  prom-form .prom-ribbon-image img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* text fields */
+  prom-form .prom-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 30px;
+    row-gap: 20px;
+    margin: 0 0 30px;
+  }
+
+  prom-form .prom-fields--full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  prom-form .prom-fields--narrow {
+    width: 75%;
+  }
+
+  prom-form .prom-field label {
+    display: block;
+    margin: 0 0 22px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 18px;
+    text-transform: capitalize;
+  }
+
+  prom-form .prom-field input:not([type='file']),
+  prom-form .prom-field textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 15px 17px;
+    border: var(--style-border-width-inputs, 1px) solid var(--color-input-border, var(--prom-green));
+    border-radius: var(--style-border-radius-inputs, 0);
+    background: var(--color-input-background, #fff);
+    color: var(--color-input-text, var(--color-foreground));
+    font-family: var(--prom-font-body);
+    font-size: 16px;
+    font-weight: 300;
+    line-height: 1;
+    outline: none;
+    box-shadow: none;
+  }
+
+  prom-form .prom-field textarea {
+    line-height: 1.4;
+  }
+
+  prom-form .prom-field input::placeholder {
+    color: var(--color-foreground);
+    font-size: 13px;
+    opacity: 1;
+  }
+
+  prom-form .prom-field input[type='file'] {
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: var(--prom-font-body);
+    font-size: 14px;
+  }
+
+  prom-form .prom-field input[type='file']::file-selector-button {
+    margin-inline-end: 10px;
+    padding: 0.5em;
+    border: 1px solid var(--prom-green);
+    border-radius: 0;
+    background: var(--prom-green);
+    color: var(--color-primary-button-text, var(--color-input-background, #fff));
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+  }
+
+  prom-form .prom-field--invalid input:not([type='file']),
+  prom-form .prom-field--invalid textarea {
+    border-color: var(--color-error, red);
+  }
+
+  prom-form .prom-help {
+    margin: 0;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 13px;
+    font-weight: 300;
+    line-height: 18px;
+  }
+
+  prom-form .prom-fields .prom-help {
+    margin-block-start: 10px;
+  }
+
+  prom-form .prom-help--wide {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  prom-form .prom-terms {
+    margin: 0 0 30px;
+  }
+
+  prom-form label.prom-check--label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 18px;
+    font-weight: 400;
+    line-height: 18px;
+    cursor: pointer;
+  }
+
+  prom-form .prom-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  /* accessories */
+  prom-form .prom-accessories {
+    list-style: none;
+    margin: 0 0 70px;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 33px;
+    row-gap: 23px;
+  }
+
+  prom-form .prom-accessory {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+  }
+
+  prom-form .prom-accessory__image {
+    inline-size: 115px;
+    block-size: 115px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  prom-form .prom-accessory__image img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  prom-form .prom-accessory__info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  prom-form .prom-accessory__info h3 {
+    margin: 0 0 6px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 18px;
+    text-transform: none;
+  }
+
+  prom-form .prom-accessory__info p {
+    margin: 0 0 8px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 14px;
+    font-weight: 300;
+    line-height: 18px;
+  }
+
+  prom-form .prom-accessory__info span {
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 20px;
+    font-weight: 500;
+    line-height: 18px;
+  }
+
+  /* summary */
+  prom-form .prom-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 30px;
+    margin: 0 0 30px;
+  }
+
+  prom-form .prom-summary__card {
+    box-sizing: border-box;
+    width: calc(50% - 30px);
+    padding: 20px;
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.2);
+    border-radius: 5px;
+    font-family: var(--prom-font-body);
+  }
+
+  prom-form .prom-summary__card p {
+    margin: 0;
+  }
+
+  prom-form .prom-summary__card ul {
+    margin: 0;
+    padding: 0 0 0 20px;
+  }
+
+  /* dialogs */
+  prom-form .prom-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    padding: 20px;
+    max-width: min(750px, 95vw);
+    max-height: 90vh;
+    border: 0;
+    border-radius: 4px;
+    background: var(--color-input-background, #fff);
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    overflow: auto;
+  }
+
+  prom-form .prom-dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+
+  prom-form .prom-dialog img {
+    display: block;
+    max-width: 100%;
+    max-height: 80vh;
+    margin-inline: auto;
+    border-radius: 10px;
+  }
+
+  prom-form .prom-dialog--text p {
+    margin: 0 0 15px;
+    font-size: 16px;
+    line-height: 28px;
+    text-align: center;
+  }
+
+  prom-form .prom-dialog__close {
+    position: sticky;
+    top: 0;
+    display: block;
+    margin-inline-start: auto;
+    padding: 4px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  prom-form .prom-dialog__close svg {
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  @media screen and (max-width: 1200px) {
+
+    prom-form .prom-legend,
+    prom-form .prom-lead,
+    prom-form .prom-fieldset > .prom-help {
+      font-size: 18px;
+    }
+
+    prom-form .prom-lead {
+      margin-block-end: 30px;
+    }
+
+    prom-form .prom-choices {
+      margin-block-end: 30px;
+    }
+
+    prom-form .prom-accessories {
+      column-gap: 23px;
+      margin-block-end: 40px;
+    }
+  }
+
+  @media screen and (max-width: 767px) {
+    prom-form .prom-form__container {
+      padding-block-start: 40px;
+    }
+
+    .prom-form__banner img {
+      height: 250px;
+      object-fit: cover;
+    }
+
+
+    prom-form .prom-legend,
+    prom-form .prom-lead,
+    prom-form .prom-fieldset > .prom-help,
+    prom-form .prom-radio,
+    prom-form .prom-option label,
+    prom-form label.prom-check--label {
+      font-size: 16px;
+    }
+
+    prom-form .prom-choices--colors {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 100%;
+    }
+
+    prom-form .prom-fields {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 20px;
+      margin-block-end: 20px;
+    }
+
+    prom-form .prom-fields--narrow {
+      width: 100%;
+    }
+
+    prom-form .prom-field input:not([type='file']) {
+      padding: 8px 15px;
+    }
+
+    prom-form .prom-ribbon-image {
+      margin-block-end: 40px;
+    }
+
+    prom-form .prom-accessories {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    prom-form .prom-accessory__image {
+      inline-size: 75px;
+      block-size: 75px;
+    }
+
+    prom-form .prom-accessory__info h3 {
+      font-size: 16px;
+      line-height: 26px;
+    }
+
+    prom-form .prom-accessory__info p {
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      line-height: 22px;
+    }
+
+    prom-form .prom-accessory__info span {
+      font-size: 16px;
+    }
+
+    prom-form .prom-option img {
+      inline-size: 75px;
+      block-size: 75px;
+    }
+
+    prom-form .prom-summary__card {
+      width: 100%;
+    }
+  }
+
+  /* rich text and lead help */
+  prom-form .prom-rte {
+    margin: 0 0 30px;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 18px;
+    line-height: 1.4;
+  }
+
+  prom-form .prom-rte p {
+    margin: 0 0 6px;
+  }
+
+  prom-form .prom-help--lead {
+    margin: 0 0 24px;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+
+  /* ribbon slots */
+  prom-form .prom-slots {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    margin: 0 0 30px;
+  }
+
+  prom-form .prom-slot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border: 2px solid color-mix(in srgb, var(--prom-green) 30%, transparent);
+    background: var(--color-input-background, #fff);
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  prom-form .prom-slot.is-active {
+    border-color: var(--prom-green);
+    box-shadow: 0 0 0 2px var(--prom-green);
+  }
+
+  prom-form .prom-slot__chip {
+    flex-shrink: 0;
+    inline-size: 48px;
+    block-size: 48px;
+    border: 1px dashed color-mix(in srgb, var(--prom-green) 50%, transparent);
+    overflow: hidden;
+  }
+
+  prom-form .prom-slot__chip.is-filled {
+    border-style: solid;
+  }
+
+  prom-form .prom-slot__chip img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  prom-form .prom-slot__text {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  prom-form .prom-slot__label {
+    color: var(--prom-green);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  prom-form .prom-slot__value {
+    font-size: 14px;
+    font-weight: 300;
+  }
+
+  /* ribbon swatches */
+  prom-form .prom-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    gap: 18px 14px;
+    margin: 0 0 40px;
+  }
+
+  prom-form .prom-swatches__group {
+    grid-column: 1 / -1;
+    margin: 10px 0 0;
+    padding-block-end: 6px;
+    border-block-end: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  prom-form .prom-swatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    cursor: pointer;
+  }
+
+  prom-form .prom-swatch__chip {
+    position: relative;
+    display: block;
+    inline-size: 100%;
+    aspect-ratio: 1;
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+    overflow: hidden;
+  }
+
+  prom-form .prom-swatch__chip img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  prom-form .prom-swatch__label {
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.2;
+    text-align: center;
+  }
+
+  prom-form .prom-swatch__badge {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 4px;
+    display: none;
+    place-content: center;
+    inline-size: 22px;
+    block-size: 22px;
+    border-radius: 50%;
+    background: var(--prom-green);
+    color: var(--color-primary-button-text, var(--color-input-background, #fff));
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  prom-form .prom-swatch.is-picked .prom-swatch__chip {
+    outline: 3px solid var(--prom-green);
+    outline-offset: 2px;
+  }
+
+  prom-form .prom-swatch.is-picked .prom-swatch__badge {
+    display: grid;
+  }
+
+  prom-form .prom-swatch:focus-visible .prom-swatch__chip {
+    outline: 3px solid var(--prom-green);
+    outline-offset: 2px;
+  }
+
+  /* flower colors and shades */
+  prom-form .prom-colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px 22px;
+  }
+
+  prom-form .prom-color {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    inline-size: 80px;
+    cursor: pointer;
+  }
+
+  prom-form .prom-color input[type='radio'] {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    margin: 0;
+    border: 0;
+    opacity: 0;
+  }
+
+  prom-form .prom-color input[type='radio']::before {
+    display: none;
+  }
+
+  prom-form .prom-color__chip {
+    display: block;
+    inline-size: 64px;
+    block-size: 64px;
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.2);
+    border-radius: 50%;
+    overflow: hidden;
+  }
+
+  prom-form .prom-color__chip img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  prom-form .prom-color__name {
+    color: var(--color-foreground);
+    font-family: var(--prom-font-body);
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: center;
+    text-transform: capitalize;
+  }
+
+  prom-form .prom-color input:checked + .prom-color__chip {
+    outline: 3px solid var(--prom-green);
+    outline-offset: 3px;
+  }
+
+  prom-form .prom-color input:focus-visible + .prom-color__chip {
+    outline: 3px solid var(--prom-green);
+    outline-offset: 3px;
+  }
+
+  prom-form .prom-fieldset > .prom-colors,
+  prom-form .shopify-block > .prom-fieldset > .prom-colors {
+    margin-block-end: 40px;
+  }
+
+  prom-form .prom-shades {
+    margin-block-end: 40px;
+    margin-block-start: 30px;
+    padding-block-start: 20px;
+    border-block-start: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+  }
+
+  prom-form .prom-shades__title {
+    margin: 0 0 16px;
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  prom-form .prom-shades .prom-color__chip {
+    inline-size: 48px;
+    block-size: 48px;
+    border-radius: 6px;
+  }
+
+  @media screen and (max-width: 767px) {
+    prom-form .prom-slots {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    prom-form .prom-swatches {
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+      gap: 14px 10px;
+    }
+  }
+
+  /* summary */
+  prom-form .prom-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 30px;
+    align-items: start;
+  }
+
+  prom-form .prom-summary__card {
+    width: auto;
+    padding: 0;
+    background: var(--color-input-background, #fff);
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.15);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  prom-form .prom-summary__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 20px;
+    border-block-end: 1px solid rgb(var(--color-foreground-rgb) / 0.1);
+    background: color-mix(in srgb, var(--prom-green) 6%, transparent);
+  }
+
+  prom-form .prom-summary__head strong {
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  prom-form .prom-summary__edit {
+    padding: 4px 2px;
+    border: 0;
+    background: none;
+    color: var(--prom-green);
+    font-family: var(--prom-font-body);
+    font-size: 14px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  prom-form .prom-summary__card .prom-summary__list {
+    margin: 0;
+    padding: 6px 20px 10px;
+    list-style: none;
+  }
+
+  prom-form .prom-summary__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 9px 0;
+    border-block-end: 1px dashed rgb(var(--color-foreground-rgb) / 0.12);
+    font-family: var(--prom-font-body);
+    font-size: 15px;
+  }
+
+  prom-form .prom-summary__row:last-child {
+    border-block-end: 0;
+  }
+
+  prom-form .prom-summary__label {
+    flex-shrink: 0;
+    color: rgb(var(--color-foreground-rgb) / 0.6);
+    font-weight: 300;
+  }
+
+  prom-form .prom-summary__value {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    min-width: 0;
+    font-weight: 500;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  prom-form .prom-summary__chip {
+    flex-shrink: 0;
+    inline-size: 26px;
+    block-size: 26px;
+    border: 1px solid rgb(var(--color-foreground-rgb) / 0.2);
+    border-radius: 50%;
+    overflow: hidden;
+  }
+
+  prom-form .prom-summary__chip img {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+
+  prom-form .prom-field--invalid .prom-help {
+    color: var(--color-error, red);
+  }
+
+  prom-form .prom-field input.is-invalid {
+    border-color: var(--color-error, red);
+  }
+
+  @media screen and (max-width: 767px) {
+    prom-form .prom-summary {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    prom-form .prom-summary__card {
+      width: 100%;
+    }
+
+    prom-form .prom-actions {
+      position: sticky;
+      inset-block-end: 0;
+      z-index: 5;
+      gap: 12px;
+      margin-inline: -15px;
+      padding: 12px 15px;
+      background: var(--color-background, #fcf6e9);
+      border-block-start: 1px solid rgb(var(--color-foreground-rgb) / 0.1);
+    }
+
+    prom-form .prom-actions .button {
+      flex: 1 1 0;
+      padding-inline: 12px;
+      text-align: center;
+    }
+
+    prom-form .prom-slots {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 4;
+      gap: 8px;
+      margin-block-end: 16px;
+      padding-block: 8px;
+      background: var(--color-background, #fcf6e9);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    prom-form .prom-slot {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 10px;
+    }
+
+    prom-form .prom-slot__chip {
+      inline-size: 28px;
+      block-size: 28px;
+    }
+
+    prom-form .prom-slot__label {
+      font-size: 13px;
+    }
+
+    prom-form .prom-slot__value {
+      font-size: 12px;
+    }
+
+    prom-form .prom-color {
+      inline-size: 72px;
+    }
+
+    prom-form .prom-radio,
+    prom-form .prom-check--label {
+      min-block-size: 44px;
+    }
+
+    prom-form .prom-option {
+      align-items: flex-start;
+    }
+  }
+
+  /* groups of swatches are layout-transparent so the swatches stay grid items */
+  prom-form .prom-swatch-group {
+    display: contents;
+  }
+
+  /* a color's shade picker opens on its own row under the color row */
+  prom-form .prom-colors .prom-shades {
+    flex: 0 0 100%;
+    margin-block: 0;
+  }
+
+  /* theme block wrappers must not affect the layout of swatches, colors and accessories */
+  prom-form .shopify-block {
+    display: contents;
+  }
+
+  /* the shade picker opens after the whole color row instead of splitting it */
+  prom-form .prom-colors .prom-shades {
+    order: 1;
+  }
+
+  prom-form .prom-dialog[data-loading] {
+    min-inline-size: min(320px, 90vw);
+    min-block-size: 260px;
+  }
+
+  prom-form .prom-dialog[data-loading] img {
+    opacity: 0;
+  }
+
+  prom-form .prom-dialog[data-loading]::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    inline-size: 36px;
+    block-size: 36px;
+    border: 3px solid color-mix(in srgb, var(--prom-green) 20%, transparent);
+    border-top-color: var(--prom-green);
+    border-radius: 50%;
+    animation: prom-spin 0.7s linear infinite;
+  }
+
+  @keyframes prom-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Back / Next / Checkout: same size, clearly visible */
+  prom-form .prom-actions .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 160px;
+    min-block-size: 52px;
+    padding-block: 14px;
+    padding-inline: 32px;
+    font-size: var(--font-size--sm, 0.875rem);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-align: center;
+    cursor: pointer;
+  }
+
+  prom-form .prom-actions .button.button-secondary {
+    background: transparent;
+    color: var(--prom-green);
+    box-shadow: inset 0 0 0 2px var(--prom-green);
+  }
+
+  prom-form .prom-actions .button.button-secondary:hover {
+    background: var(--prom-green);
+    color: var(--color-primary-button-text, #fff);
+  }
+
+  prom-form .prom-actions .button:not(.button-secondary):hover {
+    box-shadow: inset 0 0 0 2px var(--prom-green);
+  }
+
+  prom-form .prom-actions .button:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  /* spacing pass: consistent, roomier rhythm (8px base) */
+  prom-form .prom-step__title {
+    margin-block-end: 32px;
+  }
+
+  prom-form .prom-legend {
+    margin-block-end: 28px;
+  }
+
+  prom-form .prom-fieldset > .prom-help,
+  prom-form .prom-help--lead {
+    margin-block: -8px 28px;
+  }
+
+  prom-form .prom-choices {
+    gap: 20px 36px;
+    margin-block-end: 48px;
+  }
+
+  prom-form .prom-radio {
+    gap: 14px;
+  }
+
+  prom-form .prom-actions {
+    gap: 16px;
+    margin-block-start: 8px;
+  }
+
+  prom-form .prom-note {
+    margin-block-start: 20px;
+  }
+
+  prom-form .prom-error {
+    margin-block: 4px 16px;
+  }
+
+  /* flower colors and shades */
+  prom-form .prom-colors {
+    gap: 32px 28px;
+    padding: 8px 8px 0;
+  }
+
+  prom-form .prom-color {
+    gap: 14px;
+    inline-size: 84px;
+  }
+
+  prom-form .prom-color__chip {
+    inline-size: 64px;
+    block-size: 64px;
+  }
+
+  prom-form .prom-color input:checked + .prom-color__chip,
+  prom-form .prom-color input:focus-visible + .prom-color__chip {
+    outline-offset: 4px;
+  }
+
+  prom-form .prom-color__name {
+    line-height: 1.3;
+  }
+
+  prom-form .prom-shades {
+    margin-block: 20px 8px;
+    padding-block-start: 32px;
+  }
+
+  prom-form .prom-shades__title {
+    margin-block-end: 24px;
+  }
+
+  prom-form .prom-shades .prom-colors {
+    padding-inline: 0;
+  }
+
+  prom-form .prom-fieldset > .prom-colors,
+  prom-form .shopify-block > .prom-fieldset > .prom-colors {
+    margin-block-end: 48px;
+  }
+
+  /* ribbon swatches */
+  prom-form .prom-slots {
+    gap: 20px;
+    margin-block-end: 40px;
+  }
+
+  prom-form .prom-slot {
+    padding: 16px 20px;
+    gap: 16px;
+  }
+
+  prom-form .prom-slot__text {
+    gap: 6px;
+  }
+
+  prom-form .prom-swatches {
+    gap: 28px 20px;
+    margin-block-end: 48px;
+  }
+
+  prom-form .prom-swatches__group {
+    margin-block: 20px 0;
+    padding-block-end: 12px;
+  }
+
+  prom-form .prom-swatch {
+    gap: 12px;
+  }
+
+  prom-form .prom-rte {
+    margin-block-end: 32px;
+  }
+
+  /* option lists (bracelet / style) and accessories */
+  prom-form .prom-options {
+    gap: 28px;
+    margin-block-end: 48px;
+  }
+
+  prom-form .prom-option,
+  prom-form .prom-option label {
+    gap: 20px;
+  }
+
+  prom-form .prom-accessories {
+    gap: 32px 40px;
+    margin-block-end: 48px;
+  }
+
+  prom-form .prom-accessory {
+    gap: 20px;
+  }
+
+  prom-form .prom-accessory__info h3 {
+    margin-block-end: 10px;
+  }
+
+  prom-form .prom-accessory__info p {
+    margin-block-end: 12px;
+  }
+
+  /* details form */
+  prom-form .prom-fields {
+    gap: 28px 32px;
+    margin-block-end: 28px;
+  }
+
+  prom-form .prom-field label {
+    margin-block-end: 12px;
+  }
+
+  prom-form .prom-terms {
+    margin-block: 40px;
+  }
+
+  /* summary */
+  prom-form .prom-summary {
+    gap: 24px 32px;
+    margin-block-end: 40px;
+  }
+
+  prom-form .prom-summary__row {
+    padding-block: 12px;
+  }
+
+  @media screen and (max-width: 767px) {
+    prom-form .prom-step__title {
+      margin-block-end: 24px;
+    }
+
+    prom-form .prom-colors {
+      gap: 24px 16px;
+    }
+
+    prom-form .prom-color {
+      inline-size: 76px;
+    }
+
+    prom-form .prom-swatches {
+      gap: 22px 14px;
+    }
+
+    prom-form .prom-fields {
+      gap: 24px;
+    }
+
+    prom-form .prom-options {
+      gap: 24px;
+    }
+
+    prom-form .prom-accessories {
+      gap: 28px;
+    }
+  }
+
+  /* colors line up with the heading; names are centered under their circle */
+  prom-form .prom-colors {
+    gap: 32px 44px;
+    padding: 8px 0 0;
+  }
+
+  prom-form .prom-color {
+    inline-size: 64px;
+  }
+
+  prom-form .prom-color__name {
+    white-space: nowrap;
+  }
+
+  prom-form .prom-shades .prom-color {
+    inline-size: 48px;
+  }
+
+  @media screen and (max-width: 767px) {
+    prom-form .prom-colors {
+      gap: 28px 24px;
+    }
+
+    prom-form .prom-color {
+      inline-size: 64px;
+    }
+  }
+
+  prom-form .prom-color {
+    gap: 20px;
+  }
+
+  prom-form .prom-shades .prom-color {
+    gap: 14px;
+  }
+
+  /* keep the name clear of the selection ring, whatever the theme's generic label rules do */
+  prom-form label.prom-color.prom-color {
+    gap: 0;
+  }
+
+  prom-form label.prom-color.prom-color .prom-color__name {
+    margin-block-start: 22px;
+  }
+
+  prom-form label.prom-color.prom-color .prom-color__chip {
+    margin-block-end: 0;
+  }
+
+  prom-form .prom-shades label.prom-color.prom-color .prom-color__name {
+    margin-block-start: 16px;
+  }
+
+  /* Back / Next / Checkout: large, readable text */
+  prom-form .prom-actions .button {
+    min-inline-size: 200px;
+    min-block-size: 64px;
+    padding-inline: 44px;
+    font-size: 20px;
+    letter-spacing: 0.06em;
+  }
+
+  @media screen and (max-width: 767px) {
+    prom-form .prom-actions .button {
+      min-inline-size: 0;
+      min-block-size: 56px;
+      padding-inline: 12px;
+      font-size: 18px;
+      letter-spacing: 0.04em;
+    }
+  }
+
+  /* checkboxes: 25px */
+  prom-form input[type='checkbox'] {
+    inline-size: 25px;
+    block-size: 25px;
+    border-radius: 4px;
+  }
+
+  prom-form input[type='checkbox']::before {
+    inline-size: 7px;
+    block-size: 13px;
+    margin-block-start: -2px;
+    border-width: 0 2.5px 2.5px 0;
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Prom order form",
+  "class": "section-wrapper",
+  "disabled_on": {
+    "groups": [
+      "header",
+      "footer"
+    ]
+  },
+  "settings": [
+    {
+      "type": "header",
+      "content": "General"
+    },
+    {
+      "type": "image_picker",
+      "id": "banner_image",
+      "label": "Banner Image"
+    },
+    {
+      "type": "text",
+      "id": "form_title",
+      "label": "Form title",
+      "default": "Prom Order Form"
+    },
+    {
+      "type": "range",
+      "id": "min_lead_days",
+      "label": "Earliest date (days from today)",
+      "min": 0,
+      "max": 21,
+      "step": 1,
+      "default": 2,
+      "info": "Prom and pick-up dates can't be earlier than this."
+    },
+    {
+      "type": "richtext",
+      "id": "terms_text",
+      "label": "Terms and conditions",
+      "default": "<p>When you order prom flowers, you are placing an order for a custom, hand-made item. Flowers cannot be guaranteed to “color match” and tints, tones and shades of your main color choice may be used by your professional designer to create your one-of-a-kind piece.</p><p>You are responsible for choosing the colors in your prom pieces. If you'd like to view more ribbon, bracelet or accent options, please stop in to Bloom.</p><p>Once your item is created, it is non-refundable. We are happy to make changes or adjustments to your order, but additional charges may apply. We cannot be responsible for event cancellations or postponements. If your event is affected we will work with you as best we can to adjust or replace flowers.</p>"
+    },
+    {
+      "type": "text",
+      "id": "checkout_note",
+      "label": "Note above checkout button",
+      "default": "Please select “Pick up” option on the shipping page for prom orders."
+    },
+    {
+      "type": "text",
+      "id": "phone_help",
+      "label": "Help text under cell phone",
+      "default": "We'll only use this to contact you about your order."
+    },
+    {
+      "type": "header",
+      "content": "Buttons"
+    },
+    {
+      "type": "text",
+      "id": "next_label",
+      "label": "Next button",
+      "default": "Next"
+    },
+    {
+      "type": "text",
+      "id": "back_label",
+      "label": "Back button",
+      "default": "Back"
+    },
+    {
+      "type": "text",
+      "id": "checkout_label",
+      "label": "Checkout button",
+      "default": "Checkout"
+    },
+    {
+      "type": "header",
+      "content": "Main products"
+    },
+    {
+      "type": "product",
+      "id": "main_product_wristCorsage",
+      "label": "Wrist corsage main product",
+      "info": "Needs options named Bracelet and Style. Make sure the main product price is zero, otherwise it will be added to the prom order."
+    },
+    {
+      "type": "product",
+      "id": "main_product_Hand_Tied_Bouquet",
+      "label": "Hand tied bouquet main product",
+      "info": "Make sure the main product price is zero, otherwise it will be added to the prom order."
+    },
+    {
+      "type": "textarea",
+      "id": "bracelet_images",
+      "label": "Bracelet image URLs",
+      "info": "Optional. Comma-separated image URLs, in the same order as the Bracelet option values. Leave blank to use the product's variant images.",
+      "default": "https://cdn.shopify.com/s/files/1/0567/4719/6608/files/Clear_Diamond_Bracelet.png?v=1771950044,https://cdn.shopify.com/s/files/1/0567/4719/6608/files/Iridescent_Bracelet.png?v=1771950044,https://cdn.shopify.com/s/files/1/0567/4719/6608/files/Gold_Bracelet.png?v=1771950044,https://cdn.shopify.com/s/files/1/0567/4719/6608/files/Elastic_Bracelet.png?v=1771950044,https://cdn.shopify.com/s/files/1/0567/4719/6608/files/Screenshot_2024-02-18_at_11.45.06_PM.png?v=1708280138"
+    }
+  ]
+}
+{% endschema %}

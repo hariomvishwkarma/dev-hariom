@@ -14,6 +14,84 @@
       endif
     endif
   endfor
+
+  assign tw = section.settings.techweise_style
+
+  comment
+    De zoekpagina blijft bij producten en pagina's, tenzij de merchant
+    blogberichten aanzet. Dat loopt langs twee kanten, want een bezoeker komt
+    hier niet altijd via het zoekveld op deze pagina binnen:
+
+    1. het zoekformulier hieronder stuurt de soorten mee als zoekopdracht, dus
+       de telling bovenaan omvat precies wat eronder staat;
+    2. de weergave laat een soort die er niet bij hoort daarnaast zelf weg, voor
+       wie binnenkomt via het zoekvenster in de kop of een oudere link.
+
+    Zonder die tweede stap zou een adres als /search?q=... nog steeds een
+    tabblad met blogberichten opleveren.
+  endcomment
+  assign zoek_soorten = 'product,page'
+  if section.settings.techweise_show_articles
+    assign zoek_soorten = 'product,page,article'
+  endif
+  assign zoek_soorten_lijst = zoek_soorten | split: ','
+
+  assign toon_types = ''
+  assign zoek_is_beperkt = true
+  for search_type in search.types
+    if zoek_soorten_lijst contains search_type
+      assign toon_types = toon_types | append: search_type | append: ','
+    else
+      assign zoek_is_beperkt = false
+    endif
+  endfor
+  assign toon_types = toon_types | split: ','
+
+  comment
+    Dezelfde afweging als in de standaardweergave hieronder: het resultatenblok
+    verschijnt zodra er gezocht is, en blijft ook staan als filters alles
+    wegfilteren, zodat de bezoeker die filters kan wissen. Blijft er geen enkele
+    soort over, dan is er voor de bezoeker niets gevonden en neemt het vangnet
+    hieronder het over.
+  endcomment
+  assign toon_resultaten = true
+  if search.performed == false
+    assign toon_resultaten = false
+  elsif search.results_count == 0 and has_active_filters == false
+    assign toon_resultaten = false
+  elsif toon_types.size == 0
+    assign toon_resultaten = false
+  endif
+
+  assign geen_resultaten = false
+  if search.performed and search.results_count == 0 and has_active_filters == false
+    assign geen_resultaten = true
+  elsif search.performed and toon_types.size == 0
+    assign geen_resultaten = true
+  endif
+
+  comment
+    Bestsellers als vangnet: bij een zoekopdracht zonder treffers, bij een
+    handvol treffers, en op de kale zoekpagina. Niet bij actieve filters, want
+    dan is het filter de oorzaak en niet de zoekterm.
+  endcomment
+  assign bestsellers = section.settings.techweise_bestsellers_collection
+  assign bestsellers_aantal = section.settings.techweise_bestsellers_count
+  assign toon_bestsellers = false
+  if tw and bestsellers.products_count > 0
+    if search.performed == false
+      assign toon_bestsellers = true
+    elsif toon_types.size == 0
+      assign toon_bestsellers = true
+    elsif search.results_count < bestsellers_aantal and has_active_filters == false
+      assign toon_bestsellers = true
+    endif
+  endif
+
+  assign bestsellers_kop = section.settings.techweise_bestsellers_title
+  if geen_resultaten and section.settings.techweise_no_results_title != blank
+    assign bestsellers_kop = section.settings.techweise_no_results_title
+  endif
 -%}
 
 <style>
@@ -40,8 +118,207 @@
       --blog-post-list-grid: auto / repeat(4, minmax(0, 1fr));
     }
   }
+
+  {%- comment -%}
+    Elke productkaart draagt circa 10px onzichtbare interne overflow in zijn
+    shadow-inhoud (zelfde geval als de gestapelde lijst in related-products).
+    Zonder clip lekt dat op smalle schermen als horizontale scroll naar het
+    document; er steekt niets zichtbaars uit, dus clip knipt niets weg.
+  {%- endcomment -%}
+  #shopify-section-{{ section.id }} .product-list {
+    overflow-x: clip;
+  }
 </style>
 
+{%- if tw -%}
+  {%- if search.performed and zoek_is_beperkt == false -%}
+    {%- comment -%}
+      Hier is gezocht zonder dat de soorten vastlagen, bijvoorbeeld via het
+      zoekvenster in de kop of een ouder adres. De weergave hieronder laat een
+      soort die er niet bij hoort sowieso weg; dit zet daarnaast de zoekopdracht
+      zelf goed, zodat de telling bovenaan telt wat eronder staat en filters en
+      paginering binnen dezelfde soorten blijven. Blijft dit uit, dan staat de
+      pagina er nog steeds goed op, alleen zonder telling.
+    {%- endcomment -%}
+    <script>
+      (function () {
+        if (window.Shopify && window.Shopify.designMode) return;
+
+        try {
+          var adres = new URL(window.location.href);
+          adres.searchParams.set('type', {{ zoek_soorten | json }});
+
+          if (adres.href !== window.location.href) {
+            window.location.replace(adres.href);
+          }
+        } catch (e) {}
+      })();
+    </script>
+  {%- endif -%}
+
+  <div class="tw-search color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+    <div class="tw-search__head">
+      <h1 class="tw-search__title">{{ 'search.general.title' | t }}</h1>
+
+      <form class="tw-search__form" action="{{ routes.search_url }}" method="get" role="search">
+        <label class="sr-only" for="tw-search-input">{{ 'search.general.search_placeholder' | t }}</label>
+
+        {%- comment -%}
+          Zoek meteen in de juiste soorten, zodat de telling bovenaan hetzelfde
+          omvat als de tabbladen eronder. Zelfde aanpak als het filterformulier,
+          dat hier ook al een soort meestuurt.
+        {%- endcomment -%}
+        <input type="hidden" name="type" value="{{ zoek_soorten }}">
+
+        <span class="tw-search__icon" aria-hidden="true">
+          {%- render 'icon' with 'search', width: 20 -%}
+        </span>
+
+        <input id="tw-search-input"
+               class="tw-search__input"
+               type="search"
+               name="q"
+               value="{{ search.terms }}"
+               placeholder="{{ 'search.general.search_placeholder' | t }}"
+               autocomplete="off"
+               autocorrect="off">
+      </form>
+
+      {%- if search.performed and zoek_is_beperkt -%}
+        <p class="tw-search__count">
+          {{- 'search.results_count_for_terms' | t: count: search.results_count, terms: search.terms -}}
+        </p>
+      {%- endif -%}
+    </div>
+
+    {%- if toon_resultaten -%}
+      <div id="collection" class="collection tw-search__results">
+        <div class="collection__toolbar">
+          <x-tabs class="collection__resource-tab-list">
+            <template shadowrootmode="open">
+              <slot part="tablist" role="tablist" name="tab"></slot>
+            </template>
+
+            {%- comment -%}Omgekeerd, zodat "producten" de eerste tab is{%- endcomment -%}
+
+            {%- for search_type in toon_types reversed -%}
+              <button slot="tab" class="link-reversed subheading" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}" aria-controls="main-search-results-{{ search_type }}">
+                {%- assign translation_key = 'search.general.' | append: search_type | append: 's' -%}
+                {{- translation_key | t }} {% if search.types.size == 1 %}({{ search.results_count }}){% endif %}
+              </button>
+            {%- endfor -%}
+          </x-tabs>
+
+          {%- if search.types contains 'product' and section.settings.show_sort_by or section.settings.show_filters and search.filters.size > 0 -%}
+            {%- render 'collection-faceting-button', data_source: search, filter_layout: 'drawer', context: 'mobile' -%}
+          {%- endif -%}
+        </div>
+
+        {%- if search.types.size == 1 -%}
+          <search-result-panel id="main-search-results-{{ search.types.first | escape }}">
+            {%- case search.types.first -%}
+              {%- when 'product' -%}
+                <div class="collection__inner">
+                  {%- paginate search.results by section.settings.products_per_page -%}
+                    {%- if search.results_count == 0 -%}
+                      <div class="empty-state empty-state--sm">
+                        <div class="prose prose-justify-center prose--compact">
+                          <p>{{ 'collection.faceting.no_results' | t }}</p>
+
+                          {%- comment -%}
+                            De soorten blijven staan bij het wissen van de filters;
+                            anders levert deze knop weer een brede zoekopdracht op.
+                          {%- endcomment -%}
+                          {%- assign button_content = 'collection.faceting.clear_filters' | t -%}
+                          {%- assign search_url = routes.search_url | append: '?q=' | append: search.terms | append: '&type=' | append: zoek_soorten | append: '#collection' -%}
+                          {%- render 'button', href: search_url, is: 'facet-link', content: button_content -%}
+                        </div>
+                      </div>
+                    {%- else -%}
+                      <div class="collection__results">
+                        {%- render 'active-facets', source: search, hash: '#collection' -%}
+
+                        <ul class="tw-search__grid" role="list">
+                          {%- for product in search.results -%}
+                            <li class="tw-search__cell">
+                              {%- render 'tw-product-card', product: product -%}
+                            </li>
+                          {%- endfor -%}
+                        </ul>
+                      </div>
+
+                      {%- render 'pagination', paginate: paginate, facet: true, hash: '#collection' -%}
+                    {%- endif -%}
+                  {%- endpaginate -%}
+
+                  {%- render 'collection-facets-floating-button', data_source: search -%}
+                </div>
+
+              {%- when 'article' -%}
+                {%- paginate search.results by 50 -%}
+                  <div class="tw-search__list">
+                    <blog-post-list class="blog-post-list">
+                      {%- for article in search.results -%}
+                        {%- render 'blog-post-card',
+                          article: article,
+                          heading_size: 'h5',
+                          show_category: section.settings.show_category,
+                          show_date: section.settings.show_date,
+                          show_reading_time: false,
+                          show_excerpt: section.settings.show_excerpt,
+                          position: forloop.index
+                        -%}
+                      {%- endfor -%}
+                    </blog-post-list>
+                  </div>
+                {%- endpaginate -%}
+
+              {%- when 'page' -%}
+                {%- paginate search.results by 50 -%}
+                  <div class="tw-search__list">
+                    <ul class="unstyled-list divide-y border-t border-b">
+                      {%- for page in search.results -%}
+                        <li>
+                          <a href="{{ page.url }}" class="predictive-search-link">
+                            <span class="h7">{{- page.title -}}</span>
+                            {%- render 'icon' with 'big-arrow-right', width: 10, direction_aware: true -%}
+                          </a>
+                        </li>
+                      {%- endfor -%}
+                    </ul>
+                  </div>
+                {%- endpaginate -%}
+            {%- endcase -%}
+          </search-result-panel>
+        {%- else -%}
+          {%- comment -%}Meerdere soorten resultaten: elk tabblad haalt zijn eigen lijst op{%- endcomment -%}
+          {%- for type in toon_types reversed -%}
+            {%- assign search_url_for_type = routes.search_url | append: '?type=' | append: type | append: '&q=' | append: search.terms -%}
+
+            <search-result-panel id="main-search-results-{{ type | escape }}" load-from-url="{{ search_url_for_type | escape }}" hidden>
+            </search-result-panel>
+          {%- endfor -%}
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+
+    {%- if toon_bestsellers -%}
+      <div class="tw-search__bestsellers">
+        {%- if bestsellers_kop != blank -%}
+          <h2 class="tw-search__subtitle">{{ bestsellers_kop }}</h2>
+        {%- endif -%}
+
+        <ul class="tw-search__grid" role="list">
+          {%- for product in bestsellers.products limit: bestsellers_aantal -%}
+            <li class="tw-search__cell">
+              {%- render 'tw-product-card', product: product -%}
+            </li>
+          {%- endfor -%}
+        </ul>
+      </div>
+    {%- endif -%}
+  </div>
+{%- else -%}
 <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
   {%- if search.performed == false or search.performed and search.results_count == 0 and has_active_filters == false -%}
     <div class="container">
@@ -50,7 +327,7 @@
           <h1 class="h3">{{ 'search.general.title' | t }}</h1>
 
           {%- if search.performed -%}
-            <p>{{ 'search.general.no_results' | t }}</p>
+            <p>{{ 'search.general.no_results' | t: terms: search.terms }}</p>
           {%- endif -%}
 
           <form class="max-w-xs" action="{{ routes.search_url }}" method="get" role="search">
@@ -104,7 +381,7 @@
         </x-tabs>
 
         {%- if search.types contains 'product' and section.settings.show_sort_by or section.settings.show_filters and search.filters.size > 0 -%}
-          {%- render 'collection-faceting-button', data_source: search, filter_layout: 'drawer', class: 'sm-max:hidden' -%}
+          {%- render 'collection-faceting-button', data_source: search, filter_layout: 'drawer', context: 'mobile' -%}
         {%- endif -%}
       </div>
     
@@ -136,7 +413,7 @@
                   {%- endif -%}
                 {%- endpaginate -%}
         
-                {%- render 'collection-facets-floating-button' -%}
+                {%- render 'collection-facets-floating-button', data_source: search -%}
               </div>
 
             {%- when 'article' -%}
@@ -189,6 +466,7 @@
     </div>
   {%- endif -%}
 </div>
+{%- endif -%}
 
 {%- comment -%}
 -------------------------------------------------------------------------------------------------------------------------------
@@ -225,6 +503,250 @@ on desktop based on the settings
   </facets-drawer>
 {%- endif -%}
 
+{% stylesheet %}
+  /* Rustige zoekpagina: een ruim invoerveld, de resultaten in dezelfde
+     productkaart als de collectiepagina, en bestsellers als vangnet.
+     Alles hangt aan .tw-search, dus zonder de instelling verandert er niets.
+     Maten: contentlijn 1280 via --tw-gutter, kaartraster met kolommen van
+     16px en rijen van 24px, gelijk aan het raster van de collectiepagina. */
+  .tw-search {
+    padding-block: 40px 80px;
+  }
+
+  /* De contentlijn staat per blok, niet op een gedeelde wikkel: --tw-gutter
+     rekent met 100% van de ouder, en binnen een ouder die de gutter al heeft
+     afgetrokken zou de inspringing zichzelf halveren. */
+  .tw-search .tw-search__head,
+  .tw-search .tw-search__bestsellers,
+  .tw-search .collection {
+    width: 100%;
+    max-width: calc(var(--tw-content-width) + (var(--tw-gutter) * 2));
+    margin-inline: auto;
+    padding-inline: var(--tw-gutter);
+  }
+
+  /* De balk met tabbladen zit al binnen de contentlijn en springt dus niet
+     nog eens in; theme.css zet daar standaard een gutter op. */
+  .tw-search .collection__toolbar {
+    padding-inline: 0;
+  }
+
+  .tw-search .tw-search__head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 20px;
+  }
+
+  /* fonts.css zet met ".shopify-section h1" een eigen lettertype en de klant
+     heeft daarnaast eigen opmaak in de theme-editor, vandaar !important. */
+  .tw-search .tw-search__title {
+    margin: 0;
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h2) !important;
+    line-height: var(--tw-h2-lh) !important;
+    font-weight: 600 !important;
+    letter-spacing: .48px;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-search .tw-search__form {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 640px;
+    min-height: 64px;
+    padding-inline: 24px;
+    border: 1px solid var(--tw-sand-100, #efe9e3);
+    border-radius: 16px;
+    background: #fff;
+    transition: border-color .2s ease;
+  }
+
+  .tw-search .tw-search__form:focus-within {
+    border-color: var(--tw-stroke-subtle, #c7c7c7);
+  }
+
+  .tw-search .tw-search__icon {
+    display: flex;
+    flex: 0 0 auto;
+    color: var(--tw-text-muted, #707070);
+  }
+
+  /* De iconen dragen preserveAspectRatio="none": alleen de breedte zetten. */
+  .tw-search .tw-search__icon svg {
+    display: block;
+    width: 20px;
+    height: auto;
+    max-width: none;
+    max-height: none;
+  }
+
+  .tw-search .tw-search__input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: none;
+    appearance: none;
+    -webkit-appearance: none;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-lg);
+    line-height: var(--tw-body-lg-lh);
+    color: var(--tw-text-body);
+  }
+
+  .tw-search .tw-search__input::placeholder {
+    color: var(--tw-text-muted, #707070);
+    opacity: 1;
+  }
+
+  .tw-search .tw-search__input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  .tw-search .tw-search__count {
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    color: var(--tw-text-muted, #707070);
+  }
+
+  .tw-search .tw-search__results {
+    margin-block-start: 24px;
+  }
+
+  .tw-search .tw-search__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* theme.css zet via ":where(ol, ul):not(.unstyled-list) li" een inspringing
+     op elke li; die zou de kaart scheeftrekken. */
+  .tw-search .tw-search__cell {
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Tussen 1000 en 1119px zou een derde kolom smaller worden dan de 308px
+     waarop de kaart is getekend, en dan kapt de productnaam af. Twee kolommen
+     houden de kaart daar op maat. Vandaar één regel meer dan de gebruikelijke
+     omslag op 999px. */
+  @media screen and (max-width: 1119px) {
+    .tw-search .tw-search__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* theme.css geeft .collection een eigen ondermarge; die zou bovenop de
+     ruimte naar de bestsellers komen. De sectie regelt zijn eigen witruimte. */
+  .tw-search .collection {
+    padding-block-end: 0;
+  }
+
+  /* Een dunne lijn scheidt de bestsellers van wat erboven staat: van de
+     resultaten bij een korte lijst, en van het zoekblok als er niets
+     gevonden is. Dezelfde lichte lijn als boven de balk met tabbladen.
+     De lijn hangt aan een pseudo-element en niet aan een rand op het blok
+     zelf: dat blok draagt de gutter als padding, dus een rand erop zou van
+     schermrand tot schermrand lopen in plaats van op de contentlijn. */
+  .tw-search .tw-search__bestsellers {
+    margin-block-start: 56px;
+  }
+
+  .tw-search .tw-search__bestsellers::before {
+    content: "";
+    display: block;
+    height: 1px;
+    margin-block-end: 40px;
+    background: var(--tw-sand-100, #efe9e3);
+  }
+
+  .tw-search .tw-search__subtitle {
+    margin: 0 0 24px;
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+    letter-spacing: .32px;
+    color: var(--tw-text-headings);
+  }
+
+  /* Pagina's en blogberichten blijven een leeslijst; die is smaller dan het
+     kaartraster. */
+  .tw-search .tw-search__list {
+    max-width: 720px;
+    margin-block-start: 24px;
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-search {
+      padding-block: 24px 56px;
+    }
+
+    .tw-search .tw-search__head {
+      gap: 16px;
+    }
+
+    .tw-search .tw-search__form {
+      min-height: 56px;
+      padding-inline: 20px;
+      border-radius: 12px;
+    }
+
+    .tw-search .tw-search__input {
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+    }
+
+    /* Eén kaart per rij: op de ontwerpbreedte van 390 is de kaart 350 breed,
+       en dat is precies de contentlijn. */
+    .tw-search .tw-search__grid {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: 16px;
+    }
+
+    /* Drie tabbladen plus de filterknop passen niet naast elkaar op 350: de
+       knoptekst brak in drie regels tegen "Blogberichten" aan. De tabbladen
+       houden nu de eerste regel, de knop staat eronder rechts. */
+    .tw-search .collection__toolbar {
+      flex-wrap: wrap;
+      row-gap: 12px;
+    }
+
+    .tw-search .collection__toolbar > .collection__resource-tab-list {
+      flex: 1 0 100%;
+    }
+
+    .tw-search .collection__toolbar > :not(.collection__resource-tab-list) {
+      margin-inline-start: auto;
+    }
+
+    .tw-search .tw-search__bestsellers {
+      margin-block-start: 40px;
+    }
+
+    .tw-search .tw-search__bestsellers::before {
+      margin-block-end: 32px;
+    }
+
+    .tw-search .tw-search__subtitle {
+      margin-block-end: 16px;
+    }
+  }
+{% endstylesheet %}
+
 {% schema %}
 {
   "name": "t:sections.main_search.name",
@@ -236,6 +758,51 @@ on desktop based on the settings
       "id": "color_scheme",
       "label": "t:global.colors.scheme",
       "default": "scheme-1"
+    },
+    {
+      "type": "header",
+      "content": "Aangepaste opmaak"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Rustige zoekpagina gebruiken",
+      "info": "Ruim zoekveld bovenaan, resultaten in de kaartopmaak van de collectiepagina's en bestsellers als er weinig of niets gevonden is.",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_show_articles",
+      "label": "Blogberichten meenemen in de zoekresultaten",
+      "info": "Uit: de zoekpagina zoekt alleen in producten en pagina's, en het tabblad met blogberichten verdwijnt.",
+      "default": false
+    },
+    {
+      "type": "collection",
+      "id": "techweise_bestsellers_collection",
+      "label": "Collectie voor de bestsellers"
+    },
+    {
+      "type": "range",
+      "id": "techweise_bestsellers_count",
+      "label": "Aantal bestsellers",
+      "min": 2,
+      "max": 6,
+      "step": 1,
+      "default": 3
+    },
+    {
+      "type": "text",
+      "id": "techweise_bestsellers_title",
+      "label": "Kop boven de bestsellers",
+      "default": "Onze bestsellers"
+    },
+    {
+      "type": "text",
+      "id": "techweise_no_results_title",
+      "label": "Kop als er niets gevonden is",
+      "info": "Verschijnt boven de bestsellers in plaats van de kop hierboven.",
+      "default": "Niets gevonden, bekijk onze bestsellers"
     },
     {
       "type": "header",

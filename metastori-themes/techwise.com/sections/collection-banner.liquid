@@ -1,8 +1,26 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
 {%- liquid
   assign image = section.settings.image | default: collection.image
   assign color_scheme = section.settings.color_scheme
 
-  if image == blank
+  comment
+    De techweise-layout heeft een eigen achtergrond en scrim en moet ook zonder
+    beeld overeind blijven; de andere layouts vallen zoals voorheen terug op
+    'plain' als er geen beeld is.
+  endcomment
+  if section.settings.layout == 'techweise'
+    assign layout = 'techweise'
+    assign color_scheme = section.settings.background_color_scheme
+    comment
+      Omgekeerde voorrang t.o.v. de andere layouts: op een collectiepagina hoort
+      het beeld van de collectie zelf te winnen; de sectie-instelling is de
+      terugval voor collecties zonder eigen beeld.
+    endcomment
+    assign image = collection.image | default: section.settings.image
+  elsif image == blank
     assign layout = 'plain'
   else
     assign layout = section.settings.layout
@@ -13,7 +31,7 @@
   endif
 -%}
 
-<div {% if section.settings.allow_transparent_header and layout != 'plain' %}allow-transparent-header{% endif %} class="color-scheme color-scheme--{{ color_scheme.id }} collection-banner">
+<div {% if section.settings.allow_transparent_header and layout != 'plain' %}allow-transparent-header{% endif %} class="color-scheme color-scheme--{{ color_scheme.id }}">
   {%- capture quick_navigation -%}
     {%- if section.settings.quick_navigation_menu.links.size > 0 -%}
       {% assign alignment = section.settings.content_position | split: 'place-self-' | last | split: '-' | last %}
@@ -34,7 +52,7 @@
               
               {%- if quick_navigation_image != blank -%}
                 <div class="overflow-hidden rounded-full">
-                  {{- quick_navigation_image | image_url: width: quick_navigation_image.width | image_tag: loading: 'lazy', sizes: '80px', widths: '80,160,240', class: 'zoom-image group-hover:zoom' -}}
+                  {{- quick_navigation_image | image_url: width: quick_navigation_image.width, height: quick_navigation_image.width, crop: 'center' | image_tag: loading: 'lazy', sizes: '80px', widths: '80,160,240', class: 'zoom-image group-hover:zoom' -}}
                 </div>
               {%- endif -%}
 
@@ -47,6 +65,226 @@
   {%- endcapture -%}
 
   {%- case layout -%}
+    {%- when 'techweise' -%}
+      {%- comment -%}
+        het ontwerp (desktop 1440x300) / 207:26925 (mobiel 390x280).
+        Beeld met een scrim van 50%, kop links onderaan en de witte "rounded top"
+        van 40px die de overgang naar de pagina maakt. Toegevoegd als extra
+        layout-optie zodat collectiepagina's op 'plain'/'background'/'split'
+        ongemoeid blijven.
+      {%- endcomment -%}
+      {%- liquid
+        assign hero_heading = section.settings.techweise_heading
+        if hero_heading == blank
+          assign hero_heading = collection.title
+        endif
+      -%}
+      {%- liquid
+        comment
+          Eén toggle (klantbesluit 21-08): uit = het vaste standaardbeeld op
+          elke collectiepagina, aan = de eigen afbeelding van de collectie uit
+          de admin, met het vaste beeld als terugval voor collecties zonder
+          afbeelding. Let op bij aanzetten: een collectie-afbeelding die
+          eigenlijk een packshot is wordt in deze brede strook een donkere
+          close-up waarin de navigatiebalk wegvalt (gemeten 21-08) — de
+          afbeelding van de collectie moet dus een breed sfeerbeeld zijn.
+        endcomment
+        assign hero_asset = section.settings.techweise_hero_asset | strip | default: 'tw-collection-hero.jpg'
+        if section.settings.techweise_collection_image_first and collection.image != blank
+          assign hero_asset = ''
+        endif
+
+        comment
+          De schuif meet transparantie (100 = geen donker vlak), de CSS wil de
+          dekking van het vlak — vandaar de omkering.
+        endcomment
+        assign scrim_transparantie = section.settings.techweise_scrim_opacity | default: 50
+        assign scrim_alpha = 100 | minus: scrim_transparantie | divided_by: 100.0
+
+        comment
+          Eigen hoogte-select voor de collectiehero (de Image size-select van
+          het theme is in deze layout verborgen); het ontwerp is 300px.
+          Mobiel rekent de CSS er 20px af.
+        endcomment
+        assign hero_hoogte = '300px'
+        case section.settings.techweise_hero_height
+          when 'sm'
+            assign hero_hoogte = '220px'
+          when 'lg'
+            assign hero_hoogte = '420px'
+          when 'xl'
+            assign hero_hoogte = '540px'
+        endcase
+
+        comment
+          De Heading size-select stuurt de kopmaat; het ontwerp is de
+          h3-maat 32/40 (op deze hero ook mobiel). De display-maten liggen
+          boven de tokenschaal en zijn hier vastgelegd.
+        endcomment
+        assign kop_maat = '32px'
+        assign kop_lh = '40px'
+        assign kop_maat_m = '32px'
+        assign kop_lh_m = '40px'
+        case section.settings.collection_title_size
+          when 'display-xl'
+            assign kop_maat = '80px'
+            assign kop_lh = '88px'
+            assign kop_maat_m = '48px'
+            assign kop_lh_m = '56px'
+          when 'display-l'
+            assign kop_maat = '72px'
+            assign kop_lh = '80px'
+            assign kop_maat_m = '44px'
+            assign kop_lh_m = '52px'
+          when 'display-m'
+            assign kop_maat = '64px'
+            assign kop_lh = '72px'
+            assign kop_maat_m = '40px'
+            assign kop_lh_m = '48px'
+          when 'h1'
+            assign kop_maat = '56px'
+            assign kop_lh = '64px'
+            assign kop_maat_m = '40px'
+            assign kop_lh_m = '48px'
+          when 'h2'
+            assign kop_maat = '40px'
+            assign kop_lh = '48px'
+            assign kop_maat_m = '36px'
+            assign kop_lh_m = '44px'
+          when 'h4'
+            assign kop_maat = '28px'
+            assign kop_lh = '36px'
+            assign kop_maat_m = '24px'
+            assign kop_lh_m = '32px'
+          when 'h5'
+            assign kop_maat = '24px'
+            assign kop_lh = '32px'
+            assign kop_maat_m = '22px'
+            assign kop_lh_m = '28px'
+          when 'h6'
+            assign kop_maat = '20px'
+            assign kop_lh = '28px'
+            assign kop_maat_m = '18px'
+            assign kop_lh_m = '24px'
+          when 'h7'
+            assign kop_maat = '18px'
+            assign kop_lh = '24px'
+            assign kop_maat_m = '16px'
+            assign kop_lh_m = '22px'
+        endcase
+      -%}
+      {%- liquid
+        comment
+          Black Month-look (thema-instelling, groep Actielabels): het donkere
+          ontwerpbeeld met de paars/blauwe gloed en de grote titel, 1440x340.
+          Beeld, hoogte en titel uit het ontwerp winnen van de
+          sectie-instellingen zolang de schakelaar aan staat; uit = alles
+          zoals het was.
+        endcomment
+        assign tw_bm = tw_camp_bm
+        if tw_bm
+          assign hero_asset = 'tw-bm-collection-hero.jpg'
+          assign hero_hoogte = '400px'
+          assign hero_heading = settings.tw_black_month_titel | default: 'BLACK MONTH'
+        endif
+      -%}
+      <div class="tw-collection-hero{% if tw_bm %} tw-collection-hero--bm{% endif %}" style="--tw-colhero-scrim: {{ scrim_alpha }}; --tw-colhero-hoogte: {{ hero_hoogte }}; --tw-colhero-kop: {{ kop_maat }}; --tw-colhero-kop-lh: {{ kop_lh }}; --tw-colhero-kop-m: {{ kop_maat_m }}; --tw-colhero-kop-m-lh: {{ kop_lh_m }}">
+        {%- if tw_bm and settings.tw_black_month_collectie_hero != blank -%}
+          {%- comment -%}
+            Campagnebeeld uit de thema-instelling "Herobeeld collectiepagina's"
+            (Diek 31-10: de Operation Blacklight-headerfoto) wint van het vaste
+            ontwerpbeeld; responsief uit Shopify Files, niet uit de assets.
+          {%- endcomment -%}
+          <div class="tw-collection-hero__media" aria-hidden="true">
+            {{-
+              settings.tw_black_month_collectie_hero
+              | image_url: width: 2400
+              | image_tag:
+                sizes: '100vw',
+                widths: '600,900,1200,1600,2000,2400',
+                class: 'tw-collection-hero__img',
+                alt: '',
+                loading: 'eager',
+                fetchpriority: 'high'
+            -}}
+            <span class="tw-collection-hero__scrim"></span>
+          </div>
+        {%- elsif hero_asset != blank -%}
+          <div class="tw-collection-hero__media" aria-hidden="true">
+            <img
+              class="tw-collection-hero__img"
+              src="{{ hero_asset | asset_url }}"
+              width="1024"
+              height="683"
+              alt=""
+              loading="eager"
+              fetchpriority="high"
+            >
+            <span class="tw-collection-hero__scrim"></span>
+          </div>
+        {%- elsif image != blank -%}
+          <div class="tw-collection-hero__media" aria-hidden="true">
+            {{-
+              image
+              | image_url: width: 2400
+              | image_tag:
+                sizes: '100vw',
+                widths: '600,900,1200,1600,2000,2400',
+                class: 'tw-collection-hero__img',
+                loading: 'eager',
+                fetchpriority: 'high'
+            -}}
+            <span class="tw-collection-hero__scrim"></span>
+          </div>
+        {%- endif -%}
+
+        {%- if tw_bm -%}
+          {%- comment -%}De gloed uit het ontwerp: een geblurde ellips (SVG, 1132x676) midden achter de titel.{%- endcomment -%}
+          <img class="tw-collection-hero__bm-glow" src="{{ 'tw-bm-collection-glow.svg' | asset_url }}" width="1132" height="676" alt="" aria-hidden="true" loading="eager" decoding="async">
+        {%- endif -%}
+        <div class="tw-collection-hero__content">
+          {%- if tw_bm -%}
+            {%- comment -%}
+              Motion uit het ontwerp (Figma 758:12253, tekstnodes 770:13664 en
+              770:13705): elk woord wordt wazig en daarna weer scherp, in een
+              doorlopende beweging (0 → 8px → 0 over 2 s, ease-in-out), lus
+              van 4 s, het volgende woord 0,5 s later. Keuze Diek 23-10: één
+              vloeiende blur, geen lagen of stappen. Keyframes in
+              tw-black-month.css; bij 'minder beweging' blijft alles scherp.
+            {%- endcomment -%}
+            {%- comment -%}
+              Een regeleinde in de instelling (textarea) wordt een <br>: zo
+              staat bijvoorbeeld '-40% korting' onder 'BLACK MONTH'. De
+              blur-volgorde loopt over de regels door.
+            {%- endcomment -%}
+            {%- assign bm_regels = hero_heading | strip | newline_to_br | split: '<br />' -%}
+            {%- assign bm_i = 0 -%}
+            <p class="tw-collection-hero__title tw-collection-hero__title--bm">
+              {%- for regel in bm_regels -%}
+                {%- assign bm_woorden = regel | strip | split: ' ' -%}
+                <span class="tw-bm-regel">
+                  {%- for woord in bm_woorden -%}
+                    {%- if woord == blank %}{% continue %}{% endif -%}
+                    <span class="tw-bm-blurwoord" style="--tw-bm-i: {{ bm_i }}">{{ woord | escape }}</span>
+                    {%- assign bm_i = bm_i | plus: 1 -%}
+                  {%- endfor -%}
+                </span>
+              {%- endfor -%}
+            </p>
+          {%- else -%}
+            <p class="tw-collection-hero__title">{{ hero_heading | escape | newline_to_br }}</p>
+          {%- endif -%}
+        </div>
+
+        <span class="tw-collection-hero__rounded color-scheme color-scheme--{{ section.settings.techweise_page_scheme.id }}" aria-hidden="true"></span>
+      </div>
+
+      {%- if quick_navigation != blank -%}
+        <div class="color-scheme color-scheme--{{ settings.default_color_scheme.id }}">
+          {{- quick_navigation -}}
+        </div>
+      {%- endif -%}
+
     {%- when 'plain' -%}
       <div class="section-spacing section-spacing--tight">
         <div class="container">
@@ -120,6 +358,207 @@
   {%- endcase -%}
 </div>
 
+{% stylesheet %}
+  /* Techweise/het ontwerp collectie-hero — alleen actief bij layout "techweise".
+     Desktop 207:26898 (1440x300), mobiel 207:26925 (390x280). */
+  .tw-collection-hero {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    /* isolation: negatieve z-index van het beeld zakt zonder eigen stacking
+       context achter de sectie-achtergrond. */
+    isolation: isolate;
+    width: 100%;
+    height: var(--tw-colhero-hoogte, 300px);
+    overflow: hidden;
+  }
+
+  .tw-collection-hero__media {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+  }
+
+  /* Het theme zet globaal img{max-width:100%;max-height:100%}; hier opgeheven
+     zodat de cover-crop niet wordt afgekapt. */
+  .tw-collection-hero__img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  .tw-collection-hero__scrim {
+    position: absolute;
+    inset: 0;
+    /* het ontwerp: black-alpha/50. De Tech Blue-gradient erbovenop dempt de
+       bovenste strook achter topbar en glasbalk: zonder die demping loopt een
+       druk of donker herobeeld tot tegen de dichte topbar en verzuipt de
+       navigatie erin (klantmelding 21-08, speelt bij elke beeldkeuze). 180px
+       dekt de headerstack van 138 met een zachte uitloop. */
+    background:
+      linear-gradient(180deg, rgba(24, 51, 69, 0.6) 0, rgba(24, 51, 69, 0) 180px),
+      rgba(18, 18, 18, var(--tw-colhero-scrim, 0.5));
+  }
+
+  .tw-collection-hero__content {
+    display: flex;
+    flex: 1 0 0;
+    align-items: flex-end;
+    min-width: 0;
+    height: 100%;
+    padding: 0 var(--tw-gutter) 64px;
+  }
+
+  .tw-collection-hero__title {
+    margin: 0;
+    flex: 1 0 0;
+    min-width: 0;
+    /* important: assets/fonts.css en de klant-CSS in de theme-editor dwingen
+       koppen anders met important naar 28px Delight, waardoor de desktopkop
+       kleiner werd dan mobiel (gemeten 11-08). */
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-colhero-kop, var(--tw-h3)) !important;
+    line-height: var(--tw-colhero-kop-lh, var(--tw-h3-lh)) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.4px;
+    color: var(--tw-text-inverse, #fff);
+  }
+
+  /* Zelfde overgang als sections/tw-rounded-top.liquid: 40px hoog, 24px radius,
+     in de kleur van de pagina eronder. */
+  /* De -1px van de kap hieronder wordt door de overflow: hidden van de hero
+     weggeknipt; de sectie die volgt trekt zichzelf er daarom 1px overheen,
+     anders schemert het herobeeld bij niet-gehele schermschaling als dunne
+     streep door de naad (zelfde fix als onder de homepage-hero). */
+  .shopify-section:has(.tw-collection-hero__rounded) + .shopify-section {
+    margin-block-start: -1px;
+  }
+
+  .tw-collection-hero__rounded {
+    position: absolute;
+    left: 0;
+    right: 0;
+    /* 1px in de volgende sectie: op de grens van twee vlakken in dezelfde
+       kleur schemert bij niet-gehele schermschaling anders het canvas als
+       dunne streep door (zelfde naad als onder de hero-kap op de homepage). */
+    bottom: -1px;
+    height: 41px;
+    border-radius: 24px 24px 0 0;
+    /* Zelfde bron als tw-rounded-top: de achtergrondkleur van het color-scheme
+       dat op dit element staat, niet een los token. */
+    background: rgb(var(--background));
+  }
+
+  /* Black Month (ontwerp 1440x340): zwart verloop van 56 naar 80 % over het
+     beeld, de paars/blauwe gloed (SVG-ellips 1132x676, in het ontwerp
+     gecentreerd op x=699 en y=238 van het frame) en de titel 80/64 bold,
+     gecentreerd met 80px onder de tekst. De kop-!important-regels hierboven
+     winnen anders; vandaar dezelfde !important hier. */
+  .tw-collection-hero--bm .tw-collection-hero__scrim {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.56) 0%, rgba(0, 0, 0, 0.8) 100%);
+  }
+
+  .tw-collection-hero__bm-glow {
+    position: absolute;
+    left: 50%;
+    top: 238px;
+    z-index: 0;
+    width: 1132px;
+    height: 676px;
+    max-width: none;
+    max-height: none;
+    transform: translate(calc(-50% - 21px), -50%);
+    pointer-events: none;
+  }
+
+  .tw-collection-hero--bm .tw-collection-hero__content {
+    position: relative;
+    z-index: 1;
+    justify-content: center;
+    padding-bottom: 80px;
+  }
+
+  .tw-collection-hero--bm .tw-collection-hero__title {
+    flex: 0 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: 24px;
+    row-gap: 12px;
+  }
+  /* Elke regel uit de instelling is een eigen rij in de flex-kop: de titel
+     is flex (de woorden staan los voor de blur), dus een <br> telt daar niet. */
+  .tw-collection-hero--bm .tw-bm-regel {
+    flex: 0 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    column-gap: inherit;
+  }
+  .tw-collection-hero--bm .tw-collection-hero__title {
+    text-align: center;
+    font-size: 80px !important;
+    line-height: 64px !important;
+    /* Het ontwerp tekent Bold; de licentie dekt Regular en Semi Bold, dus
+       600 is het zwaarste echte gewicht (geen kunstmatig vet). */
+    font-weight: 600 !important;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-collection-hero {
+      height: calc(var(--tw-colhero-hoogte, 300px) - 20px);
+    }
+    /* De Black Month-hero is op desktop 400 hoog voor een titel van twee
+       regels; op mobiel blijft hij 320. */
+    .tw-collection-hero--bm {
+      height: 320px;
+    }
+
+    /* Geen mobiel frame in het ontwerp: titel op 44/48, gloed geschaald. */
+    .tw-collection-hero__bm-glow {
+      top: 62%;
+      width: 700px;
+      height: 418px;
+      transform: translate(-50%, -50%);
+    }
+
+    .tw-collection-hero--bm .tw-collection-hero__content {
+      /* 80 in plaats van 56: de titel staat hoger, meer lucht tussen menu
+         en collectietitel eronder (Mehmet 27-10). */
+      padding-bottom: 80px;
+    }
+
+    .tw-collection-hero--bm .tw-collection-hero__title {
+      /* 40/44 met gap 12: 'BLACK MONTH' past zo ook op 360px breed op één
+         regel; op 44/48 met gap 24 brak de regel in de editor-preview en
+         zakte de titel achter de header. */
+      font-size: 40px !important;
+      line-height: 44px !important;
+      letter-spacing: 0.4px;
+      column-gap: 12px;
+      row-gap: 0;
+    }
+
+    /* het ontwerp tekent de kop op 32/40, afwijkend van de gedeelde
+       --tw-h3 mobile-override; zelfde uitzondering als tw-testimonials
+       en tw-hero. Tekst eindigt op y=216 in een hero van 280 -> 64px eronder.
+       !important is verplicht: de basisregel zet de h3-token met !important
+       (counter tegen fonts.css) en won anders altijd van deze override —
+       sinds de token-sweep van 11-08 viel de kop daardoor stil terug op de
+       mobiele h3-waarde (24/32). */
+    .tw-collection-hero__title {
+      font-size: var(--tw-colhero-kop-m, 32px) !important;
+      line-height: var(--tw-colhero-kop-m-lh, 40px) !important;
+      letter-spacing: 0.32px;
+    }
+  }
+{% endstylesheet %}
+
 {% schema %}
 {
   "name": "t:sections.collection_banner.name",
@@ -154,9 +593,69 @@
         {
           "value": "split",
           "label": "t:sections.collection_banner.layout_options.split"
+        },
+        {
+          "value": "techweise",
+          "label": "Collectiehero"
         }
       ],
       "default": "background"
+    },
+    {
+      "type": "header",
+      "content": "Collectiehero"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_collection_image_first",
+      "label": "Eigen collectie-afbeelding tonen",
+      "info": "Aan: elke collectie toont haar eigen afbeelding (in te stellen bij de collectie in de admin). Uit: overal het standaard herobeeld. Kies als collectie-afbeelding een breed sfeerbeeld, geen productfoto.",
+      "default": false
+    },
+    {
+      "type": "text",
+      "id": "techweise_hero_asset",
+      "label": "Standaard herobeeld (assetnaam)",
+      "info": "Bestandsnaam uit de theme-assets, bijvoorbeeld tw-collection-hero.jpg. Dit beeld geldt voor alle collectiepagina's zonder eigen afbeelding. Alleen van toepassing op de collectiehero.",
+      "default": "tw-collection-hero.jpg"
+    },
+    {
+      "type": "select",
+      "id": "techweise_hero_height",
+      "label": "Hoogte van de hero",
+      "options": [
+        { "value": "sm", "label": "Laag" },
+        { "value": "md", "label": "Normaal" },
+        { "value": "lg", "label": "Groot" },
+        { "value": "xl", "label": "Extra groot" }
+      ],
+      "info": "Alleen van toepassing op de collectiehero.",
+      "default": "md"
+    },
+    {
+      "type": "range",
+      "id": "techweise_scrim_opacity",
+      "label": "Transparantie van de overlay",
+      "info": "Hoe doorzichtig het donkere vlak over het herobeeld is. 100% = geen donker vlak. Alleen van toepassing op de collectiehero.",
+      "min": 10,
+      "max": 100,
+      "step": 5,
+      "unit": "%",
+      "default": 50
+    },
+    {
+      "type": "textarea",
+      "id": "techweise_heading",
+      "label": "Kop",
+      "info": "Leeg laten om de collectietitel te gebruiken. Alleen van toepassing op de collectiehero.",
+      "default": "Powered by water,\nnothing else."
+    },
+    {
+      "type": "color_scheme",
+      "id": "techweise_page_scheme",
+      "label": "Kleur van de afgeronde overgang",
+      "info": "Moet gelijk zijn aan het kleurenschema van de sectie onder de hero.",
+      "default": "tw-page"
     },
     {
       "type": "checkbox",
@@ -259,21 +758,21 @@
     {
       "type": "header",
       "content": "t:sections.collection_banner.overlay_category",
-      "visible_if": "{{ section.settings.layout != 'plain' }}"
+      "visible_if": "{{ section.settings.layout != 'plain' and section.settings.layout != 'techweise' }}"
     },
     {
       "type": "color_scheme",
       "id": "background_color_scheme",
       "label": "t:sections.collection_banner.background_color_scheme",
       "default": "scheme-3",
-      "visible_if": "{{ section.settings.layout != 'plain' }}"
+      "visible_if": "{{ section.settings.layout != 'plain' and section.settings.layout != 'techweise' }}"
     },
     {
       "type": "image_picker",
       "id": "image",
       "label": "t:global.image.image",
       "info": "t:sections.collection_banner.image_size_recommendation",
-      "visible_if": "{{ section.settings.layout != 'plain' }}"
+      "visible_if": "{{ section.settings.layout != 'plain' and section.settings.layout != 'techweise' }}"
     },
     {
       "type": "select",
@@ -307,7 +806,7 @@
       ],
       "info": "t:global.image.ratio_avoid_cropping_info",
       "default": "auto",
-      "visible_if": "{{ section.settings.layout != 'plain' }}"
+      "visible_if": "{{ section.settings.layout != 'plain' and section.settings.layout != 'techweise' }}"
     },
     {
       "type": "header",

@@ -1,5 +1,39 @@
-{%- if section.blocks.size > 0 -%}
-  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}">
+{%- liquid
+  assign tw_hide_section = false
+  if section.settings.techweise_hide_no_reviews and request.page_type == 'product'
+    assign tw_review_count = product.metafields.loox.num_reviews | plus: 0
+    if tw_review_count < 1
+      assign tw_hide_section = true
+    endif
+  endif
+  if section.settings.techweise_story_only and request.page_type == 'product'
+    unless product.metafields.custom.pdp_story.value
+      assign tw_hide_section = true
+    endunless
+  endif
+  comment
+    Productgrens (zelfde opzet als de voor-en-na-sectie): met een
+    productlijst gekozen verschijnt de sectie op een productpagina alleen
+    bij die producten. Zo blijven de stoomreinigerblokken weg op een ander
+    soort product dat wél verhaalsecties heeft, zoals de kledingstomer.
+    Een lijst in plaats van een collectie, omdat de roze TS2 bewust buiten
+    de collectie Stoomreinigers staat en ongelist is.
+  endcomment
+  if request.page_type == 'product' and section.settings.techweise_products.count > 0
+    assign tw_product_toegestaan = false
+    for tw_gate_product in section.settings.techweise_products
+      if tw_gate_product.id == product.id
+        assign tw_product_toegestaan = true
+        break
+      endif
+    endfor
+    unless tw_product_toegestaan
+      assign tw_hide_section = true
+    endunless
+  endif
+-%}
+{%- if section.blocks.size > 0 and tw_hide_section == false -%}
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }}"{% if request.page_type == 'product' %} data-tw-reel-product="{{ product.id }}"{% endif %}>
     <div class="{% if section.settings.add_horizontal_spacing %}container{% endif %} {% if section.settings.add_vertical_spacing %}section-spacing{% endif %}">
       {%- content_for 'block', type: '_section-header', id: 'section-header' -%}
 
@@ -9,6 +43,152 @@
     </div>
   </div>
 {%- endif -%}
+
+{% stylesheet %}
+  .shopify-section--apps:has(#looxReviews) .container {
+    max-width: none;
+    margin-inline: 0;
+    padding-inline: var(--tw-gutter);
+  }
+
+  .shopify-section--apps:has(#looxReviews) .section-spacing {
+    padding-block: 80px;
+  }
+
+  .shopify-section--apps:has(#looxReviews) .section-header {
+    margin-block-end: 24px;
+  }
+
+  /* De witte kaart pas tekenen zodra de reviewwidget echt inhoud heeft
+     (class komt uit het javascript-blok hieronder). De widget is een extern
+     iframe; laadt dat niet (adblocker, netwerk, storing bij de aanbieder),
+     dan bleef hier anders een lege witte kaart onder de kop staan. */
+  #looxReviews {
+    height: auto !important;
+    /* ankerdoel van de reviewlinks in de koopkolom; houdt de kop vrij van
+       de sticky header */
+    scroll-margin-block-start: 140px;
+  }
+
+  #looxReviews.tw-loox-gevuld {
+    background: rgb(255, 255, 255);
+    border: 1px solid var(--tw-sand-100);
+    border-radius: 24px;
+    padding: 40px;
+  }
+
+  .shopify-section--apps:has(#looxReviews) .section-header h2 {
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.32px;
+  }
+
+  @media screen and (max-width: 999px) {
+    .shopify-section--apps:has(#looxReviews) .section-spacing {
+      padding-block: 40px;
+    }
+
+    #looxReviews.tw-loox-gevuld {
+      border-radius: 20px;
+      padding: 24px 16px;
+    }
+  }
+
+  /* Video-slider: de widget tekent zelf al 32px lucht boven en onder de
+     kaarten (als inline stijl in zijn eigen schaduw-DOM gezet, dus vanaf
+     hier niet te overschrijven). De sectieruimte eromheen is daarom
+     compacter: desktop samen 80px, gelijk aan de secties ernaast; mobiel
+     nemen negatieve marges bovendien een deel van de widgetlucht weg. De
+     bovenmarge schuift de sectie over de onderste 72px van de sectie
+     erboven: daar zit alleen lege padding onder de bladerpijlen (die
+     eindigen 80px boven de sectiegrens, dus 8px blijft vrij) en beide
+     vlakken zijn wit. De marges gelden pas zodra de widget echt inhoud
+     heeft (class uit het javascript-blok hieronder), anders zouden de
+     buursecties bij een geblokkeerde widget 80px in elkaar schuiven.
+     Raakt alleen secties met dit widget-element. */
+  /* De reel toont per product alleen de eigen videoreviews; zonder eigen
+     video's blijft de widget leeg en houdt de sectie geen ruimte in
+     (padding pas zodra de widget echt hoogte heeft, zie het javascript). */
+  .shopify-section--apps:has(loox-video-slider-widget) .section-spacing {
+    padding-block: 0;
+  }
+
+  .shopify-section--apps:has(.shopify-app-block.tw-reel-gevuld) .section-spacing {
+    padding-block: 48px;
+  }
+
+  @media screen and (max-width: 999px) {
+    .shopify-section--apps:has(.shopify-app-block.tw-reel-gevuld) .section-spacing {
+      padding-block: 0;
+    }
+
+    .shopify-section--apps:has(loox-video-slider-widget) .shopify-app-block.tw-reel-gevuld {
+      margin-block: 0 -8px;
+    }
+
+    /* Staat een gevulde reel direct onder de reviewsectie, dan levert die
+       sectie zijn onderruimte in; een negatieve marge over de pijlenzone
+       heen bleek de videokaart over de bladerpijlen te schuiven zodra de
+       opbouw net anders uitpakt. Blijft de reel leeg, dan houdt de
+       reviewsectie zijn normale ruimte. */
+    .shopify-section:has(+ .shopify-section--apps .shopify-app-block.tw-reel-gevuld) .tw-testimonials--product .tw-testimonials__inner {
+      padding-block-end: 8px;
+    }
+  }
+{% endstylesheet %}
+
+{% javascript %}
+  (() => {
+    const kaart = document.getElementById('looxReviews');
+    if (!kaart) return;
+    const toets = () => {
+      const frame = document.getElementById('looxReviewsFrame');
+      if (frame && frame.getBoundingClientRect().height > 120) {
+        kaart.classList.add('tw-loox-gevuld');
+        return true;
+      }
+      return false;
+    };
+    if (toets()) return;
+    // De widget injecteert zijn iframe asynchroon en groeit daarna via een
+    // eigen resize-handler; de container groeit mee, dus een observer op de
+    // container vangt beide momenten.
+    const waarnemer = new ResizeObserver(() => {
+      if (toets()) waarnemer.disconnect();
+    });
+    waarnemer.observe(kaart);
+  })();
+
+  (() => {
+    // Zelfde patroon voor de video-slider: de compacte marges uit het
+    // stylesheet-blok gelden pas zodra de slider echt hoogte heeft.
+    document.querySelectorAll('.shopify-section--apps .shopify-app-block > loox-video-slider-widget').forEach((reel) => {
+      // Op een productpagina toont de reel alleen de videoreviews van dit
+      // product; de app leest het attribuut bij zijn latere, externe
+      // initialisatie. Zonder eigen video's blijft de widget leeg en houdt
+      // de sectie geen ruimte in.
+      const bron = reel.closest('[data-tw-reel-product]');
+      if (bron && !reel.getAttribute('product-id')) {
+        reel.setAttribute('product-id', bron.getAttribute('data-tw-reel-product'));
+      }
+      const blok = reel.parentElement;
+      const toets = () => {
+        if (reel.getBoundingClientRect().height > 100) {
+          blok.classList.add('tw-reel-gevuld');
+          return true;
+        }
+        return false;
+      };
+      if (toets()) return;
+      const waarnemer = new ResizeObserver(() => {
+        if (toets()) waarnemer.disconnect();
+      });
+      waarnemer.observe(blok);
+    });
+  })();
+{% endjavascript %}
 
 {% schema %}
 {
@@ -36,6 +216,27 @@
       "id": "add_horizontal_spacing",
       "label": "t:global.spacing.add_horizontal_spacing",
       "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_hide_no_reviews",
+      "label": "Verbergen op producten zonder reviews",
+      "info": "Op productpagina's verschijnt deze sectie alleen als het product minstens één Loox-review heeft (uit de reviewapp).",
+      "default": false
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_story_only",
+      "label": "Alleen bij producten met productverhaal",
+      "info": "Op productpagina's verschijnt deze sectie alleen als 'Verhaalsecties tonen' op het product aan staat.",
+      "default": false
+    },
+    {
+      "type": "product_list",
+      "id": "techweise_products",
+      "label": "Alleen tonen bij deze producten",
+      "info": "Leeg laten om de sectie bij elk product te tonen. Gevuld = op productpagina's alleen bij deze producten, bijvoorbeeld de stoomreinigers; een ander soort product toont de sectie dan niet.",
+      "limit": 12
     }
   ],
   "blocks": [

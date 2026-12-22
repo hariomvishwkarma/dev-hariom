@@ -7,7 +7,7 @@
     </style>
   {%- endif -%}
 
-  <slideshow-carousel id="slideshow-{{ section.id }}" allow-swipe cell-selector=".slideshow__slide" {% if section.settings.allow_transparent_header %}allow-transparent-header{% endif %} class="slideshow" transition="{{ section.settings.transition_type }}" {% if section.settings.autoplay %}autoplay="{{ section.settings.cycle_speed }}" {% if section.settings.pause_auto_rotate_on_hover %}pause-on-hover{% endif %}{% endif %} role="region">
+  <slideshow-carousel id="slideshow-{{ section.id }}" allow-swipe cell-selector=".slideshow__slide" {% if section.settings.allow_transparent_header %}allow-transparent-header{% endif %} class="slideshow{% if section.settings.techweise_wide %} tw-wideslides{% endif %}" transition="{{ section.settings.transition_type }}" {% if section.settings.autoplay %}autoplay="{{ section.settings.cycle_speed }}" {% if section.settings.pause_auto_rotate_on_hover %}pause-on-hover{% endif %}{% endif %} role="region">
     {%- content_for 'blocks' -%}
 
     {%- if section.blocks.size > 1 -%}
@@ -26,6 +26,13 @@
     "groups": ["header", "custom.overlay"]
   },
   "settings": [
+    {
+      "type": "checkbox",
+      "id": "techweise_wide",
+      "label": "Brede banner",
+      "info": "Banner op de contentlijn met afgeronde hoeken en stippen onderaan.",
+      "default": false
+    },
     {
       "type": "checkbox",
       "id": "allow_transparent_header",
@@ -169,3 +176,113 @@
   ]
 }
 {% endschema %}
+
+{% stylesheet %}
+  /* Techweise (desktop) en 239:16704 (mobiel) — de brede banner
+     op de productpagina. Was één image-with-text-overlay; het ontwerp tekent er
+     stippen onder, dus het is een carousel. Deze sectie levert slides, swipe en
+     stippen al; alleen de opmaak komt hier vandaan. Zonder de vlag verandert er
+     niets aan bestaande slideshows. */
+  /* Geen `display` hier: het theme stapelt de slides met `display: grid` op de
+     carousel en `grid-area: 1 / -1` per slide (theme.css:8300). Met block
+     kwamen ze onder elkaar te staan en werd de sectie 1506 hoog. */
+  .slideshow.tw-wideslides {
+    position: relative;
+    /* Op de contentlijn: 1280 op de ontwerpbreedte, meegroeiend tot 1760. */
+    margin: 40px var(--tw-gutter);
+    border-radius: 24px;
+    overflow: clip;
+  }
+
+  /* het ontwerp zet de slide op een vaste 500. Het theme rekent zijn hoogte uit de
+     beeldverhouding (image_size), wat hier 234 opleverde. */
+  .slideshow.tw-wideslides .slideshow__slide,
+  .slideshow.tw-wideslides .content-box {
+    min-height: 500px;
+    height: 500px;
+  }
+
+  /* het ontwerp geeft de slide 8px ruimte rondom en de tekst de volle breedte
+     daarbinnen (min-w-full). De content-box van het theme is een grid met
+     `--content-box-spacing: max(1.5rem, var(--container-gutter))` als eerste en
+     laatste kolom — op desktop 48 aan elke kant, waardoor de kop 96px eerder
+     afbrak. Die variabele is het extension point; padding erop zetten helpt niet,
+     want de kolommen doen het werk. */
+  .slideshow.tw-wideslides .content-box {
+    --content-box-spacing: 8px;
+  }
+
+  /* Het theme zet globaal img{max-width:100%;max-height:100%}; zonder dit wordt
+     de cover-crop afgekapt en zie je balken naast het beeld. */
+  .slideshow.tw-wideslides .tw-slide__image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+  }
+
+  /* De tekstbreedte komt uit de block-setting "content_max_width", die het theme
+     als inline style op de wrapper zet — CSS wint daar niet van zonder
+     !important. het ontwerp zet de tekst op de volle slidebreedte, dus die setting
+     staat in de template op 1400 (het maximum van de range); op 1000 brak de kop
+     over twee regels. */
+  /* Twee dingen zaten hier in de weg. Het theme rendert een heading-block als
+     `<p class="h3">`, dus een selector op de élementen h1..h6 raakt niets — de
+     classes moeten mee. En `assets/fonts.css` (maatwerk van een eerdere
+     ontwikkelaar) zet op `.shopify-section--slideshow .prose .h3` met
+     `!important` een eigen font, `clamp(32px, 5.2vw, 64px)`, gewicht 700 en
+     line-height 1.08. Daar wint geen enkele selectorlengte van, dus deze vijf
+     properties moeten ook `!important` — het ontwerp vraagt 40/48. */
+  .slideshow.tw-wideslides .prose :is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6) {
+    margin: 0;
+    font-family: var(--tw-font-heading) !important;
+    font-size: var(--tw-h3) !important;
+    line-height: var(--tw-h3-lh) !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.4px !important;
+    color: var(--tw-text-inverse);
+    text-align: center;
+  }
+
+  /* het ontwerp: stippen van 56x8 gecentreerd op 40 vanaf de onderkant. Het
+     theme zet ze rechtsonder met `place-self: end` plus marges van 1.25rem
+     (theme.css:8368) — die moeten allebei mee, anders blijft de rij rechts
+     staan ook al centreert de inhoud erbinnen. */
+  .slideshow.tw-wideslides .slideshow__controls {
+    place-self: end center;
+    justify-content: center;
+    margin-block-end: 40px;
+    margin-inline-end: 0;
+  }
+
+  /* De stippen zelf: 8px met 16px ertussen, samen 56 breed zoals het ontwerp.
+     Het theme zet `--scroll-marker-size: .375rem` (6px) op de dots-variant; die
+     variabele is het extension point, dus overschrijven volstaat. */
+  .slideshow.tw-wideslides .slideshow__controls .scroll-marker-group {
+    gap: 16px;
+  }
+
+  .slideshow.tw-wideslides .slideshow__controls .scroll-marker-group .scroll-marker {
+    --scroll-marker-size: 8px;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp legt de banner op mobiel van rand tot rand (x=0, 390
+       breed) — maar mét dezelfde radius van 24, dus de hoeken lopen door tot de
+       schermrand. */
+    .slideshow.tw-wideslides {
+      margin-inline: 0;
+    }
+
+    /* het ontwerp houdt de kop ook op mobiel op 40/48 — de gedeelde mobiele
+       h3-schaal (28/36) is hier te klein. `!important` om dezelfde reden als
+       hierboven: fonts.css heeft een eigen mobiele clamp met `!important`. */
+    .slideshow.tw-wideslides .prose :is(h1, h2, h3, h4, h5, h6, .h1, .h2, .h3, .h4, .h5, .h6) {
+      font-size: 40px !important;
+      line-height: 48px !important;
+    }
+  }
+{% endstylesheet %}

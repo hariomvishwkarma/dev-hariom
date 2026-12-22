@@ -1,28 +1,101 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
 {% comment %}
-  Rolling Countdown - Starts at Midnight (12:00 AM)
-  - Same timer for all users
-  - Resets every X days at 12:00 AM
-  - Option to show/hide timer added
+  Aftelbalk bovenaan de site.
+
+  De eindtijd komt uit het snippet tw-actie-timer, dat de thema-instellingen
+  onder Actielabels leest. Daardoor tellen deze balk, de klok op een
+  collectiepagina en het actiekader op een productpagina naar hetzelfde moment
+  af. De sectie-instelling "aantal dagen" hieronder is alleen nog de terugval
+  voor het geval die bron ontbreekt.
 {% endcomment %}
 
+{%- render 'tw-actie-timer' -%}
+
+{%- liquid
+  # Het aantal dagen dat werkelijk geldt: de thema-instelling wint, de
+  # sectie-instelling is de terugval. Dit getal staat ook in data-rolling-days,
+  # want andere secties lezen dat attribuut nog.
+  assign tw_dagen = settings.tw_actie_dagen
+  if tw_dagen == blank or tw_dagen == 0
+    assign tw_dagen = section.settings.rolling_days | default: 3
+  endif
+
+  # Black Month-look (thema-instelling, groep Actielabels): de balk wordt het
+  # donkere vlak met lichtgloed uit het ontwerp (1440x38: tekst 12px en vier
+  # omrande tijdvakjes). De kleurinstellingen van de sectie gelden dan niet;
+  # schakelaar uit = de balk zoals hij was.
+  assign tw_bm = tw_camp_bm
+
+  # Vaste einddatum verstreken: de actie is voorbij en de balk rendert niet
+  # meer. Alleen een datum betekent tot het eind van die dag, net als in het
+  # script van tw-actie-timer. Een gecachete pagina kan dit moment missen;
+  # daar haalt het script de balk weg.
+  assign tw_actie_voorbij = false
+  assign tw_einde = settings.tw_actie_einde | default: '' | strip
+  # Een vaste einddatum van vóór de campagnestart hoort bij de vorige actie
+  # (bijv. Woonmaand t/m 31-10 23:59). Loopt de campagne, dan telt die niet
+  # meer mee; anders verdween de balk om 00:00 precies op het moment dat de
+  # Black Month-campagne begint. Een einddatum ná de campagnestart geldt wel.
+  if tw_einde != blank and tw_camp_bm
+    assign tw_einde_chk = tw_einde
+    if tw_einde_chk.size <= 10
+      assign tw_einde_chk = tw_einde_chk | append: ' 23:59'
+    endif
+    assign tw_einde_chk_s = tw_einde_chk | date: '%s' | plus: 0
+    assign tw_camp_start_s = settings.tw_campagne_start | strip | date: '%s' | plus: 0
+    if tw_einde_chk_s > 1000000000 and tw_camp_start_s > 1000000000 and tw_einde_chk_s < tw_camp_start_s
+      assign tw_einde = ''
+    endif
+  endif
+  if tw_einde != blank
+    if tw_einde.size <= 10
+      assign tw_einde = tw_einde | append: ' 23:59'
+    endif
+    assign tw_einde_s = tw_einde | date: '%s' | plus: 0
+    assign tw_nu_s = 'now' | date: '%s' | plus: 0
+    if tw_einde_s > 1000000000 and tw_einde_s < tw_nu_s
+      assign tw_actie_voorbij = true
+    endif
+  endif
+-%}
+
+{%- unless tw_actie_voorbij -%}
 <height-observer variable="announcement-countdown">
   <div
-    class="announcement-countdown"
+    class="announcement-countdown{% if tw_bm %} tw-bm-bar{% endif %}"
     id="announcement-{{ section.id }}"
     style="
+      {%- unless tw_bm -%}
       background-color: {{ section.settings.bg_color }};
       color: {{ section.settings.text_color }};
+      {%- endunless -%}
       {% if section.settings.redirect_url != blank %}cursor: pointer;{% endif %}
     "
     data-redirect-url="{{ section.settings.redirect_url }}"
     data-redirect-new-tab="{{ section.settings.redirect_new_tab }}"
   >
+    {%- if tw_bm -%}
+      {%- comment -%}Lichtgloed uit het ontwerp; tw-black-month.js tekent erin.{%- endcomment -%}
+      <span class="tw-bm-glow" aria-hidden="true"></span>
+    {%- endif -%}
     <div class="announcement-inner">
   
-      {%- if section.settings.announcement_text != blank or section.settings.button_label != blank -%}
+      {%- liquid
+        # Campagnecopy (thema-instelling "Aftelbalk: tekst", groep Actielabels)
+        # vervangt de sectietekst alleen binnen de campagneperiode; zo kan de
+        # Black Friday-tekst vooraf klaarstaan terwijl de gewone tekst live blijft.
+        assign tw_balk_tekst = section.settings.announcement_text
+        if tw_bm and settings.tw_bm_balk_tekst != blank
+          assign tw_balk_tekst = settings.tw_bm_balk_tekst
+        endif
+      -%}
+      {%- if tw_balk_tekst != blank or section.settings.button_label != blank -%}
         <span class="announcement-text-group">
-          {%- if section.settings.announcement_text != blank -%}
-            <span class="announcement-text">{{ section.settings.announcement_text }}</span>
+          {%- if tw_balk_tekst != blank -%}
+            <span class="announcement-text">{{ tw_balk_tekst }}</span>
           {%- endif -%}
           {%- if section.settings.button_label != blank -%}
             <a
@@ -59,36 +132,57 @@
       {% endif %}
   
       {% if section.settings.show_timer %}
+        {%- liquid
+          # Korte eenheidslabels: een gevulde instelling wint; leeg = de
+          # eerste letter van de vertaalde eenheid met een punt, zodat de
+          # labels in elke taal kloppen (NL: D. U. M. S., EN: D. H. M. S.).
+          assign lbl_d = section.settings.label_days
+          if lbl_d == blank
+            assign lbl_d = 'sections.countdown_timer.days_long' | t | slice: 0, 1 | append: '.'
+          endif
+          assign lbl_u = section.settings.label_hours
+          if lbl_u == blank
+            assign lbl_u = 'sections.countdown_timer.hours_long' | t | slice: 0, 1 | append: '.'
+          endif
+          assign lbl_m = section.settings.label_minutes
+          if lbl_m == blank
+            assign lbl_m = 'sections.countdown_timer.minutes_long' | t | slice: 0, 1 | append: '.'
+          endif
+          assign lbl_s = section.settings.label_seconds
+          if lbl_s == blank
+            assign lbl_s = 'sections.countdown_timer.seconds_long' | t | slice: 0, 1 | append: '.'
+          endif
+        -%}
         <div
           class="announcement-timer"
           id="timer-{{ section.id }}"
           data-announcement-rolling-timer
-          data-rolling-days="{{ section.settings.rolling_days | default: 3 }}"
+          data-rolling-days="{{ tw_dagen }}"
           data-show-days="{% if section.settings.show_days %}true{% else %}false{% endif %}"
-          data-label-days="{{ section.settings.label_days | default: 'D' | escape }}"
-          data-label-hours="{{ section.settings.label_hours | default: 'H' | escape }}"
-          data-label-minutes="{{ section.settings.label_minutes | default: 'M' | escape }}"
-          data-label-seconds="{{ section.settings.label_seconds | default: 'S' | escape }}"
+          data-label-days="{{ lbl_d | escape }}"
+          data-label-hours="{{ lbl_u | escape }}"
+          data-label-minutes="{{ lbl_m | escape }}"
+          data-label-seconds="{{ lbl_s | escape }}"
         >
-          <span class="timer-block days-block" data-days-block style="display: none;">
+          <span class="timer-block days-block{% if tw_bm %} tw-bm-vak{% endif %}" data-days-block style="display: none;">
             <span class="timer-digits" data-days>00</span>
-            <span class="timer-label">{{ section.settings.label_days | default: 'D' }}</span>
+            <span class="timer-label">{{ lbl_d }}</span>
           </span>
           <span class="timer-sep days-sep" data-days-sep style="display: none;">:</span>
   
-          <span class="timer-block">
+          <span class="timer-block{% if tw_bm %} tw-bm-vak{% endif %}">
             <span class="timer-digits" data-hours>00</span>
-            <span class="timer-label">{{ section.settings.label_hours }}</span>
+            <span class="timer-label">{{ lbl_u }}</span>
           </span>
           <span class="timer-sep">:</span>
-          <span class="timer-block">
+          <span class="timer-block{% if tw_bm %} tw-bm-vak{% endif %}">
             <span class="timer-digits" data-minutes>00</span>
-            <span class="timer-label">{{ section.settings.label_minutes }}</span>
+            <span class="timer-label">{{ lbl_m }}</span>
           </span>
           <span class="timer-sep">:</span>
-          <span class="timer-block">
+          <span class="timer-block{% if tw_bm %} tw-bm-vak{% endif %}">
             <span class="timer-digits" data-seconds>00</span>
-            <span class="timer-label">{{ section.settings.label_seconds }}</span>
+            <span class="timer-label">{{ lbl_s }}</span>
           </span>
         </div>
       {% endif %}
@@ -96,7 +190,8 @@
     </div>
   </div>
   </height-observer>
-  
+{%- endunless -%}
+
   <style>
     :root {
       --announcement-countdown-is-sticky: {% if section.settings.enable_sticky %}1{% else %}0{% endif %};
@@ -125,8 +220,27 @@
       font-size: {{ section.settings.font_size | minus: 1 }}px; font-weight: 600;
       letter-spacing: 0.08em; text-transform: uppercase; min-width: 95px; justify-content: center;
     }
-    #announcement-{{ section.id }} .announcement-timer { display: flex; align-items: center; gap: 4px; }
-    #announcement-{{ section.id }} .timer-block { display: flex; align-items: center; gap: 2px; }
+    #announcement-{{ section.id }} .announcement-timer { display: flex; align-items: center; gap: 6px; }
+    /* Glazen tijdvakjes, zelfde idioom als de klok in de campagnehero:
+       de tinten rekenen met currentColor en kleuren dus mee met de
+       tekstkleur-instelling van de balk. De dubbele punten vervallen,
+       de vakjes scheiden de eenheden al. */
+    #announcement-{{ section.id }} .timer-block {
+      display: flex; align-items: baseline; gap: 4px;
+      padding: 2px 9px 3px; border-radius: 8px;
+      /* Donker tinten i.p.v. lichter: op een middentint zoals Bird Blue
+         duwt een lichte tint de achtergrond richting het wit van de cijfers
+         en zakt het contrast onder de a11y-drempel (gemeten ~3,8:1, met
+         zwart-tint ~6:1). Werkt op elke balkkleur, want donkerder maken
+         gaat altijd goed samen met witte tekst. */
+      background: rgba(0, 0, 0, 0.12);
+      border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    }
+    #announcement-{{ section.id }} .timer-sep { display: none !important; }
+    #announcement-{{ section.id }} .timer-label {
+      font-size: 0.72em; font-weight: 500;
+      letter-spacing: 0.8px; text-transform: uppercase;
+    }
     #announcement-{{ section.id }} .timer-digits {
       font-variant-numeric: tabular-nums; font-weight: 600;
       font: var(--subheading-font-style) var(--subheading-font-weight) var(--subheading-font-size) / normal var(--subheading-font-family) !important;
@@ -173,15 +287,103 @@
       transform: scale(0.97);
     }
     @media (max-width: 749px) {
+      /* Kleinere tekst op mobiel (klant 23-09); !important omdat de regel
+         erboven de theme-subheading-maat met !important zet. */
+      #announcement-{{ section.id }} .announcement-text {
+        font-size: 12px !important;
+      }
       .announcement-countdown__cta-btn {
         font-size: 12px;
         padding: 4px 13px;
         margin-left: 6px;
       }
       #announcement-{{ section.id }} .announcement-inner {
-        gap: 8px;
+        gap: 4px;
+      }
+      /* Compactere balk op mobiel (klant 23-09): minder rand, lagere
+         klokvakjes en kleinere cijfers; van 72px naar circa 58px. */
+      #announcement-{{ section.id }} {
+        padding: 7px 16px;
+      }
+      #announcement-{{ section.id }} .timer-block {
+        padding: 1px 8px 2px;
+      }
+      #announcement-{{ section.id }} .timer-digits,
+      #announcement-{{ section.id }} .timer-label {
+        font-size: 12px !important;
       }
     }
+
+    {%- if tw_bm -%}
+    /* ------------------------------------------------------------------
+       Black Month (ontwerp 1440x38): donker vlak met lichtgloed, tekst
+       12/20 regular, 16px naar de klok, vier vakjes van 22 hoog met 8px
+       ertussen en een lichtpaarse rand. De !important-regels hierboven
+       dwingen de theme-subheading-font af; deze regels winnen op
+       specificiteit met dezelfde !important.
+       ------------------------------------------------------------------ */
+    #announcement-{{ section.id }}.tw-bm-bar {
+      position: relative;
+      isolation: isolate;
+      /* 11px en 46px in plaats van 8px en 38px: de balk mocht een tikkie groter (Jeroen 28-10). */
+      padding: 11px var(--tw-gutter);
+      min-height: 46px;
+      /* Flex-kolom: zonder klok vult de tekst de min-height niet en hing
+         hij bovenin de padding-box (een paar px te hoog, Diek 31-10). */
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      color: var(--tw-text-inverse, #fff);
+      font-weight: 400;
+      letter-spacing: 0;
+    }
+    #announcement-{{ section.id }}.tw-bm-bar .announcement-inner {
+      position: relative;
+      z-index: 1;
+      gap: 16px;
+      flex-wrap: nowrap;
+    }
+    #announcement-{{ section.id }}.tw-bm-bar .announcement-text,
+    #announcement-{{ section.id }}.tw-bm-bar .timer-digits,
+    #announcement-{{ section.id }}.tw-bm-bar .timer-label {
+      font: 400 var(--tw-body-xs) / var(--tw-body-xs-lh) var(--tw-font-body) !important;
+      letter-spacing: 0;
+      text-transform: none;
+      color: var(--tw-text-inverse, #fff);
+    }
+    #announcement-{{ section.id }}.tw-bm-bar .announcement-timer {
+      gap: 8px;
+    }
+    #announcement-{{ section.id }}.tw-bm-bar .timer-block {
+      height: 22px;
+      padding: 0 8px;
+      gap: 3px;
+      border-radius: 4px;
+      background: transparent;
+      border: 1px solid var(--tw-bm-stroke);
+    }
+    #announcement-{{ section.id }}.tw-bm-bar .timer-digits {
+      min-width: 0;
+      font-size: 14px !important;
+    }
+    #announcement-{{ section.id }}.tw-bm-bar .announcement-countdown__cta-btn {
+      margin-left: 0;
+    }
+    @media screen and (max-width: 999px) {
+      /* Geen mobiel frame in het ontwerp: de tekst boven, de klok eronder,
+         zoals de bestaande mobiele balk ook al stapelt. */
+      #announcement-{{ section.id }}.tw-bm-bar {
+        padding: 8px var(--tw-gutter);
+      }
+      #announcement-{{ section.id }}.tw-bm-bar .announcement-inner {
+        flex-wrap: wrap;
+        gap: 6px 16px;
+      }
+      #announcement-{{ section.id }}.tw-bm-bar .timer-block {
+        padding: 0 8px;
+      }
+    }
+    {%- endif -%}
   </style>
   
   <script>
@@ -246,12 +448,21 @@
         });
       }
   
-      function getNextCycleEndTime(rollingDays) {
+      // Eigen berekening; alleen nog de terugval als de gedeelde bron ontbreekt.
+      function eigenCyclus(rollingDays) {
         var periodMs = rollingDays * 24 * 60 * 60 * 1000;
         var referenceTime = new Date('2025-01-01T00:00:00').getTime();
         var elapsed = Date.now() - referenceTime;
         var cycles = Math.floor(elapsed / periodMs);
         return referenceTime + (cycles + 1) * periodMs;
+      }
+
+      // De gedeelde bron beslist. Geeft die null, dan is een vaste einddatum
+      // verstreken en is de actie voorbij.
+      function getNextCycleEndTime(rollingDays) {
+        var bron = window.TechweiseActieTimer;
+        if (bron && typeof bron.getEindTijd === 'function') return bron.getEindTijd();
+        return eigenCyclus(rollingDays);
       }
   
       function pad(n) { return n < 10 ? '0' + n : String(n); }
@@ -279,12 +490,26 @@
             return;
           }
   
-          var remaining = endTime - Date.now();
-          if (remaining <= 0) {
-            endTime = getNextCycleEndTime(rollingDays);
-            timerEl.setAttribute('data-end-time', String(endTime));
-            remaining = endTime - Date.now();
+          // Elke tik opnieuw bij de bron opvragen: zo telt de balk meteen mee
+          // met een gewijzigde instelling en rolt hij vanzelf de cyclus door.
+          endTime = getNextCycleEndTime(rollingDays);
+
+          if (endTime === null) {
+            // Een vaste einddatum is verstreken: de actie is voorbij en de
+            // hele balk gaat weg, niet alleen de klok.
+            var balk = timerEl.closest('.shopify-section') || timerEl.closest('.announcement-countdown');
+            if (balk) balk.style.display = 'none';
+            timerEl.removeAttribute('data-end-time');
+            if (daysEl) daysEl.textContent = '00';
+            if (hoursEl) hoursEl.textContent = '00';
+            if (minutesEl) minutesEl.textContent = '00';
+            if (secondsEl) secondsEl.textContent = '00';
+            clearInterval(timerEl._tickInterval);
+            return;
           }
+
+          timerEl.setAttribute('data-end-time', String(endTime));
+          var remaining = Math.max(0, endTime - Date.now());
   
           var totalSecs = Math.floor(remaining / 1000);
           var d = Math.floor(totalSecs / 86400);
@@ -292,7 +517,10 @@
           var m = Math.floor((totalSecs % 3600) / 60);
           var s = totalSecs % 60;
   
-          if (showDays && d > 0) {
+          // Staat "dagen tonen" aan, dan blijft het dagenvak staan, ook op 00.
+          // Anders verandert de balk op de laatste dag stilletjes van vorm.
+          // Alleen met die schakelaar uit tellen de dagen bij de uren op.
+          if (showDays) {
             if (daysEl) daysEl.textContent = pad(d);
             if (daysBlock) daysBlock.style.display = 'flex';
             if (daysSep) daysSep.style.display = 'inline';
@@ -347,159 +575,203 @@
   </script>
   
   {% schema %}
-  {
-    "name": "Announcement Countdown",
-    "class": "shopify-section--announcement-countdown",
-    "tag": "section",
-    "settings": [
-      {
-        "type": "checkbox",
-        "id": "enable_sticky",
-        "label": "Sticky Banner",
-        "default": false
-      },
-      {
-        "type": "header",
-        "content": "Banner Content"
-      },
-      {
-        "type": "text",
-        "id": "announcement_text",
-        "label": "Announcement Text",
-        "default": "Sale ends soon"
-      },
-      {
-        "type": "text",
-        "id": "badge_text",
-        "label": "Coupon Code",
-        "default": "SPRING"
-      },
-      {
-        "type": "text",
-        "id": "copied_text",
-        "label": "Copied Text",
-        "default": "Copied!"
-      },
-      {
-        "type": "header",
-        "content": "Click Redirect (Optional)"
-      },
-      {
-        "type": "url",
-        "id": "redirect_url",
-        "label": "Redirect URL"
-      },
-      {
-        "type": "checkbox",
-        "id": "redirect_new_tab",
-        "label": "Open in new tab",
-        "default": false
-      },
-      {
-        "type": "header",
-        "content": "Countdown Settings"
-      },
-      {
-        "type": "checkbox",
-        "id": "show_timer",
-        "label": "Show Timer",
-        "default": true
-      },
-      {
-        "type": "range",
-        "id": "rolling_days",
-        "label": "Timer Duration (Days)",
-        "min": 1,
-        "max": 10,
-        "step": 1,
-        "default": 3,
-        "info": "Countdown starts at 12:00 AM and resets every X days at midnight"
-      },
-      {
-        "type": "header",
-        "content": "Timer Display"
-      },
-      {
-        "type": "checkbox",
-        "id": "show_days",
-        "label": "Show Days",
-        "default": true
-      },
-      { "type": "text", "id": "label_days",    "label": "Days Label",    "default": "D" },
-      { "type": "text", "id": "label_hours",   "label": "Hours Label",   "default": "H" },
-      { "type": "text", "id": "label_minutes", "label": "Minutes Label", "default": "M" },
-      { "type": "text", "id": "label_seconds", "label": "Seconds Label", "default": "S" },
-      {
-        "type": "header",
-        "content": "CTA Button"
-      },
-      {
-        "type": "text",
-        "id": "button_label",
-        "label": "Button Text",
-        "default": "Shop now",
-        "info": "Leave blank to hide the button"
-      },
-      {
-        "type": "url",
-        "id": "button_link",
-        "label": "Button Link"
-      },
-      {
-        "type": "color",
-        "id": "button_bg_color",
-        "label": "Button Background Color",
-        "default": "#ffffff"
-      },
-      {
-        "type": "color",
-        "id": "button_text_color",
-        "label": "Button Text Color",
-        "default": "#0f2137"
-      },
-      {
-        "type": "header",
-        "content": "Colors"
-      },
-      {
-        "type": "color",
-        "id": "bg_color",
-        "label": "Background Color",
-        "default": "#4aadab"
-      },
-      {
-        "type": "color",
-        "id": "text_color",
-        "label": "Text Color",
-        "default": "#ffffff"
-      },
-      {
-        "type": "color",
-        "id": "badge_bg_color",
-        "label": "Badge Background",
-        "default": "#ffffff"
-      },
-      {
-        "type": "color",
-        "id": "badge_text_color",
-        "label": "Badge Text Color",
-        "default": "#333333"
-      },
-      {
-        "type": "header",
-        "content": "Typography"
-      },
-      {
-        "type": "range",
-        "id": "font_size",
-        "label": "Font Size (px)",
-        "min": 12,
-        "max": 22,
-        "step": 1,
-        "default": 14
-      }
-    ],
-    "presets": [{ "name": "Announcement Countdown" }]
-  }
-  {% endschema %}
+{
+  "name": "Aftelbalk bovenaan",
+  "class": "shopify-section--announcement-countdown",
+  "tag": "section",
+  "settings": [
+    {
+      "type": "header",
+      "content": "Aftelklok"
+    },
+    {
+      "type": "paragraph",
+      "content": "Hoe lang de actie loopt stel je op één plek in: Thema-instellingen, groep Actielabels, kopje Aftelklok. Die instelling geldt voor deze balk, voor de klok op een collectiepagina en voor het actiekader op een productpagina, zodat alle drie dezelfde tijd tonen."
+    },
+    {
+      "type": "checkbox",
+      "id": "show_timer",
+      "label": "Aftelklok tonen",
+      "default": true
+    },
+    {
+      "type": "checkbox",
+      "id": "show_days",
+      "label": "Dagen tonen",
+      "default": true,
+      "info": "Aan = er staat altijd een vakje met dagen in de balk, ook op de laatste dag als er nog 00 dagen over zijn. Uit = de resterende dagen worden bij de uren opgeteld.",
+      "visible_if": "{{ section.settings.show_timer }}"
+    },
+    {
+      "type": "range",
+      "id": "rolling_days",
+      "label": "Aantal dagen (terugval)",
+      "min": 1,
+      "max": 14,
+      "step": 1,
+      "default": 3,
+      "info": "Wordt alleen gebruikt als de thema-instelling hierboven niet beschikbaar is. Stel de looptijd dus in bij Thema-instellingen, groep Actielabels.",
+      "visible_if": "{{ section.settings.show_timer }}"
+    },
+    {
+      "type": "header",
+      "content": "Korte tekst achter de cijfers"
+    },
+    {
+      "type": "paragraph",
+      "content": "Hier vul je geen aantallen in, maar de letter of het woord dat achter het cijfer komt te staan, bijvoorbeeld D. of dagen. Laat je een veld leeg, dan kiest de winkel automatisch de eerste letter in de taal van de bezoeker."
+    },
+    {
+      "type": "text",
+      "id": "label_days",
+      "label": "Korte tekst achter de dagen",
+      "info": "Bijvoorbeeld D. of dagen. Leeg = automatisch de eerste letter in de taal van de bezoeker. Dit is geen aantal.",
+      "visible_if": "{{ section.settings.show_timer }}"
+    },
+    {
+      "type": "text",
+      "id": "label_hours",
+      "label": "Korte tekst achter de uren",
+      "info": "Bijvoorbeeld U. of uur. Leeg = automatisch de eerste letter in de taal van de bezoeker. Dit is geen aantal.",
+      "visible_if": "{{ section.settings.show_timer }}"
+    },
+    {
+      "type": "text",
+      "id": "label_minutes",
+      "label": "Korte tekst achter de minuten",
+      "info": "Bijvoorbeeld M. of min. Leeg = automatisch de eerste letter in de taal van de bezoeker. Dit is geen aantal.",
+      "visible_if": "{{ section.settings.show_timer }}"
+    },
+    {
+      "type": "text",
+      "id": "label_seconds",
+      "label": "Korte tekst achter de seconden",
+      "info": "Bijvoorbeeld S. of sec. Leeg = automatisch de eerste letter in de taal van de bezoeker. Dit is geen aantal.",
+      "visible_if": "{{ section.settings.show_timer }}"
+    },
+    {
+      "type": "header",
+      "content": "Tekst in de balk"
+    },
+    {
+      "type": "text",
+      "id": "announcement_text",
+      "label": "Tekst",
+      "default": "Sale ends soon"
+    },
+    {
+      "type": "text",
+      "id": "badge_text",
+      "label": "Kortingscode",
+      "info": "Verschijnt als pil naast de tekst. Klikt de bezoeker erop, dan wordt de code gekopieerd. Leeg = geen code.",
+      "default": "SPRING"
+    },
+    {
+      "type": "text",
+      "id": "copied_text",
+      "label": "Bevestiging na het kopiëren",
+      "info": "De tekst die kort in de pil verschijnt zodra de code gekopieerd is.",
+      "default": "Copied!"
+    },
+    {
+      "type": "header",
+      "content": "Knop"
+    },
+    {
+      "type": "text",
+      "id": "button_label",
+      "label": "Tekst op de knop",
+      "default": "Shop now",
+      "info": "Leeg = geen knop."
+    },
+    {
+      "type": "url",
+      "id": "button_link",
+      "label": "Link van de knop"
+    },
+    {
+      "type": "color",
+      "id": "button_bg_color",
+      "label": "Kleur van de knop",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "button_text_color",
+      "label": "Tekstkleur van de knop",
+      "default": "#0f2137"
+    },
+    {
+      "type": "header",
+      "content": "Klikken op de balk"
+    },
+    {
+      "type": "url",
+      "id": "redirect_url",
+      "label": "Ga naar deze pagina",
+      "info": "Leeg = de balk is niet klikbaar."
+    },
+    {
+      "type": "checkbox",
+      "id": "redirect_new_tab",
+      "label": "In een nieuw tabblad openen",
+      "default": false
+    },
+    {
+      "type": "header",
+      "content": "Kleuren"
+    },
+    {
+      "type": "color",
+      "id": "bg_color",
+      "label": "Achtergrondkleur van de balk",
+      "default": "#4aadab"
+    },
+    {
+      "type": "color",
+      "id": "text_color",
+      "label": "Tekstkleur",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "badge_bg_color",
+      "label": "Kleur van de kortingscode",
+      "default": "#ffffff"
+    },
+    {
+      "type": "color",
+      "id": "badge_text_color",
+      "label": "Tekstkleur van de kortingscode",
+      "default": "#333333"
+    },
+    {
+      "type": "header",
+      "content": "Weergave"
+    },
+    {
+      "type": "checkbox",
+      "id": "enable_sticky",
+      "label": "Balk meescrollen",
+      "default": false,
+      "info": "Aan = de balk blijft bovenaan het scherm staan tijdens het scrollen."
+    },
+    {
+      "type": "range",
+      "id": "font_size",
+      "label": "Tekstgrootte",
+      "min": 12,
+      "max": 22,
+      "step": 1,
+      "unit": "px",
+      "default": 14
+    }
+  ],
+  "presets": [
+    {
+      "name": "Aftelbalk bovenaan"
+    }
+  ]
+}
+{% endschema %}
   

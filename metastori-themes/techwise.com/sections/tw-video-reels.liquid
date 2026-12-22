@@ -1,0 +1,307 @@
+{%- comment -%}
+  Video-reels-testimonials op de PDP: 9:16-tegels met klantvideo's, quote en
+  naam als overlay. Datagedreven uit het metaobject video_testimonial — per
+  entry een lijst producten; op een productpagina verschijnen alleen de
+  video's die aan dát product gekoppeld zijn. Geen entries = geen sectie.
+
+  Lessen uit video-multi-column: de mp4-bron vóór de
+  HLS-bron (Chrome zegt "maybe" op m3u8 maar speelt het niet), klik start en
+  pauzeert, nooit meer dan één tegelijk, en geen autoplay — dit is bedienbare
+  media, dus geen aria-hidden op de video.
+
+  `contains` werkt niet op productdrops, dus het filter vergelijkt handles in
+  een binnenloop. De .values-loop ziet maximaal 50 entries — ruim genoeg.
+{%- endcomment -%}
+
+{%- liquid
+  assign entries = shop.metaobjects.video_testimonial.values
+  assign heeft_items = false
+  if product != blank and entries.size > 0
+    for entry in entries
+      for p in entry.products.value
+        if p.handle == product.handle
+          assign heeft_items = true
+          break
+        endif
+      endfor
+      if heeft_items
+        break
+      endif
+    endfor
+  endif
+-%}
+
+{%- if heeft_items -%}
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }} tw-reels">
+    <div class="tw-reels__inner">
+      {%- if section.settings.heading != blank -%}
+        <h2 class="tw-reels__heading">{{ section.settings.heading }}</h2>
+      {%- endif -%}
+    </div>
+
+    <div class="tw-reels__track" data-tw-reels>
+      {%- for entry in entries -%}
+        {%- liquid
+          assign hoort_erbij = false
+          for p in entry.products.value
+            if p.handle == product.handle
+              assign hoort_erbij = true
+              break
+            endif
+          endfor
+        -%}
+        {%- if hoort_erbij -%}
+          {%- liquid
+            assign vid = entry.video.value
+            assign poster = entry.poster.value | default: vid.preview_image
+          -%}
+          {%- if vid != blank -%}
+            <figure class="tw-reels__tile">
+              <video class="tw-reels__video"
+                     preload="metadata"
+                     playsinline
+                     {% if poster != blank %}poster="{{ poster | image_url: width: 480 }}"{% endif %}>
+                {%- for bron in vid.sources -%}
+                  {%- if bron.mime_type == 'video/mp4' -%}
+                    <source src="{{ bron.url }}" type="video/mp4">
+                  {%- endif -%}
+                {%- endfor -%}
+                {%- for bron in vid.sources -%}
+                  {%- unless bron.mime_type == 'video/mp4' -%}
+                    <source src="{{ bron.url }}" type="{{ bron.mime_type }}">
+                  {%- endunless -%}
+                {%- endfor -%}
+              </video>
+              <button class="tw-reels__play" type="button" aria-label="Video afspelen" data-tw-reels-play>
+                <span class="tw-reels__play-icon" aria-hidden="true"></span>
+              </button>
+              {%- if entry.quote.value != blank or entry.naam.value != blank -%}
+                <span class="tw-reels__shade" aria-hidden="true"></span>
+                <figcaption class="tw-reels__caption">
+                  {%- if entry.quote.value != blank -%}
+                    <span class="tw-reels__quote">&ldquo;{{ entry.quote.value }}&rdquo;</span>
+                  {%- endif -%}
+                  {%- if entry.naam.value != blank -%}
+                    <span class="tw-reels__naam">{{ entry.naam.value }}</span>
+                  {%- endif -%}
+                </figcaption>
+              {%- endif -%}
+            </figure>
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+  </div>
+{%- endif -%}
+
+{% javascript %}
+  // Klik speelt af en pauzeert; er loopt er nooit meer dan één tegelijk.
+  (() => {
+    const start = () => {
+      document.querySelectorAll('[data-tw-reels]').forEach((track) => {
+        if (track.dataset.twReelsInit) return;
+        track.dataset.twReelsInit = '1';
+
+        track.querySelectorAll('.tw-reels__tile').forEach((tile) => {
+          const video = tile.querySelector('video');
+          const knop = tile.querySelector('[data-tw-reels-play]');
+          if (!video || !knop) return;
+
+          const wissel = () => {
+            if (video.paused) {
+              track.querySelectorAll('video').forEach((v) => { if (v !== video) v.pause(); });
+              video.play().catch(() => {});
+            } else {
+              video.pause();
+            }
+          };
+
+          knop.addEventListener('click', wissel);
+          video.addEventListener('click', wissel);
+          video.addEventListener('play', () => tile.classList.add('is-playing'));
+          video.addEventListener('pause', () => tile.classList.remove('is-playing'));
+        });
+      });
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}
+
+{% stylesheet %}
+  /* In de flow van de PDP, direct onder de koopzone: kop links op de
+     contentlijn (Product Listing-anatomie), strook met peek erlangs. */
+  .tw-reels {
+    padding: 40px 0 56px;
+  }
+
+  .tw-reels__inner {
+    padding-inline: var(--tw-gutter);
+  }
+
+  .tw-reels__heading {
+    margin: 0 0 32px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h3);
+    line-height: var(--tw-h3-lh);
+    font-weight: 600;
+    text-align: start;
+    color: var(--tw-text-headings);
+  }
+
+  /* Horizontale strook met snap; de lucht vóór en ná zit als marge op de
+     eerste en laatste tegel — padding op de track botst met scroll-snap. */
+  .tw-reels__track {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .tw-reels__track::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tw-reels__tile {
+    position: relative;
+    flex: 0 0 240px;
+    height: 407px;
+    margin: 0;
+    overflow: hidden;
+    border-radius: 24px;
+    background: var(--tw-almost-black);
+    scroll-snap-align: start;
+  }
+
+  .tw-reels__tile:first-child {
+    margin-inline-start: var(--tw-gutter);
+  }
+
+  .tw-reels__tile:last-child {
+    margin-inline-end: var(--tw-gutter);
+  }
+
+  .tw-reels__video {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    cursor: pointer;
+  }
+
+  .tw-reels__play {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    width: 64px;
+    height: 64px;
+    border: 0;
+    border-radius: var(--tw-radius-round);
+    background: rgba(255, 255, 255, 0.9);
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+  }
+
+  .tw-reels__play-icon {
+    display: block;
+    margin: 0 auto;
+    width: 0;
+    height: 0;
+    border-block: 10px solid transparent;
+    border-inline-start: 16px solid var(--tw-almost-black);
+    translate: 2px 0;
+  }
+
+  .tw-reels__tile.is-playing .tw-reels__play {
+    display: none;
+  }
+
+  .tw-reels__shade {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.7));
+    pointer-events: none;
+  }
+
+  .tw-reels__tile.is-playing .tw-reels__shade,
+  .tw-reels__tile.is-playing .tw-reels__caption {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .tw-reels__caption {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 16px;
+    pointer-events: none;
+  }
+
+  .tw-reels__quote {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: 18px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .tw-reels__naam {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-reels {
+      padding: 24px 0 40px;
+    }
+
+    .tw-reels__heading {
+      margin-block-end: 20px;
+      font-size: 24px;
+      line-height: 30px;
+    }
+
+    .tw-reels__tile {
+      flex-basis: 200px;
+      height: 340px;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Video reels",
+  "tag": "section",
+  "class": "shopify-section--tw-video-reels",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Kleurenschema",
+      "default": "tw-page"
+    },
+    {
+      "type": "inline_richtext",
+      "id": "heading",
+      "label": "Kop",
+      "default": "Echte klanten, echte resultaten"
+    },
+    {
+      "type": "paragraph",
+      "content": "De video's komen uit Content → Metaobjects → Video testimonial, gefilterd op het huidige product. Zonder gekoppelde video's verschijnt de sectie niet."
+    }
+  ],
+  "presets": [
+    { "name": "Video reels" }
+  ]
+}
+{% endschema %}

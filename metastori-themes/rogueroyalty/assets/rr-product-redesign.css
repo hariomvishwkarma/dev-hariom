@@ -1,0 +1,1006 @@
+.rr-section {
+  --rr-bg: #fff;
+  --rr-text: #111;
+  --rr-accent: #b89a5e;
+  --rr-border: #d8d8d8;
+  background: var(--rr-bg);
+  color: var(--rr-text);
+  padding-block: var(--rr-pt, 60px) var(--rr-pb, 60px);
+}
+
+.rr-section * { box-sizing: border-box; }
+.rr-section__inner { width: min(100% - 40px, 1280px); margin-inline: auto; }
+.rr-section__header { margin: 0 auto 32px; max-width: 760px; text-align: center; }
+.rr-section__eyebrow { margin: 0 0 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; }
+.rr-section__title { margin: 0; font-size: 34px; font-weight: 800; line-height: 1.15; }
+.rr-section__copy { margin: 10px 0 0; font-size: 16px; line-height: 1.6; }
+.rr-section a:focus-visible,
+.rr-section button:focus-visible { outline: 3px solid var(--rr-accent); outline-offset: 3px; }
+
+.rr-product-main { background: #fff; }
+.rr-product-main > .wrapper--full-padded { max-width: 1550px; }
+/* The theme's own product-sticky.js sticks the FORM column and only when it's shorter than
+   the gallery — the opposite of what we need now that the form column (accordion, bundle,
+   trust row) runs longer than the gallery. We disable product_sticky_enable in the template
+   and stick the gallery column ourselves instead, plain CSS position:sticky, no JS.
+   position:sticky needs its containing block (.product-single__wrapper, the 2-col grid) to
+   actually be as tall as the longer form column — align-items:start below 991px keeps the
+   gallery column pinned to its own natural height (no dead space under a short image on
+   mobile/tablet, where sticky is disabled anyway); at desktop width we switch to stretch so
+   the grid row — and therefore .product-gallery's box — spans the full row height, giving the
+   sticky column somewhere to travel before it releases at the bottom of the form column. */
+.rr-product-main .product-single__wrapper { align-items: start; }
+/* .main-content gets a theme-added .parallax-rounded-corners class (rounded-corner/shadow
+   reveal effect toward the footer, controlled by settings.show_rounded_corners) which sets
+   `overflow: clip`. Any non-visible overflow on ANY ancestor silently breaks position:sticky
+   for its descendants — the sticky element then just scrolls with the page instead of holding
+   in place. The theme itself already has a precedent for scoping this off (`:has(.wavy)
+   {overflow: unset}`), so we follow the same pattern, limited to pages using this section —
+   this does turn off the rounded-corner footer-reveal effect specifically on this template,
+   trading it for the sticky gallery. */
+body:has(.rr-product-main) .parallax-rounded-corners { overflow: visible; }
+@media (min-width: 991px) {
+  .rr-product-main .product-single__wrapper { align-items: stretch; }
+  /* Two selectors because rr-product-redesign.js only builds .rr-gallery-column when the
+     product has 2+ media items (it wraps the slider so the counter/dots chrome has somewhere
+     to live outside Flickity's cell list — see below). With a single image that wrapper is
+     never created and .product-gallery__media-slider stays a direct child of .product-gallery,
+     so we stick that instead; the child combinator means only one of the two ever matches. */
+  .rr-product-main .rr-gallery-column,
+  .rr-product-main .product-gallery > .product-gallery__media-slider,
+  .rr-product-main .product-single__thumbnails { position: sticky; top: calc(var(--header-sticky-height, 60px) + 20px); align-self: flex-start; }
+}
+/* Moved to be the first direct child of .product-single__wrapper by rr-product-redesign.js
+   (see moveBreadcrumbFullWidth) so grid-column can span it across both columns, matching
+   Figma's full-width breadcrumb row above the gallery/form grid. */
+/* Values pulled directly from the Figma breadcrumb node: Nunito Sans 12px regular, each link
+   #0B0B0B with a 12x12 chevron-right icon (theme's own icon-chevron-right.svg) after it instead
+   of the theme's default "/" text separator, and the CURRENT (last, non-link) crumb in the
+   muted #999 — the opposite of a typical breadcrumb where the current page is emphasized. */
+.rr-product-main .product-single__wrapper > nav.breadcrumbs { grid-column: 1 / -1; order: -1; margin-bottom: 24px; gap: 6px; font-size: 12px; font-family: inherit; }
+.rr-product-main .product-single__wrapper > nav.breadcrumbs .breadcrumbs__link { margin-right: 0; color: #0b0b0b; text-decoration: none !important; }
+.rr-product-main .product-single__wrapper > nav.breadcrumbs .breadcrumbs__current { margin-right: 0; color: #999; }
+.rr-product-main .product-single__wrapper > nav.breadcrumbs .breadcrumbs__sep { width: 12px; height: 12px; margin: 0; font-size: 0; color: transparent; display: inline-block; background: #999; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cpath d='M72 36L132 96L72 156' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cpath d='M72 36L132 96L72 156' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; }
+.rr-product-main .product-gallery { display: flex; align-items: flex-start; gap: 12px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+/* .rr-gallery-column is injected by rr-product-redesign.js as a wrapper around the media
+   slider so the counter/video-button/dots chrome can live outside Flickity's cell list.
+   No `position` here: below 991px it needs `relative` (positioning context for the absolute
+   .rr-gallery-chrome overlay — see the mobile media query further down); at 991px+ the sticky
+   rule above sets `position: sticky`, which already works as that positioning context too.
+   Declaring `position: relative` here unconditionally used to sit later in the cascade than
+   the sticky rule and silently overrode it at desktop width — same specificity, source order
+   decided it. */
+.rr-product-main .rr-gallery-column { order: 2; flex: 1 1 auto; width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.rr-product-main .product-gallery__media-slider { position: relative; width: 100%; }
+.rr-product-main .product-gallery__media-slider,
+.rr-product-main .product-gallery__media,
+.rr-product-main .product-gallery__media-slider .flickity-viewport { border-radius: 12px; }
+.rr-product-main .product-gallery__media-space { padding-top: 100% !important; }
+/* Thumbnails become a fixed-width left-hand column instead of the default row below the slider.
+   This is a second Flickity instance (asNavFor) that positions its cells by translateX-ing the
+   whole .flickity-slider strip horizontally — flex-direction: column on the outer wrapper alone
+   does not change that internal layout, so the slider/viewport themselves are forced into a
+   static column here, overriding Flickity's inline transform/height. */
+/* Products with a lot of photos made this column grow taller than the main image (height:auto,
+   unbounded) — capped to the main image's own rendered height with its own internal scroll
+   instead, rather than pushing past the image or stretching the sticky column further than
+   intended. Can't cap this with align-self:stretch (tried first): .product-single__wrapper uses
+   align-items:stretch at desktop width specifically so .product-gallery's own box grows to match
+   the (much taller) info column, giving the sticky gallery room to travel — .rr-gallery-column
+   opts back out of that by sizing to its natural content height (position:sticky items aren't
+   force-stretched the way this static thumbnails column is), but align-self:stretch on the
+   thumbnails column would fill .product-gallery's full stretched height instead, i.e. the whole
+   info column's height, not the image's. So instead rr-product-redesign.js measures
+   .rr-gallery-column's real rendered height (ResizeObserver, tracks viewport/image-load changes)
+   and writes it to this custom property — --rr-thumbs-max-height 628px is only the initial
+   pre-JS/no-JS fallback, not a value anything is expected to actually render at. */
+.rr-product-main .product-single__thumbnails,
+.rr-product-main .product-single__thumbnails.flickity-enabled { display: flex !important; order: 1; flex: 0 0 80px; width: 80px !important; max-height: var(--rr-thumbs-max-height, 628px); height: auto !important; flex-direction: column; gap: 6px; margin: 0; overflow-y: auto !important; overflow-x: visible !important; scrollbar-width: none; }
+.rr-product-main .product-single__thumbnails::-webkit-scrollbar { display: none; }
+.rr-product-main .product-single__thumbnails .flickity-viewport { position: static !important; width: 80px !important; height: auto !important; overflow: visible !important; }
+.rr-product-main .product-single__thumbnails .flickity-slider { position: static !important; display: flex !important; flex-direction: column !important; gap: 6px; width: 80px !important; height: auto !important; transform: none !important; left: 0 !important; top: 0 !important; }
+.rr-product-main .product-single__thumbnails .product-single__thumbnail { position: static !important; width: 80px !important; height: 80px !important; min-width: 0; padding: 0; border: 1px solid #e0e0e0; border-radius: 6px; overflow: hidden; left: auto !important; top: auto !important; transform: none !important; }
+.rr-product-main .product-single__thumbnails .product-single__thumbnail.is-selected,
+.rr-product-main .product-single__thumbnails .product-single__thumbnail.is-nav-selected { border-color: #0b0b0b; }
+.rr-product-main .product-single__thumbnails .product-single__thumbnail img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Gallery chrome added by rr-product-redesign.js: "1/5" counter + watch-video button
+   overlaid on the image, page dots below it, and the theme's own Flickity prev/next
+   arrows restyled as white circles over the image edges. */
+.rr-product-main .rr-gallery-chrome { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; padding: 20px; pointer-events: none; }
+.rr-product-main .rr-gallery-counter { pointer-events: auto; padding: 4px 12px; border-radius: 24px; background: #fafaf9; font-size: 14px; }
+.rr-product-main .rr-gallery-counter span:first-child { color: #000; }
+.rr-product-main .rr-gallery-counter span:last-child { color: #555; }
+.rr-product-main .rr-gallery-watch-video { pointer-events: auto; display: flex; align-items: center; gap: 6px; height: 40px; padding-inline: 13px; border: 1px solid #e0e0e0; border-radius: 10px; background: #fff; font-size: 13px; font-weight: 600; text-transform: uppercase; color: #0b0b0b; }
+.rr-product-main .rr-gallery-watch-video__icon { width: 16px; height: 16px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.rr-product-main .rr-gallery-dots { display: flex; justify-content: center; align-items: center; gap: 6px; }
+.rr-product-main .rr-gallery-dot { width: 6.7px; height: 6.7px; padding: 0; border: 0; border-radius: 3.4px; background: #e0e0e0; cursor: pointer; }
+.rr-product-main .rr-gallery-dot.is-active { width: 22px; background: #0b0b0b; }
+/* The theme hides Flickity's prev/next arrows by default (opacity:0/visibility:hidden) and only
+   reveals them on :hover of the gallery — see .flickity-prev-next-button and the
+   .flickity-enabled:hover / .supports-touch overrides in theme.css. Figma always shows them, so
+   we force visibility here rather than relying on hover state. */
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button { z-index: 2; width: 40px; height: 40px; border: 1px solid #e0e0e0; background: #fff; display: flex !important; align-items: center; justify-content: center; opacity: 1 !important; visibility: visible !important; transform: translateY(-50%) !important; }
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button.previous { left: 16px !important; }
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button.next { right: 16px !important; }
+/* Figma uses the theme's own "arrow-narrow-right" glyph (a stroked shaft + head, assets/
+   icon-arrow-right.svg) for both arrows — previous is the same icon rotated 180deg — not
+   Flickity's built-in chevron icon, so we hide that and mask in ours instead. */
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button .flickity-button-icon { display: none; }
+/* The theme's default arrow_style setting (falls back to schema default "chevron" — not set to
+   "arrow" in this theme's active settings) draws its own icon via ::before/mask-image:
+   var(--ICON-ARROW-RIGHT). We only want to change the icon on THIS gallery, not the whole
+   theme's global chevron style, so we neutralize just this ::before rather than touching the
+   site-wide setting. */
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button::before { content: none; }
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button::after { content: ''; display: block; width: 20px; height: 20px; background: #0b0b0b; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cpath d='M30 96H162' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M108 42L162 96L108 150' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Cpath d='M30 96H162' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Cpath d='M108 42L162 96L108 150' stroke='%23000' stroke-width='10' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; }
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button.previous::after { transform: rotate(180deg); }
+.rr-product-main .product-gallery__media-slider .flickity-prev-next-button:disabled { display: none; }
+
+.rr-product-main .product-single__details .form__wrapper { max-width: 520px; margin: 0 auto; }
+.rr-product-main .product__title { max-width: 95%; font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: 0; }
+.rr-product-main .product__price { font-size: 22px; font-weight: 700; line-height: 1.3; }
+.rr-product-main .standard__app { font-size: 13px; font-weight: 500; line-height: 1.4; letter-spacing: 0; }
+/* Attribute labels ("Style", "Size", and anything else rendered via this same theme class —
+   .radio__legend__label is shared by every radio/select-fieldset legend, siblings included) are
+   uppercase per Figma (13px semibold), not the theme's native sentence-case default. */
+.rr-product-main .radio__legend,
+.rr-product-main .radio__legend__label,
+.rr-product-main .select__label { font-size: 13px; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-transform: uppercase; }
+.rr-product-main .radio__legend { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.rr-product-main .radio__legend .product__popup__link { flex: 0 0 auto; padding: 0; }
+.rr-product-main .product__popup__link.label-typography,
+.rr-product-main .product__form__size-chart .label-typography { font-size: 14px; font-weight: 600; line-height: 1.4; letter-spacing: 0; text-transform: none; }
+.rr-product-main .radio__label,
+.rr-product-main .select-popout__toggle { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+.rr-product-main .variant__countdown { font-size: 13px; font-weight: 500; line-height: 1.4; letter-spacing: 0; }
+.rr-product-main .product__icon__text { font-size: 13px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
+
+/* --- Content-block pass vs Figma (86:5724): spacing, colors, sizes from title down to the
+   Add to Cart row. Each block's trailing gap is driven by its own `padding_bottom` template
+   setting (theme convention: .product__block{padding-bottom:var(--PBB,0)}), so the JSON values
+   were tuned to match — this stylesheet only overrides the handful of blocks whose CSS class has
+   its OWN baseline margin stacking on top of that (title, price) or that have no padding_bottom
+   lever at all (the Loox app block, which owns its own settings schema). */
+.rr-product-main .product__block--title { margin-bottom: 0; }
+/* .rte's generic 30px paragraph-block margin (theme default) replaced with Figma's 12px
+   title-block description gap; padding_bottom is set to 0 on this block in the template so this
+   is the only source of trailing space. */
+.rr-product-main .rr-description__content--short.rte { margin-bottom: 12px; }
+.rr-product-main .rr-description__content { color: #555; font-size: 14px; }
+/* Loox's rating block is a Shopify app block — no padding_bottom setting exists for it, so its
+   gap to the price row (Figma: 32px) has to be set directly. */
+.rr-product-main .loox-rating { margin-bottom: 32px; }
+/* Figma (86:5724, node 86:5743): the "(119)" review-count text next to the stars is #555, not
+   the default near-black text color Loox renders it in. */
+.rr-product-main .loox-rating-label { color: #555; }
+/* Figma: $48.00 AUD is Nunito Sans ExtraBold 22px; the compare-at price is 16px regular #999. */
+.rr-product-main .product__price--regular { font-weight: 800; }
+/* Theme's own .product__price--compare (theme.css) fades the strikethrough price via
+   opacity:.5 on top of whatever color it inherits, rather than a dedicated color — stacking our
+   Figma-exact #999 on top of that would double-fade it (too light to read), so opacity is reset
+   back to 1 here and #999 is the only source of the muted look. */
+.rr-product-main .product__price--compare { font-size: 16px; font-weight: 400; color: #999; opacity: 1; }
+/* Theme's global sale-badge colors (--sale-bg/--sale-text, red) swapped for Figma's gold/dark
+   badge, scoped to this template only — not touching the shared CSS variables site-wide. */
+.rr-product-main .product__price-badge { background-color: #ebbf20; color: #0b0b0b; padding: 3px 8px; }
+/* Figma's stock notice is a warm card (bg #FDFAF5, border #F0E8D8), not plain text — dot recolored
+   gold and shrunk to 6px, text 13px semibold uppercase #8A6D3B. */
+.rr-product-main .variant__countdown { --dot-size: 6px; background: #fdfaf5; border: 1px solid #f0e8d8; border-radius: 8px; padding: 7px 13px !important; font-size: 13px; font-weight: 600; text-transform: uppercase; color: #8a6d3b; }
+.rr-product-main .variant__countdown--in,
+.rr-product-main .variant__countdown--low,
+.rr-product-main .variant__countdown--out,
+.rr-product-main .variant__countdown--unavailable { --dot-color: #ebbf20; padding-left: 18px; }
+/* Quantity + Add to Cart in one row (Figma: quantity a fixed width, Add to Cart filling the
+   rest), Shop Pay terms / errors staying full-width in their own rows below — built entirely
+   with CSS Grid, moving NO DOM nodes (a prior version physically relocated the Add to Cart
+   button via JS, which broke Selleasy's "frequently bought together" widget: it specifically
+   looks for .product__submit__buttons on the MAIN product's own form and appends its bundle
+   discount UI there — with the button physically removed from that container it silently fell
+   back to attaching inside the unrelated complementary-product card instead).
+   .product__form's real children are only .product__selectors / .selector-wrapper--qty /
+   form.shopify-product-form — the Add to Cart button lives several levels deeper, inside
+   form.shopify-product-form > .product__submit__holder > .product__submit__buttons.
+   display:contents on those two intermediate wrappers removes THEM from the box tree (their
+   children keep their exact original DOM position/parent chain — nothing script-visible
+   changes) while promoting .product__submit__buttons to be a real grid item of .product__form,
+   which a named grid-template-areas then places in the same row as the quantity block. */
+.rr-product-main .product__form {
+  display: grid;
+  grid-template-columns: 119px minmax(0, 1fr);
+  grid-template-areas:
+    "selectors selectors"
+    "bundle bundle"
+    "qty atc"
+    "preorder_note preorder_note"
+    "checkout checkout";
+  gap: 12px 10px;
+}
+.rr-product-main .product__form:not(:has(.rr-preorder-note)):not(:has(shopify-accelerated-checkout)) {
+  grid-template-areas:
+    "selectors selectors"
+    "bundle bundle"
+    "qty atc";
+}
+.rr-product-main .product__form:has(.rr-preorder-note):not(:has(shopify-accelerated-checkout)) {
+  grid-template-areas:
+    "selectors selectors"
+    "bundle bundle"
+    "qty atc"
+    "preorder_note preorder_note";
+}
+.rr-product-main .product__form:not(:has(.rr-preorder-note)):has(shopify-accelerated-checkout) {
+  grid-template-areas:
+    "selectors selectors"
+    "bundle bundle"
+    "qty atc"
+    "checkout checkout";
+}
+.rr-product-main .product__form > .product__selectors { grid-area: selectors; }
+.rr-product-main .product__form > .shopify-product-form,
+.rr-product-main .product__form .product__submit__holder,
+.rr-product-main .product__form .product__submit__buttons { display: contents; }
+.rr-product-main .product__form .selector-wrapper--qty { grid-area: qty; display: flex; }
+/* shop-pay-terms/product__form__errors are normally empty — giving them their own named rows
+   (as before) reserved a row-gap for each regardless, adding ~80px of dead space below "Buy
+   with Shop" even with nothing to show. Overlaid on the "checkout" row's own grid line instead:
+   zero cost when empty (the overwhelming majority of the time), at the acceptable cost of
+   overlapping the checkout button on the rare occasion either actually has content to show. */
+.rr-product-main .product__form .product__form__errors { grid-column: 1 / -1; grid-row: 4; }
+/* shop-pay-terms (Afterpay/Shop Pay installments messaging) moved above qty/Add to Cart per
+   design request — overlaid on the "bundle" row (same zero-cost-when-empty trick) rather than
+   given its own row, since that row is otherwise only used by Selleasy's bundle widget. */
+.rr-product-main .product__form .shop-pay-terms { grid-column: 1 / -1; grid-row: 2; }
+.rr-product-main .shop-pay-terms { margin-bottom: 0 !important; }
+/* .product__submit__buttons is display:contents (above) so its .product__submit__item children
+   — the real Add to Cart button, plus (if Shopify injects one) an accelerated-checkout "Buy with
+   Shop" button — are promoted to real grid items. Left unclaimed, that checkout item fell
+   through to plain grid auto-placement, which for reasons never fully pinned down (it isn't
+   simply "no explicit area" — other truly-unclaimed items on this page are near-zero height)
+   landed it several implicit rows below Add to Cart, each carrying its own row-gap — a ~100px
+   gap instead of the intended ~20-40px. Explicitly claiming "checkout" for it removes the
+   guesswork. Any OTHER still-unclaimed item (there shouldn't be one) falls back to its own
+   full-width row rather than disappearing. */
+.rr-product-main .product__form .product__submit__item { grid-column: 1 / -1; }
+.rr-product-main .product__form .product__submit__item:has(shopify-accelerated-checkout) { grid-area: checkout; }
+/* The item wrapping the real Add to Cart button always needs promoting to a genuine grid item
+   (not just when Selleasy is present) — grid-area on [data-add-to-cart] below only has any
+   effect if ALL of its ancestors up to .product__form are display:contents. Missing this for
+   products with no Selleasy widget was the actual bug: that item fell back to the generic
+   grid-column:1/-1 catch-all above, so the button (never becoming a real grid item itself)
+   dropped out of grid-area:atc entirely and got auto-placed into its own row after checkout,
+   instead of next to quantity, on any product where Selleasy doesn't inject anything.
+   Selleasy ("frequently bought together" app) doesn't create its own .product__submit__item —
+   it inserts <lb-upsell-product-page-addon> as an extra CHILD inside this SAME item (when it
+   renders at all), which is why promoting this one item handles both the widget (grid-area:
+   bundle, sitting above BOTH quantity and Add to Cart, their shared parent) and the button
+   (grid-area: atc, beside quantity) regardless of whether Selleasy is present. */
+.rr-product-main .product__form .product__submit__item:has([data-add-to-cart]) { display: contents; }
+.rr-product-main .product__form lb-upsell-product-page-addon { grid-area: bundle; margin-bottom: 8px; }
+.rr-product-main .product__form [data-add-to-cart] { grid-area: atc; }
+/* Figma's quantity control (86:5791) is a 119x52 +/- stepper, radius 10, border #E0E0E0 — the
+   theme actually ships this exact component already (<quantity-counter>, always in the markup),
+   just hidden by default in favor of a dropdown-select; settings.quantity_style is set to
+   "standard" in config/settings_data.json to render it instead (see .select-popout +
+   .quantity-selector{display:none} in theme.css — with the dropdown branch no longer rendered at
+   all, that sibling selector simply never matches, and the stepper's own default display
+   applies). [data-quantity-wrapper] still also contains a "Quantity" text label with no Figma
+   equivalent — hidden here same as before. */
+.rr-product-main .selector-wrapper--qty [data-quantity-wrapper] { flex: 0 0 auto; margin: 0; }
+.rr-product-main .selector-wrapper--qty .select__label { display: none; }
+.rr-product-main .selector-wrapper--qty .quantity-selector { display: flex; align-items: center; width: 119px; height: 52px; max-width: none; border: 1px solid #e0e0e0; border-radius: 10px; overflow: hidden; box-sizing: border-box; }
+.rr-product-main .selector-wrapper--qty .quantity__btn { position: static; height: 49px; width: 44px; flex: 0 0 44px; display: flex; align-items: center; justify-content: center; }
+.rr-product-main .selector-wrapper--qty .quantity__btn svg,
+.rr-product-main .selector-wrapper--qty .quantity__btn .icon { width: 16px; height: 16px; }
+.rr-product-main .selector-wrapper--qty .quantity__input { flex: 1 1 auto; min-width: 28px; width: auto; padding: 0; border: 0; font-size: 16px; font-weight: 700; color: #0b0b0b; text-align: center; }
+.rr-product-main .product__form [data-add-to-cart] { min-width: 0; height: 52px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+/* atc_show_product_price (a global theme setting, on in this dev theme) bakes the price into
+   the Add to Cart button's own text ("Add to Cart • $116.00 AUD $145.00 AUD") — redundant here
+   since the price already has its own row near the top of the column, so it's hidden rather
+   than flipping the shared global setting (which would affect every product's ATC button, not
+   just this template). */
+.rr-product-main .product__form [data-add-to-cart] [data-product-price],
+.rr-product-main .product__form [data-add-to-cart] [data-compare-price] { display: none; }
+/* Size selector: rounded-rect pills, black border+fill when selected (not the theme default
+   blue/full-pill). The real option values are long descriptive strings ("S - Fits Neck
+   Circumference 25cm - 33cm | Width 3.5cm | Length 45cm") rather than Figma's bare "S" — we
+   clip to a fixed width so only the leading size letters show, matching Figma visually. The
+   full text stays in the DOM (assistive tech still reads it in full) and is also exposed via
+   title so sighted users get it on hover. */
+.rr-product-main .radio__fieldset .radio__label { min-width: 52px; padding: 11px 25px; border-color: #e0e0e0; border-radius: 10px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.rr-product-main .radio__fieldset .radio__input:checked ~ .radio__label { border-color: #0b0b0b; background: #fff; color: #0b0b0b; box-shadow: inset 0 0 0 1px #0b0b0b; }
+/* Everything after the size label's first dash (see initSizeLabels in rr-product-redesign.js),
+   e.g. "Fits Neck Circumference 30cm - 38cm | Width 3.5cm | Length 50cm" for the selected size
+   only — [hidden] via the `hidden` attribute when the current size had nothing to split.
+   Typography from Figma node 86:5787: Nunito Sans 14px regular, #555. */
+/* .radio__fieldset (theme.css) is itself display:flex; flex-wrap:wrap — this note is appended
+   as just another flex item inside it, not guaranteed a line of its own; on size rows with a
+   different button count/width (e.g. M/L/XL/XXL/XXXL vs S/M/L/XL/XXL) it could end up sharing a
+   wrapped row with the last button instead of sitting cleanly underneath, overlapping it.
+   width:100% forces a flex-wrap line break before it regardless of how the buttons wrapped. */
+/* The fieldset's own theme margin (margin: 0 -12px -12px 0, a flex-wrap gutter-cancelling trick)
+   eats into .product__form's 24px gap to the quantity/Add to Cart row below whenever this note
+   is present, leaving only ~8px — margin-bottom here tops it back up to the full 24px so the
+   note doesn't feel glued to the row underneath it. No note rendered (nothing to split) means no
+   margin either, since the element itself doesn't exist in the DOM then. */
+.rr-product-main .rr-size-note { width: 100%; margin-top: 10px; margin-bottom: 16px; font-family: inherit; font-size: 14px; font-weight: 400; line-height: 1.4; color: #555; }
+.rr-product-main .rr-size-note__link { padding: 0; border: 0; background: none; font: inherit; color: #0b0b0b; text-decoration: underline; cursor: pointer; }
+.rr-product-main .rr-size-note[hidden] { display: none; }
+/* Style swatches (Figma 86:5759) are rendered by product-siblings.liquid (cross-linked color
+   products, not a variant option) — .siblings__swatch/.siblings__button, NOT the generic
+   .swatch__button/.swatch__label variant-picker classes that used to be targeted here (that
+   rule never matched anything real, since siblings use a different component entirely). Native
+   size was 75x26 with no border at all; Figma wants a 60x60 square, 8px radius, 1px #E0E0E0
+   border (black when selected), 1px inset padding around a 48px-tall image, 8px gaps. */
+.rr-product-main .siblings__swatch { margin: 0 8px 8px 0; }
+.rr-product-main .siblings__button { width: 60px !important; height: 60px !important; min-width: 60px !important; border: 1px solid #e0e0e0; border-radius: 8px; overflow: hidden; padding: 1px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+.rr-product-main .siblings__button img { width: 100%; height: 48px; border-radius: 6px; object-fit: cover; }
+/* The theme's native selected indicator is a separate ::after ring offset outward from the
+   swatch — replaced with Figma's approach of just recoloring the swatch's own border black. */
+.rr-product-main .siblings__swatch[aria-current="true"] .siblings__button::after { content: none; }
+.rr-product-main .siblings__swatch[aria-current="true"] .siblings__button { border-color: #0b0b0b; }
+.rr-product-main .product__popup__link { border: 0; border-radius: 0; padding: 7px 12px; text-decoration: none; }
+.rr-product-main .product__submit__add,
+.rr-product-main .shopify-payment-button__button { min-height: 50px; font-size: 16px; font-weight: 700; line-height: 1.3; letter-spacing: 0; }
+.rr-product-main .shopify-payment-terms,
+.rr-product-main .product__payment-terms { font-size: 13px; font-weight: 400; line-height: 1.4; }
+/* Trust row ("Hand Made in Australia / Premium Bridle Leather / Soft Napa Padding"), moved
+   right under Add to Cart via block_order in the template. This is the icon_row block type
+   (snippets/icon-row.liquid → .icons-row-block__*), NOT the single icon block type
+   (.product__icon / .product__icon__text) — the previous rules here targeted the wrong classes
+   and never actually applied. Values (24px icon, 8px gap, 14px text, 1px #E0E0E0 dividers/
+   border, 21px vertical padding) are pulled directly from the Figma node. */
+/* grid-auto-flow: column + grid-auto-columns (rather than a hardcoded repeat(3, ...)) means this
+   adapts to however many icons are actually configured (1 to 4, per the icon_row block's own
+   icon_name_N/icon_text_N settings) instead of assuming exactly 3 — was previously hardcoded to
+   match Figma's 3-icon mockup specifically, but the block itself supports up to 4. */
+/* align-items: stretch overrides the theme's own .product__icon__row base rule (align-items:
+   center, meant for its default flex layout) — without it, items with shorter 1-line text sit
+   content-height instead of filling the row, so the border-left separators between them come out
+   visibly shorter than the row itself whenever one item wraps to 2 lines and its neighbours don't. */
+.rr-product-main .product__icon__row--multiple { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; gap: 0; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; padding-block: 5px; border-radius: 0; }
+/* section-icons-row.css sets align-self: start directly on .icons-row-block__item (for its own,
+   unrelated flex-row use elsewhere on the site) — align-self on the item itself wins over the
+   grid container's align-items above, so it has to be reset here too or the stretch fix above
+   does nothing. */
+.rr-product-main .product__icon__row--multiple .icons-row-block__item { align-self: stretch; }
+/* The block's own bg_color (#ffffff) differs from the section bg_color, so product.liquid's
+   background_style capture adds an inline `padding: var(--grid-gutter)` on this element (see
+   the icon_row branch in snippets/product.liquid) — an inline style beats any external
+   selector's specificity, so padding-inline needs !important to actually remove it. */
+.rr-product-main .product__icon__row--multiple { padding-inline: 0 !important; }
+.rr-product-main .product__icon__row--multiple .icons-row-block__item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding-inline: 5px; border-left: 1px solid #e0e0e0; box-sizing: border-box; }
+.rr-product-main .product__icon__row--multiple .icons-row-block__item:first-child { border-left: 0; }
+.rr-product-main .product__icon__row--multiple .icons-row-block__icon { width: 24px; height: 24px; }
+.rr-product-main:has(.product__icon__row--multiple) .product__block:has(> .product__icon__row:not(.product__icon__row--multiple)) { display: none; }
+/* Now that icon_image_N pulls real KSP metaobject images, the theme's own
+   `.body--rounded-corners .icons-row-block__img` rule (section-icons-row.css) rounds their
+   corners when the "rounded corners" theme setting is on — override back to square per Figma. */
+.rr-product-main .product__icon__row--multiple .icons-row-block__img { border-radius: 0 !important; }
+.rr-product-main .product__icon__row--multiple .icons-row-block__text { font-size: 14px; font-weight: 400; color: #0b0b0b; text-transform: none; letter-spacing: 0; white-space: normal; text-wrap: pretty; }
+/* icon_image_2 now reads from the real KSP metaobject image, so the 2nd item normally renders
+   a real <img> — the custom Figma leather icon (--rr-icon-leather, set in rr-product-main.liquid)
+   is now only a FALLBACK for when that metafield image is empty on a given product, in which case
+   icon_name_2's placeholder ("leaf") SVG would otherwise render instead. :not(:has(img)) keeps
+   this from painting behind/bleeding through the real image once one is present. */
+.rr-product-main .product__icon__row--multiple .icons-row-block__item:nth-child(2) .icons-row-block__icon:not(:has(img)) svg { display: none; }
+.rr-product-main .product__icon__row--multiple .icons-row-block__item:nth-child(2) .icons-row-block__icon:not(:has(img)) { background: var(--rr-icon-leather) center / contain no-repeat; }
+.rr-product-main .product__complementary { padding-top: 24px; border-top: 0; }
+.rr-product-main .complementary-products__title { font-size: 18px; font-weight: 700; line-height: 1.3; }
+/* "Pairs well with" bundle card (Figma 86:5824): 58x58 image, gap 24 to a details column that
+   stacks a title-block (name+price, gap 4) then a bottom row (Add button, right-aligned — Figma
+   also shows a size selector to its left, but that only exists in this theme's markup for
+   complementary products that need one; single-variant items like the one tested here render
+   just the button, no dropdown, so there's nothing to align it against). Theme defaults for
+   .product-upsell__row/__content are align-items:center, which is why everything was rendering
+   centered instead of left-aligned under the image. "Bought together" (.product-upsell__subtitle)
+   has no Figma counterpart at all — removed per request, not just restyled. */
+.rr-product-main .product-upsell__holder { padding: 13px; border: 1px solid #e0e0e0; border-radius: 10px; background: #fff; box-shadow: none; }
+.rr-product-main .product-upsell { gap: 24px; }
+.rr-product-main .product-upsell__image { width: 58px; height: 58px; max-width: 58px; flex: 0 0 58px; border-radius: 7px; overflow: hidden; }
+.rr-product-main .product-upsell__content { flex: 1 1 auto; min-width: 0; max-width: none; align-items: flex-start; gap: 12px; }
+.rr-product-main .product-upsell__subtitle { display: none; }
+.rr-product-main .product-upsell__row { flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; }
+.rr-product-main .product-upsell__title { font-size: 16px; font-weight: 400; line-height: 1.25; letter-spacing: 0; text-transform: uppercase; }
+.rr-product-main .product-upsell__price { display: flex; align-items: center; gap: 8px; margin: 0; }
+.rr-product-main .product-upsell__price-new { margin: 0; font-size: 16px; font-weight: 800; color: #0b0b0b; }
+.rr-product-main .product-upsell__price s { font-size: 12px; font-weight: 400; color: #999; }
+/* align-self:stretch on the form specifically (not the title-block/price, which stay their own
+   content width via the container's align-items:flex-start) so it spans the full column width —
+   otherwise margin-left:auto on the button has no spare width to push into.
+   Two markup branches in upsell-product.liquid, though: single-variant products wrap the button
+   in <product-form><form>, so the <button> itself is nested two levels deep, not a direct flex
+   item of .product-upsell__content — needs the stretch above. Products with multiple variants
+   (e.g. "Dog Tag - Black", priced "From $15.50") instead render <a class="product-upsell__btn">
+   directly as that flex item with no wrapper at all — for THAT one, stretching it would make the
+   whole button full-width (wrong); margin-left:auto on the item itself is enough, since flexbox
+   auto-margins consume free cross-axis space directly without needing align-self:stretch first. */
+.rr-product-main .product-upsell__content > product-form { align-self: stretch; }
+.rr-product-main .product-upsell__btn { display: block; margin-left: auto; min-height: 40px; padding-inline: 18px; border-radius: 10px; background: #0b0b0b; color: #fff; font-size: 13px; font-weight: 600; text-transform: uppercase; }
+.rr-product-main .rr-description__content { max-height: 7.8em; overflow: hidden; font-size: 15px; font-weight: 400; line-height: 1.6; letter-spacing: 0; transition: max-height .2s ease; }
+.rr-product-main .rr-description.is-open .rr-description__content { max-height: 80rem; }
+.rr-product-main .rr-description__toggle { margin-top: 10px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 700; line-height: 1.4; letter-spacing: 0; text-decoration: underline; text-transform: none; cursor: pointer; }
+
+.rr-fit__grid { display: grid; grid-template-columns: 1fr 1fr 1.15fr; align-items: center; gap: 36px; }
+.rr-fit__image img { display: block; width: 100%; height: auto; }
+.rr-fit__card { padding: 28px; background: #f5f5f5; border: 1px solid var(--rr-border); }
+.rr-fit__card h3 { margin: 0 0 10px; font-size: 20px; }
+.rr-checklist { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.rr-checklist li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; }
+.rr-checklist__icon { color: #268444; font-weight: 800; }
+
+.rr-accordions__grid { display: grid; grid-template-columns: repeat(var(--rr-cols, 2), minmax(0, 1fr)); gap: 12px; }
+.rr-accordion { border: 1px solid var(--rr-border); background: var(--rr-bg); }
+.rr-accordion__button { display: flex; width: 100%; min-height: 52px; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 16px; font-weight: 700; text-align: left; cursor: pointer; }
+.rr-accordion__button::after { content: '+'; flex: 0 0 auto; font-size: 22px; line-height: 1; }
+.rr-accordion__button[aria-expanded='true']::after { content: '\2212'; }
+.rr-accordion__panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s ease; }
+.rr-accordion__panel.is-open { grid-template-rows: 1fr; }
+.rr-accordion__panel-clip { overflow: hidden; visibility: hidden; min-height: 0; transition: visibility 0s linear .3s; }
+.rr-accordion__panel.is-open .rr-accordion__panel-clip { visibility: visible; transition-delay: 0s; }
+.rr-accordion__panel-inner { padding: 0 16px 18px; font-size: 15px; line-height: 1.6; }
+@media (prefers-reduced-motion: reduce) {
+  .rr-accordion__panel, .rr-accordion__panel-clip { transition: none; }
+}
+
+/* Single bordered card, rows divided by borders instead of separate boxes with gaps — the FAQ
+   section (Figma 86:5861). --rr-border is redeclared because .rr-section's default #d8d8d8 is a
+   shade darker than the #E0E0E0 this design uses, and both the card outline and the row rules
+   below read from it. */
+.rr-accordions--card { --rr-border: #e0e0e0; }
+.rr-accordions--card .rr-section__inner { max-width: 780px; }
+.rr-accordions--card .rr-section__title { font-size: 28px; line-height: 42px; letter-spacing: 1.12px; }
+.rr-accordions--card .rr-accordions__grid { display: block; border: 1px solid var(--rr-border); border-radius: 14px; background: #fff; padding-block: 1px; padding-inline: 29px; }
+.rr-accordions--card .rr-accordion { border: 0; border-bottom: 1px solid var(--rr-border); background: transparent; }
+.rr-accordions--card .rr-accordion:last-child { border-bottom: 0; }
+.rr-accordions--card .rr-accordion__button { min-height: auto; padding: 20px 0 21px; font-size: 14px; line-height: 20px; text-transform: uppercase; }
+/* The design only shows collapsed rows, so the open state follows the product accordions on the
+   same page (.product__accordion__inner) instead: same 14/1.6/#555 and same 21px rhythm.
+   The margin resets are the point here: .rte puts 30px under the panel and 14px above the first
+   paragraph, which stacked onto the button's and panel's own 21px padding and left the answer
+   sitting 35px below the question but 51px above the divider. Zeroed, the answer gets an even
+   21px on both sides, matching the spacing between collapsed rows. */
+.rr-accordions--card .rr-accordion__panel-inner { padding: 0 0 21px; margin-bottom: 0; font-size: 14px; line-height: 1.6; color: #555; }
+.rr-accordions--card .rr-accordion__panel-inner > :first-child,
+.rr-accordions--card .rr-accordion__panel-inner > .metafield-rich_text_field > :first-child { margin-top: 0; }
+.rr-accordions--card .rr-accordion__panel-inner > :last-child,
+.rr-accordions--card .rr-accordion__panel-inner > .metafield-rich_text_field > :last-child { margin-bottom: 0; }
+/* Swaps the base component's "+"/"−" text marker for the design's 16px chevron. The two selectors
+   are listed together so this also overrides the content on the expanded rule below it (same
+   specificity, so source order decides and this block sits later in the file). Kept scoped to
+   --card: plain .rr-accordions elsewhere keep the +/- marker they were built with. */
+.rr-accordions--card .rr-accordion__button::after,
+.rr-accordions--card .rr-accordion__button[aria-expanded='true']::after { content: ''; flex: 0 0 16px; width: 16px; height: 16px; background: #0b0b0b; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6L8 10L12 6' stroke='%230B0B0B' stroke-width='1.33333'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6L8 10L12 6' stroke='%230B0B0B' stroke-width='1.33333'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s ease; }
+.rr-accordions--card .rr-accordion__button[aria-expanded='true']::after { transform: rotate(180deg); }
+
+/* "The difference is in the detail" (Figma 86:6884): light, left-aligned, one full-bleed photo
+   per card. The four 380px cards deliberately overflow the 1320px content column (4*380 + 3*20
+   = 1580), so this is a horizontal scroller, not a fitted 4-up grid — the design shows the 4th
+   card clipped mid-card at the right edge with a 4px #E0E0E0 scrollbar underneath. That also
+   matches how the theme's own section-columns renders this same content on the live product
+   pages (layout_desktop: "carousel"). */
+.rr-values { --rr-bg: #fff; --rr-text: #0b0b0b; --rr-border: #e0e0e0; }
+/* 1320px rather than the 1280px .rr-section__inner default, so the title and the carousel's left
+   edge line up with the product gallery/info grid above it (760 + 40 gap + 520 = 1320). Desktop
+   only: below ~1320px viewport the cap never binds anyway, and leaving it unscoped would outrank
+   the narrower side padding the ≤767px rule gives every other section. */
+@media (min-width: 991px) {
+  .rr-values .rr-section__inner { width: min(100% - 40px, 1320px); }
+  .rr-content-blocks .rr-section__inner { width: min(100% - 40px, 1320px); }
+}
+.rr-values .rr-section__header { margin: 0 auto 32px; max-width: none; }
+.rr-values .rr-section__title { font-size: 32px; font-weight: 700; line-height: 40px; text-transform: uppercase; }
+.rr-values__grid { display: flex; gap: 20px; }
+.rr-values--carousel .rr-values__carousel-wrap { position: relative; }
+.rr-values--carousel .rr-values__grid { position: relative; }
+.rr-values--carousel .rr-values__grid.slick-slider { display: block; gap: 0; }
+.rr-values--carousel .slick-list { overflow: hidden; margin: 0 -10px; }
+.rr-values--carousel .slick-slide { padding: 0 10px; box-sizing: border-box; }
+.rr-values--carousel .slick-track { display: flex; align-items: stretch; }
+.rr-values__arrow { position: absolute; top: 50%; z-index: 2; width: 40px; height: 40px; border: 1px solid #e0e0e0; border-radius: 50%; background: #fff; display: flex !important; align-items: center; justify-content: center; padding: 0; cursor: pointer; transform: translateY(-50%); }
+.rr-values__arrow:before { content: none !important; }
+.rr-values__arrow svg { display: block; }
+.rr-values__arrow--prev { left: -16px; }
+.rr-values__arrow--next { right: -16px; }
+.rr-values__arrow.slick-disabled, .rr-values__arrow.slick-hidden { display: none !important; }
+.rr-value { padding: 0; border: 0; text-align: left; }
+.rr-value__icon { display: block; width: 100%; height: 320px; margin: 0 0 24px; border-radius: 0; object-fit: cover; object-position: center; }
+.rr-value__icon--video-wrap { position: relative; overflow: hidden; }
+.rr-value__icon-video { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.rr-value h3 { margin: 0 0 8px; font-size: 16px; font-weight: 700; line-height: 20px; text-transform: uppercase; text-align: center; }
+.rr-value p { margin: 0; color: #555; font-size: 14px; font-weight: 400; line-height: normal; }
+
+:is(.rr-values--grid-2, .rr-values--rows) .rr-values__grid { display: grid; }
+.rr-values--grid-2 .rr-values__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; }
+.rr-values--grid-2 .rr-section__header { text-align: center; margin-bottom: 40px; }
+.rr-values--grid-2 .rr-value h3 { margin: 0 0 8px; font-size: 20px; font-weight: 700; line-height: normal; text-transform: uppercase; }
+.rr-values--grid-2 .rr-value p { font-size: 16px; line-height: 20px; color: #555; }
+.rr-values--rows .rr-values__grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+:is(.rr-values--grid-2, .rr-values--rows) .rr-value { flex: initial; max-width: none; }
+.rr-values--grid-2 .rr-value__icon { height: 400px; margin-bottom: 24px; }
+.rr-values--rows .rr-value { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 1fr auto auto 1fr; column-gap: 24px; row-gap: 8px; }
+.rr-values--rows .rr-value__icon { grid-column: 1; grid-row: 1 / -1; align-self: stretch; height: 340px; margin: 0; object-fit: cover; }
+.rr-values--rows .rr-value > :not(.rr-value__icon) { grid-column: 2; padding-inline: 60px; }
+.rr-values--rows .rr-value h3 { grid-row: 2; margin: 0; font-size: 20px; font-weight: 700; line-height: normal; text-transform: uppercase; }
+.rr-values--rows .rr-value .rte { grid-row: 3; }
+.rr-values--rows .rr-value p { font-size: 16px; line-height: 20px; color: #555; }
+.rr-values--rows .rr-value:nth-child(even) .rr-value__icon { grid-column: 2; }
+.rr-values--rows .rr-value:nth-child(even) > :not(.rr-value__icon) { grid-column: 1; }
+@media (max-width: 767px) {
+  .rr-values--grid-2 .rr-values__grid { grid-template-columns: minmax(0, 1fr); }
+  .rr-values--grid-2 .rr-value__icon { height: 240px; }
+  .rr-values--rows .rr-value,
+  .rr-values--rows .rr-value:nth-child(even) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 16px; }
+  .rr-values--rows .rr-value__icon,
+  .rr-values--rows .rr-value:nth-child(even) .rr-value__icon { grid-column: 1; grid-row: 1; height: 220px; }
+  .rr-values--rows .rr-value > :not(.rr-value__icon),
+  .rr-values--rows .rr-value:nth-child(even) > :not(.rr-value__icon) { grid-column: 1; padding-inline: 0; }
+  .rr-values--rows .rr-value h3 { grid-row: 2; }
+  .rr-values--rows .rr-value .rte { grid-row: 3; }
+}
+
+/* Trust icons row (Figma 86:5885). Uses the theme's shared section-icons-row section, so
+   everything here is an override — scoped by the section's own data-section-id (ending in the
+   block key we gave it in product.rr-figma-v1.json) rather than by .icons-row, so it can never
+   reach another icons-row that happens to render on the same page. The theme's default puts the
+   #FAFAF9 box around the WHOLE card; the design puts it only around the 56x56 icon. */
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__wrapper { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item { padding: 0; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__icon { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin: 0; background: #fafaf9; border-radius: 12px; }
+/* The three glyphs come from the Figma node as exported SVGs rather than the theme's icon set:
+   the theme has no `globe` at all (so that block rendered an empty box), and its `check` is a bare
+   tick where the design uses a heart-with-a-tick. Swapping just those two for theme look-alikes
+   would leave the row mixing two icon families with different stroke weights, so all three are
+   masked in from the design instead — same technique as --rr-icon-leather elsewhere in this file.
+   The theme's own <svg> is hidden rather than removed so nothing depends on the icon_name values. */
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__icon svg { display: none; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__icon::before { content: ''; width: 32px; height: 32px; background: #0b0b0b; -webkit-mask: var(--rr-ti-glyph) center / contain no-repeat; mask: var(--rr-ti-glyph) center / contain no-repeat; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item:nth-child(1) .icons-row-item__icon { --rr-ti-glyph: url("data:image/svg+xml,%3Csvg overflow=%22visible%22 width=%2228.1666%22 height=%2225.0569%22 viewBox=%220 0 28.1666 25.0569%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E %3Cpath id=%22Icon%22 d=%22M10.0834 11.4181L12.7501 14.0847L18.7501 8.08473M14.0743 3.59915C11.4085 0.482595 6.96308 -0.355748 3.62301 2.49808C0.282946 5.35191 -0.187289 10.1234 2.43568 13.4986C4.41687 16.048 10.0451 21.166 12.6808 23.5179C13.1653 23.9503 13.4075 24.1664 13.6912 24.2515C13.9375 24.3254 14.2111 24.3254 14.4574 24.2515C14.7411 24.1664 14.9833 23.9503 15.4678 23.5179C18.1034 21.166 23.7317 16.048 25.7129 13.4986C28.3359 10.1234 27.923 5.32189 24.5256 2.49808C21.1281 -0.325729 16.7401 0.482595 14.0743 3.59915Z%22 stroke=%22%230B0B0B%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E %3C/svg%3E"); }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item:nth-child(2) .icons-row-item__icon { --rr-ti-glyph: url("data:image/svg+xml,%3Csvg overflow=%22visible%22 width=%2228.1667%22 height=%2222.8333%22 viewBox=%220 0 28.1667 22.8333%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E %3Cpath id=%22Icon%22 d=%22M16.75 4.75H19.8663C20.1925 4.75 20.3555 4.75 20.509 4.78684C20.645 4.8195 20.7751 4.87338 20.8944 4.94648C21.0289 5.02894 21.1442 5.14424 21.3748 5.37484L26.7918 10.7918C27.0224 11.0224 27.1377 11.1377 27.2202 11.2723C27.2933 11.3916 27.3472 11.5216 27.3798 11.6577C27.4167 11.8111 27.4167 11.9742 27.4167 12.3003V16.0833C27.4167 16.7046 27.4167 17.0152 27.3152 17.2602C27.1798 17.5869 26.9203 17.8465 26.5936 17.9818C26.3485 18.0833 26.0379 18.0833 25.4167 18.0833M18.75 18.0833H16.75M16.75 18.0833V5.01667C16.75 3.52319 16.75 2.77646 16.4594 2.20603C16.2037 1.70426 15.7957 1.29631 15.294 1.04065C14.7235 0.75 13.9768 0.75 12.4833 0.75H5.01667C3.52319 0.75 2.77646 0.75 2.20603 1.04065C1.70426 1.29631 1.29631 1.70426 1.04065 2.20603C0.75 2.77646 0.75 3.52319 0.75 5.01667V15.4167C0.75 16.8894 1.94391 18.0833 3.41667 18.0833M16.75 18.0833H11.4167M11.4167 18.0833C11.4167 20.2925 9.62581 22.0833 7.41667 22.0833C5.20753 22.0833 3.41667 20.2925 3.41667 18.0833M11.4167 18.0833C11.4167 15.8742 9.62581 14.0833 7.41667 14.0833C5.20753 14.0833 3.41667 15.8742 3.41667 18.0833M25.4167 18.75C25.4167 20.591 23.9243 22.0833 22.0833 22.0833C20.2424 22.0833 18.75 20.591 18.75 18.75C18.75 16.9091 20.2424 15.4167 22.0833 15.4167C23.9243 15.4167 25.4167 16.9091 25.4167 18.75Z%22 stroke=%22%230B0B0B%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E %3C/svg%3E"); }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item:nth-child(3) .icons-row-item__icon { --rr-ti-glyph: url("data:image/svg+xml,%3Csvg overflow=%22visible%22 width=%2228.1667%22 height=%2228.1667%22 viewBox=%220 0 28.1667 28.1667%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E %3Cpath id=%22Icon%22 d=%22M2.18464 8.06043L7.90203 12.1442C8.19953 12.3567 8.34829 12.463 8.50397 12.4874C8.64095 12.509 8.78125 12.4873 8.90531 12.4253C9.04631 12.3549 9.15599 12.2087 9.37535 11.9162L10.5835 10.3054C10.6455 10.2226 10.6765 10.1813 10.713 10.1456C10.7454 10.1139 10.7809 10.0856 10.819 10.0612C10.8619 10.0336 10.9091 10.0126 11.0036 9.97062L16.1617 7.67812C16.3755 7.58309 16.4825 7.53557 16.5631 7.46136C16.6344 7.39573 16.6905 7.31534 16.7276 7.22579C16.7695 7.12454 16.7773 7.00781 16.7928 6.77434L17.1705 1.10921M16.0833 16.0833L19.5714 17.5782C19.976 17.7516 20.1784 17.8384 20.2856 17.9824C20.3796 18.1088 20.4259 18.2644 20.4161 18.4216C20.405 18.6008 20.2829 18.784 20.0387 19.1503L18.4 21.6084C18.2842 21.782 18.2263 21.8689 18.1498 21.9317C18.0821 21.9874 18.0041 22.0291 17.9203 22.0546C17.8255 22.0834 17.7212 22.0834 17.5125 22.0834H14.8521C14.5757 22.0834 14.4375 22.0834 14.3198 22.0371C14.216 21.9963 14.124 21.93 14.0524 21.8444C13.9714 21.7474 13.9276 21.6163 13.8402 21.354L12.8897 18.5025C12.8382 18.3478 12.8124 18.2704 12.8056 18.1918C12.7996 18.1221 12.8046 18.0519 12.8204 17.9838C12.8382 17.9069 12.8747 17.834 12.9476 17.6882L13.6696 16.2441C13.8163 15.9507 13.8897 15.804 14.0026 15.7129C14.1022 15.6327 14.2227 15.5828 14.3499 15.5691C14.4942 15.5536 14.6498 15.6055 14.961 15.7092L16.0833 16.0833ZM27.4167 14.0833C27.4167 21.4471 21.4471 27.4167 14.0833 27.4167C6.71954 27.4167 0.75 21.4471 0.75 14.0833C0.75 6.71954 6.71954 0.75 14.0833 0.75C21.4471 0.75 27.4167 6.71954 27.4167 14.0833Z%22 stroke=%22%230B0B0B%22 stroke-width=%221.5%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E %3C/svg%3E"); }
+/* The theme draws its own dividers off the same show_vertical_borders flag: ::after is the
+   full-height vertical rule on desktop, ::before the horizontal one between wrapped rows on
+   mobile. The design's dividers are 136px and sit in the middle of the gap (drawn below), so both
+   theme rules are switched off here as well as in the template settings — CSS alone is enough,
+   which keeps the section right even if that setting ever gets flipped back on. Note this targets
+   .icons-row-item, not .icons-row-item__icon, so it does not touch the ::before carrying the
+   masked glyph above. */
+[data-section-id$="__trust_icons"].icons-row .icons-row-item::before,
+[data-section-id$="__trust_icons"].icons-row .icons-row-item::after { display: none; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__content { display: flex; flex-direction: column; gap: 8px; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__title { margin: 0; font-size: 16px; font-weight: 700; line-height: 20px; letter-spacing: 0; text-transform: uppercase; color: #0b0b0b; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__text { font-size: 14px; font-weight: 400; line-height: normal; color: #555; }
+[data-section-id$="__trust_icons"].icons-row .icons-row-item__text p { margin: 0; }
+@media (min-width: 991px) {
+  /* Design row: 1320 wide, 80px inline padding, three 280px items spread with space-between —
+     which lands the gaps at 160px each and the item centres at 220/660/1100, matching the Figma
+     frame. Overrides the theme's own equal-thirds grid, which would bunch the outer items ~50px
+     toward the centre. */
+  /* The theme pulls the slider out of its wrapper with negative side margins (so the mobile
+     carousel can bleed to the screen edge): .icons-row--borders-vertical.icons-row--spaced
+     .icons-row__slider sets margin: 0 calc(-1 * var(--gutter) / 2), i.e. -30px a side, and
+     --spaced alone still sets -15px. Those are 3- and 2-class selectors, so !important is the
+     honest way to win here without inventing a longer selector that a theme update could
+     out-specify again. */
+  [data-section-id$="__trust_icons"].icons-row > [class*="wrapper"] { width: min(100% - 40px, 1320px); max-width: none; margin-inline: auto; padding-inline: 0; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 0; width: auto; margin-inline: 0 !important; padding-inline: 80px; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row-item { flex: 0 1 280px; max-width: 280px; }
+  /* The two 1px x 136px dividers. They are drawn as the row's own ::before/::after — the markup
+     has no element between items, and there are exactly two gaps, so the container's two
+     pseudo-elements are exactly enough. Each sits in the middle of its gap: with a row of width W
+     the gap is (W - 160 - 3*280)/2, so the first divider centre is 80 + 280 + gap/2 and the second
+     is one (item + gap) further right. Written against 100% (the row's own padding box, which is
+     what an absolutely positioned child resolves against) so it stays exact at any row width, not
+     just at 1320. */
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider::before,
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider::after { content: ''; position: absolute; top: 50%; transform: translateY(-50%); width: 1px; height: 136px; background: #e0e0e0; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider::before { left: calc(360px + (100% - 1000px) / 4); }
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider::after { left: calc(640px + (100% - 1000px) * 3 / 4); }
+}
+
+/* "You May Also Like" (Figma 86:5906) and "Recently Viewed", which share one design. Every rule is
+   scoped by data-section-id: .product-grid-item is the theme's shared product card, used again by
+   the upsell and complementary sections on this very page, and neither of those should shift. */
+:is([data-section-id$="__related"],[data-section-id$="__recent"]) > [class*="wrapper"] { width: min(100% - 40px, 1320px); max-width: none; margin-inline: auto; padding-inline: 0; }
+:is([data-section-id$="__related"],[data-section-id$="__recent"]) .section__heading { font-size: 28px; font-weight: 800; line-height: 42px; letter-spacing: 1.12px; text-transform: uppercase; margin-bottom: 32px; }
+/* Card spacing is shared with the collection grid: Theme settings > Product grid > Card spacing. */
+:is([data-section-id$="__related"],[data-section-id$="__recent"]) .grid { grid-template-columns: minmax(0, 1fr); gap: var(--product-grid-gap-y) var(--product-grid-gap-x); }
+@media (max-width: 767px) {
+  :is([data-section-id$="__related"],[data-section-id$="__recent"]) .grid { gap: var(--product-grid-gap-y-mobile) var(--product-grid-gap-x-mobile); }
+}
+@media (min-width: 480px) {
+  :is([data-section-id$="__related"],[data-section-id$="__recent"]) .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 768px) {
+  :is([data-section-id$="__related"],[data-section-id$="__recent"]) .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 991px) {
+  :is([data-section-id$="__related"],[data-section-id$="__recent"]) .grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 479px) {
+  :is([data-section-id$="__related"],[data-section-id$="__recent"]) .grid { grid-template-columns: minmax(0, 1fr) !important; }
+}
+/* The cards themselves are the shared product card (rr-base.css + product-card-swatches.css), the
+   same as on collection pages: square image, white quick add, swatches always shown.
+   Only the image ratio is pinned here: this grid otherwise defaults to a 1.5 landscape crop, and
+   the theme writes --aspect-ratio inline on the element, so it can only be won with !important. */
+:is([data-section-id$="__related"],[data-section-id$="__recent"]) .product__media__container { --aspect-ratio: 1 !important; }
+
+.rr-banner { padding-block: 14px; text-align: center; }
+.rr-banner__content { display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 16px; font-weight: 800; text-transform: uppercase; }
+
+.rr-testimonials__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.rr-testimonial { padding: 22px; border: 1px solid var(--rr-border); background: #fff; }
+.rr-testimonial__head { display: flex; gap: 14px; align-items: center; }
+.rr-testimonial__image { width: 58px; height: 58px; border-radius: 50%; object-fit: cover; }
+.rr-stars { color: #e6a700; letter-spacing: 0; }
+.rr-testimonial blockquote { margin: 16px 0; font-size: 15px; line-height: 1.55; }
+.rr-testimonial__meta { font-size: 13px; font-weight: 700; }
+
+.rr-strip__viewport { overflow: hidden; }
+.rr-strip__track { display: flex; width: max-content; gap: 10px; }
+.rr-strip.is-animated .rr-strip__track { animation: rr-strip var(--rr-speed, 35s) linear infinite; }
+.rr-strip.is-reverse .rr-strip__track { animation-direction: reverse; }
+.rr-strip.is-paused .rr-strip__track { animation-play-state: paused; }
+.rr-strip__item { display: block; width: 150px; aspect-ratio: 1; flex: 0 0 auto; }
+.rr-strip__item img { width: 100%; height: 100%; object-fit: cover; }
+.rr-strip__controls { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.rr-strip__pause { min-width: 44px; min-height: 44px; border: 1px solid var(--rr-border); background: var(--rr-bg); color: var(--rr-text); cursor: pointer; }
+@keyframes rr-strip { to { transform: translateX(calc(-50% - 5px)); } }
+
+.rr-app-placeholder { padding: 24px; border: 1px dashed #888; text-align: center; }
+
+.rr-reviews .rr-section__inner { width: min(100% - 40px, 1320px); }
+.rr-reviews .rr-section__header { max-width: none; margin: 0 0 40px; }
+.rr-reviews .rr-section__title { font-size: 28px; line-height: 42px; font-weight: 800; text-transform: uppercase; color: #0b0b0b; }
+.rr-reviews .shopify-app-block { width: 100%; }
+.rr-reviews #looxReviews { max-width: none; margin-inline: auto; }
+
+.rr-reviews__grid { display: grid; grid-template-columns: repeat(var(--rr-cols, 5), minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.rr-review { display: flex; flex-direction: column; height: 100%; background: #fff; border-radius: 8px; box-shadow: 0 0 3px rgba(0, 0, 0, .2); overflow: hidden; color: #0b0b0b; }
+.rr-review__media { display: block; position: relative; width: 100%; height: 300px; padding: 0; border: 0; background: #f2f2f2; cursor: zoom-in; overflow: hidden; }
+.rr-review__media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rr-review__play { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; border-radius: 50%; background: rgba(255, 255, 255, .9); display: grid; place-items: center; }
+.rr-review__play svg { width: 22px; height: 22px; fill: #0b0b0b; margin-left: 3px; }
+.rr-review__count { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 4px; background: rgba(255, 255, 255, .85); color: #000; border-radius: 90px; padding: 4px 8px; font-size: 13px; font-weight: 600; line-height: 1; }
+.rr-review__count svg { width: 16px; height: 16px; }
+.rr-review__body { display: flex; flex-direction: column; flex: 1 1 auto; padding: 16px; }
+.rr-review__head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.rr-review__name { font-size: 14px; }
+.rr-review__verified { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.rr-review__tick { width: 14px; height: 14px; flex: 0 0 14px; fill: #0b0b0b; }
+.rr-review__date { padding-top: 4px; font-size: 12px; }
+.rr-review__stars { display: inline-flex; gap: 2px; padding: 12px 0 8px; }
+.rr-star { width: 14px; height: 14px; fill: #e0e0e0; }
+.rr-star.is-on { fill: #ebbf20; }
+.rr-review__text { font-size: 14px; line-height: 1.4; }
+.rr-review__text p { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.rr-review__expand { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; font-size: 14px; line-height: 1.4; color: #0b0b0b; text-decoration: underline; cursor: pointer; }
+.rr-review__copy { min-height: 80px; }
+.rr-review__product { display: flex; align-items: center; gap: 12px; margin-top: auto; padding-top: 12px; border-top: 1px solid #e0e0e0; color: inherit; text-decoration: none; }
+.rr-review__product img { width: 56px; height: 56px; flex: 0 0 56px; object-fit: cover; }
+.rr-review__product span { font-size: 12px; line-height: 1.35; }
+.rr-review--skeleton { pointer-events: none; }
+.rr-review--skeleton .rr-review__media { height: 300px; }
+.rr-skel { display: block; height: 14px; margin-top: 10px; border-radius: 3px; background: linear-gradient(90deg, #eee, #f6f6f6, #eee); background-size: 200% 100%; animation: rr-skel 1.2s linear infinite; }
+.rr-skel--sm { width: 55%; }
+.rr-skel--xs { width: 35%; height: 11px; }
+@keyframes rr-skel { to { background-position: -200% 0; } }
+.rr-reviews__empty { margin: 0; text-align: center; font-size: 14px; }
+.rr-reviews__actions { display: flex; justify-content: center; margin-top: 24px; }
+.rr-reviews__more { min-height: 44px; padding: 12px 28px; border: 0; border-radius: 4px; background: #0b0b0b; color: #fff; font-size: 14px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.rr-reviews__more:hover { background: #2a2a2a; }
+.rr-reviews__more[disabled] { opacity: .6; cursor: default; }
+
+.rr-lightbox { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; }
+.rr-lightbox[hidden] { display: none; }
+.rr-lightbox__backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .6); }
+.rr-lightbox__dialog { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(300px, .9fr); gap: 24px; width: min(100% - 40px, 900px); max-height: 88vh; overflow: auto; padding: 24px; border-radius: 8px; background: #fff; color: #0b0b0b; }
+.rr-lightbox__close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #f2f2f2; color: #0b0b0b; cursor: pointer; }
+.rr-lightbox__media { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rr-lightbox__media img { width: 100%; border-radius: 4px; }
+.rr-lightbox__video { position: relative; padding-bottom: 133%; }
+.rr-lightbox__video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 4px; }
+.rr-lightbox__body { min-width: 0; }
+.rr-lightbox__text { font-size: 14px; line-height: 1.5; }
+.rr-lightbox__text p { margin: 0; }
+.rr-lightbox__reply { margin-top: 16px; padding: 12px; border-radius: 4px; background: #f6f6f6; font-size: 13px; line-height: 1.5; }
+.rr-lightbox__reply p { margin: 4px 0 0; }
+.rr-lightbox-open { overflow: hidden; }
+
+@media (max-width: 1199px) { .rr-reviews__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 989px) { .rr-reviews__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 749px) {
+  .rr-reviews .rr-section__header { margin-bottom: 24px; }
+  .rr-reviews .rr-section__title { font-size: 28px; line-height: 40px; }
+  .rr-reviews__grid { grid-template-columns: minmax(0, 1fr); }
+  .rr-review__media, .rr-review--skeleton .rr-review__media { height: 260px; }
+  .rr-lightbox__dialog { grid-template-columns: minmax(0, 1fr); }
+}
+.rr-products__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--grid-gutter, 20px); }
+
+@media (max-width: 990px) {
+  .rr-product-main .rr-gallery-column { position: relative; }
+  .rr-product-main .product-single__wrapper--large { grid-template-columns: minmax(0, 1.08fr) minmax(340px, .92fr); column-gap: 28px; }
+  .rr-fit__grid { grid-template-columns: 1fr 1fr; }
+  .rr-fit__checklist { grid-column: 1 / -1; }
+  .rr-products__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 767px) {
+  .rr-section { padding-block: var(--rr-pt-mobile, 40px) var(--rr-pb-mobile, 40px); }
+  .rr-section__inner { width: min(100% - 28px, 1280px); }
+  .rr-section__title { font-size: 26px; }
+  .rr-section__copy { font-size: 15px; }
+  .rr-product-main .product__title { font-size: 23px; line-height: 1.22; }
+  .rr-product-main .product__price { font-size: 20px; }
+  .rr-product-main .product-gallery { padding: 10px; }
+  .rr-product-main .product-single__details .form__wrapper { max-width: none; }
+  .rr-product-main .standard__app { font-size: 12px; }
+  .rr-product-main .radio__legend,
+  .rr-product-main .radio__legend__label,
+  .rr-product-main .select__label,
+  .rr-product-main .product__popup__link.label-typography { font-size: 13px; }
+  .rr-product-main .product__icon__row--multiple { gap: 6px; }
+  .rr-product-main .product__icon__text,
+  .rr-product-main .variant__countdown { font-size: 12px; }
+  .rr-product-main .rr-description__content { font-size: 15px; }
+  .rr-fit__grid,
+  .rr-accordions__grid,
+  .rr-testimonials__grid { grid-template-columns: 1fr; }
+  .rr-fit__checklist { grid-column: auto; }
+  .rr-values .rr-section__title { font-size: 24px; line-height: 1.25; }
+  .rr-value__icon { height: 220px; }
+  .rr-strip__item { width: 112px; }
+}
+
+@media (min-width: 991px) {
+  /* Figma (86:5656): gallery column is exactly 760px (80px thumbnails + 12px gap + 668px
+     main image), info column is exactly 520px, with a 40px gap between them — ratio 760:520,
+     i.e. 1.46:1, not the wider 1.35:.85 (≈1.59:1) this was previously set to. */
+  .rr-product-main .product-single__wrapper--large { grid-template-columns: minmax(0, 1.46fr) minmax(400px, 1fr); column-gap: 40px; }
+}
+
+/* Selleasy "Match & SAVE!" bundle widget (app-injected, see the .product__form grid rules
+   above) — no Figma equivalent, but styled to match the rest of the design system per request:
+   same gold discount-badge treatment as the price row, same card/image/price patterns as the
+   trust row and bundle-style cards elsewhere on this page. Selleasy ships its own baked-in
+   styles (border/radius/color on .lb-spc-cont etc.) at matching specificity, so a few rules here
+   need !important to actually win. */
+/* Figma (86:5817): title + discount badge share one row (gap 12), the "(Discount will apply at
+   checkout)" note wraps to its own line below (gap 4) — all three are flat siblings in this
+   widget's markup, so flex-wrap + flex-basis:100% on <small> forces that line break. */
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-ppa-title-cont { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; column-gap: 12px; margin-bottom: 16px; }
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-ppa-title { flex: 0 0 auto; width: auto; font-size: 20px; font-weight: 700; text-transform: uppercase; color: #0b0b0b; margin: 0; }
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-ppa-offer-desc { display: inline-block; width: fit-content; margin: 0; background: #ebbf20; color: #0b0b0b; padding: 3px 8px; border-radius: 4px; font-size: 12px; font-weight: 700; }
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-ppa-title-cont > small { flex-basis: 100%; font-size: 14px; font-weight: 400; color: #555; }
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-product-page-card { margin-bottom: 10px; }
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-product-page-card:last-child { margin-bottom: 0; }
+.rr-product-main lb-upsell-product-page-addon .lb-upsell-ppa-card-cont { margin-bottom: 0; }
+/* Selleasy hardcodes max-width:400px on .lb-spc-cont regardless of its parent's real width
+   (520px, the full column) — the card border box was stopping ~120px short of the right edge
+   even though the outer wrapper was already correctly full-width. */
+.rr-product-main lb-upsell-product-page-addon .lb-spc-cont { width: 100% !important; max-width: none !important; border: 1px solid #e0e0e0 !important; border-radius: 10px !important; overflow: hidden; box-sizing: border-box; }
+.rr-product-main lb-upsell-product-page-addon .lb-spc-body { padding: 13px !important; gap: 5px; align-items: center; }
+.rr-product-main lb-upsell-product-page-addon .lb-spc-image-cont,
+.rr-product-main lb-upsell-product-page-addon .lb-spc-image { width: 115px !important; height: auto !important; margin: 0; border-radius: 7px !important; }
+/* Selleasy pads the checkbox out to 31px for a 15px control, which was taking room the product
+   photo needed. */
+.rr-product-main lb-upsell-product-page-addon .lb-spc-details-checkbox-cont { width: auto !important; min-width: 0 !important; flex: 0 0 auto; padding: 4px !important; }
+/* Same content-not-filling-the-row bug as .product-upsell__content (the "Pairs well with" card)
+   — Selleasy's own .lb-spc-details-cont ships flex-grow:0, so it sizes to its own content
+   instead of the remaining row width. No Figma-required right-aligned button here (these are
+   checkbox add-on items, not individual Add-to-Cart rows), so this is purely a width fix. */
+.rr-product-main lb-upsell-product-page-addon .lb-spc-details-cont { flex: 1 1 auto; min-width: 0; margin-right: 0 !important; }
+.rr-product-main lb-upsell-product-page-addon .lb-spc-details-name { font-size: 16px; font-weight: 400; text-transform: uppercase; color: #0b0b0b; }
+.rr-product-main lb-upsell-product-page-addon .lb-spc-details-sale-price { font-size: 16px; font-weight: 800; color: #0b0b0b !important; }
+.rr-product-main lb-upsell-product-page-addon .lb-spc-details-cmp-price { font-size: 12px; font-weight: 400; color: #999 !important; text-decoration: line-through; }
+.rr-product-main lb-upsell-product-page-addon .lb-spc-details-checkbox { accent-color: #0b0b0b; }
+/* Variant dropdown (e.g. "Small (22cm)"): Selleasy already uses our theme font (Nunito Sans) but
+   at only 12px in a 92px-wide box, truncating the option text mid-word. Sized up to match the
+   14px body-copy scale used everywhere else on this card, with our standard border/radius. */
+.rr-product-main lb-upsell-product-page-addon lb-shared-variants { display: block; margin-top: 8px; }
+.rr-product-main lb-upsell-product-page-addon .lb-shared-variants-select { width: 100%; min-width: 140px; height: 36px; padding: 4px 24px 4px 10px; border: 1px solid #e0e0e0 !important; border-radius: 8px !important; font-family: inherit; font-size: 14px !important; color: #0b0b0b; }
+
+/* Product info accordions (Key Features / Technical Specifications / Size Guide / Warranty /
+   After Care — Figma 86:5840): each row 20px top / 21px bottom padding, bottom border #E0E0E0,
+   heading 13px BOLD uppercase with 1.04px letter-spacing, a single 16px chevron-down (rotates
+   180deg open) rather than the theme's default absolutely-positioned +/- icon pair. The theme's
+   own divider (.product__accordion::after, driven by --border-opacity/show_accordion_divider)
+   is left alone but redundant — a real border-bottom here doesn't depend on that setting. */
+.rr-product-main .product__accordion { border-bottom: 1px solid #e0e0e0; }
+.rr-product-main .product__accordion__title { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; position: static; width: 100%; padding: 20px 0 21px; margin: 0; background: none; text-align: left; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.04px; line-height: 1.5; color: #0b0b0b; cursor: pointer; }
+.rr-product-main .product__accordion__title .icon-toggle-plus,
+.rr-product-main .product__accordion__title .icon-toggle-minus { display: none; }
+.rr-product-main .product__accordion__title::after { content: ''; flex: 0 0 16px; width: 16px; height: 16px; margin-top: 1px; background: #0b0b0b; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s ease; }
+.rr-product-main .product__accordion__title.is-expanded::after,
+.rr-product-main .product__accordion__title[aria-expanded="true"]::after { transform: rotate(180deg); }
+.rr-product-main .product__accordion__inner { font-size: 14px; line-height: 1.6; color: #555; padding-block-end: 21px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rr-strip.is-animated .rr-strip__track { animation: none; }
+  .rr-strip__track [aria-hidden='true'] { display: none; }
+  .rr-product-main .rr-description__content { transition: none; }
+}
+
+@media (max-width: 749px) {
+  .rr-product-main .wrapper--full-padded { padding-inline: 16px; }
+  .rr-product-main .product__title { font-size: 20px; line-height: 25px; }
+  .rr-product-main .rr-description__content--short { font-size: 14px; line-height: 19px; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .rr-product-main .loox-rating { margin: 12px 0 32px; }
+
+  .rr-values .rr-section__inner { width: calc(100% - 32px); }
+  :is([data-section-id$="__trust_icons"].icons-row, [data-section-id$="__related"], [data-section-id$="__recent"]) > [class*="wrapper"] { width: calc(100% - 32px); max-width: none; margin-inline: auto; padding-inline: 0; }
+  .rr-reviews .rr-section__inner { width: calc(100% - 32px); }
+
+  .rr-values .rr-section__title { font-size: 28px; line-height: 40px; }
+  .rr-values .rr-section__header { margin-bottom: 16px; }
+  :is([data-section-id$="__related"],[data-section-id$="__recent"]) .section__heading { font-size: 28px; line-height: 40px; margin-bottom: 24px; }
+
+  :is(.rr-values--grid-2, .rr-values--rows) .rr-values__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  :is(.rr-values--grid-2, .rr-values--rows) .rr-value { flex: initial; flex-basis: auto; max-width: none; }
+  /* Ratios come straight from the mobile design: 357x280 for the carousel cards, 342x240 for the
+     2x2 grid. They differ, so each layout needs its own. */
+  .rr-value__icon { height: auto; aspect-ratio: 51 / 40; margin-bottom: 24px; }
+  .rr-values--grid-2 .rr-value__icon { height: auto; aspect-ratio: 57 / 40; margin-bottom: 24px; }
+  /* Rows has no mobile design of its own, so it keeps its desktop ratio (648x340). */
+  .rr-values--rows .rr-value__icon,
+  .rr-values--rows .rr-value:nth-child(even) .rr-value__icon { height: auto; aspect-ratio: 162 / 85; align-self: start; }
+
+  [data-section-id$="__trust_icons"].icons-row .icons-row__wrapper { width: 100%; margin-inline: 0 !important; padding-inline: 0; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: 100%; margin-inline: 0 !important; padding-inline: 0; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider .icons-row-item { width: 100%; max-width: none; margin: 0; padding: 12px 0; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row__slider .icons-row-item + .icons-row-item { border-top: 1px solid #e0e0e0; }
+  [data-section-id$="__trust_icons"].icons-row .icons-row-item__wrapper { max-width: 280px; margin-inline: auto; }
+
+  .rr-product-main .lb-upsell-ppa-title { width: auto !important; max-width: 100%; }
+
+  .rr-product-main .product-gallery { flex-direction: column; gap: 12px; padding-inline: 0; }
+  .rr-product-main .rr-gallery-column { order: 1; width: 100%; }
+  .rr-product-main .product-gallery__media-space { padding-top: 69.832% !important; }
+  .rr-product-main .product-gallery__media img,
+  .rr-product-main .product-gallery__media .lazy-image { width: 100%; height: 100%; object-fit: cover; }
+  .rr-product-main .product-single__thumbnails,
+  .rr-product-main .product-single__thumbnails.flickity-enabled { order: 2; flex: 0 0 auto; width: 100% !important; max-height: none; flex-direction: row; gap: 4px; overflow-x: auto !important; overflow-y: hidden !important; }
+  .rr-product-main .product-single__thumbnails .flickity-viewport { width: 100% !important; }
+  .rr-product-main .product-single__thumbnails .flickity-slider { flex-direction: row !important; width: 100% !important; gap: 4px; }
+  .rr-product-main .product-single__thumbnails .product-single__thumbnail { flex: 0 0 72px; width: 72px !important; height: 72px !important; border-radius: 6px; }
+
+  .rr-product-main .rr-gallery-chrome { padding: 12px; }
+  .rr-product-main .rr-gallery-counter { padding: 2px 10px; font-size: 12px; }
+  .rr-product-main .rr-gallery-watch-video { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 50%; font-size: 0; }
+  .rr-product-main .product-gallery__media-slider .flickity-prev-next-button { width: 32px; height: 32px; }
+  .rr-product-main .product-gallery__media-slider .flickity-prev-next-button.previous { left: 8px !important; }
+  .rr-product-main .product-gallery__media-slider .flickity-prev-next-button.next { right: 8px !important; }
+}
+
+.rr-product-main .radio__legend { margin-bottom: 10px; }
+.rr-product-main .radio__button { margin-bottom: 8px; }
+.rr-product-main .radio__fieldset { margin-bottom: 0; }
+.rr-product-main .rr-size-note { margin-top: 2px; margin-bottom: 0; }
+
+.rr-product-main .variant__countdown.count-is-out,
+.rr-product-main .variant__countdown.count-is-unavailable { background: none; border: 0; border-radius: 0; padding: 0 !important; font-size: 16px; font-weight: 400; line-height: 24px; text-transform: none; color: #ff3030; }
+.rr-product-main .variant__countdown.count-is-out .variant__countdown--out,
+.rr-product-main .variant__countdown.count-is-unavailable .variant__countdown--unavailable { --dot-color: #ff3030; --dot-size: 8px; padding-left: 16px; font-size: 16px; font-weight: 400; line-height: 24px; text-transform: none; color: #ff3030; }
+.rr-product-main .variant__countdown.count-is-out .variant__countdown--out::before,
+.rr-product-main .variant__countdown.count-is-out .variant__countdown--out::after,
+.rr-product-main .variant__countdown.count-is-unavailable .variant__countdown--unavailable::before,
+.rr-product-main .variant__countdown.count-is-unavailable .variant__countdown--unavailable::after { top: 8px; bottom: auto; left: 0; width: 8px; height: 8px; }
+
+.rr-product-main.rr-oos .product__price-and-badge { display: none; }
+.cart-bar.rr-oos .cart-bar__product__price { display: none; }
+
+/* Tablets: desktop rules used to apply here, so the 2x2 grid kept two columns and forced 400px
+   images into ~330px cards. Same ratios as mobile, capped so nothing grows oversized. */
+@media (min-width: 750px) and (max-width: 990px) {
+  .rr-value__icon { height: auto; aspect-ratio: 51 / 40; margin-bottom: 24px; }
+  .rr-values--grid-2 .rr-values__grid { grid-template-columns: minmax(0, 1fr); gap: 32px; justify-items: center; }
+  .rr-values--grid-2 .rr-value { max-width: 600px; width: 100%; }
+  .rr-values--grid-2 .rr-value__icon { height: auto; aspect-ratio: 57 / 40; margin-bottom: 24px; }
+  .rr-values--rows .rr-value__icon,
+  .rr-values--rows .rr-value:nth-child(even) .rr-value__icon { height: auto; aspect-ratio: 162 / 85; align-self: start; }
+}
+
+/* No layout spec exists for this yet (built on request, not from Figma). Two separate images
+   (already cropped for their breakpoint by whoever uploads them) swap via display, not
+   object-fit — the point of having two images is that neither needs further cropping. */
+.rr-split__media { position: relative; }
+.rr-split__img { display: block; width: 100%; height: auto; }
+.rr-split__img--mobile { display: none; }
+
+@media (max-width: 1023px) {
+  .rr-split__img--desktop { display: none; }
+  .rr-split__img--mobile { display: block; }
+}
+
+/* Pre-order state (Figma 208:2280): a small outlined badge between description and price,
+   plus a note under the Add to Cart button. Values pulled from Figma variables, not guessed. */
+.rr-preorder-badge-wrap { margin-bottom: 8px; }
+.rr-preorder-badge { display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid #4775FF; border-radius: 4px; font-family: "Nunito Sans", sans-serif; font-size: 12px; font-weight: 700; line-height: 1; color: #4775FF; background: transparent; }
+.rr-preorder-note { grid-area: preorder_note; margin: 8px 0 0; font-size: 14px; line-height: 19px; color: #555; }
+
+/* Back in Stock app: it always injects its own trigger button directly into .product__form,
+   including while the selected variant is available. The app controls that trigger with an
+   inline display style, so only replace Add to Cart when the trigger is actually visible. */
+.rr-product-main [id$="__back_in_stock"] { display: none !important; }
+.rr-product-main .product__form:has(> #BIS_trigger:not([style*="display: none" i]):not([style*="display:none" i])) [data-add-to-cart] { display: none !important; }
+.rr-product-main .product__form > #BIS_trigger { grid-area: atc; align-self: center; margin: 0 !important; min-width: 0; height: 52px; border-radius: 10px; font-family: inherit; font-size: 13px !important; font-weight: 600 !important; text-transform: uppercase; letter-spacing: normal !important; }
+
+[data-section-type="featured-video"] { width: min(100% - 40px, 1320px); margin-inline: auto; margin-top: 40px; margin-bottom: 60px; }
+@media (max-width: 749px) {
+  [data-section-type="featured-video"] { --min-h: auto; min-height: 0; aspect-ratio: 16 / 9; }
+}
+
+[data-section-type="featured-video"] .main-buttons--video,
+[data-section-type="featured-video"] .main-buttons--video-bg { display: none !important; }
+.rr-hero-video-play { position: absolute; top: 50%; left: 50%; z-index: 3; display: flex; align-items: center; justify-content: center; width: 84px; height: 84px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: rgba(11, 11, 11, .35); color: #fff; cursor: pointer; transform: translate(-50%, -50%); }
+.rr-hero-video-play[hidden] { display: none; }
+.rr-hero-video-play svg { margin-left: 4px; }
+.rr-hero-video-player { position: absolute; top: 50%; left: 50%; min-height: 100%; min-width: 100%; width: 100%; height: 100%; transform: translate(-50%, -50%); overflow: hidden; transition: opacity .5s ease .5s; }
+.rr-hero-video-player video { min-width: 100%; min-height: 100%; }
+[data-section-type="featured-video"] [class*="text-inside"][hidden] { display: none !important; }
+
+/* RR Content blocks: repeater of heading/subheading/text + desktop/mobile media (image or
+   video), each entry positioning its media left/right/top/bottom of its text via the
+   `position` field on the "RR Content block" metaobject. No layout spec exists for this yet
+   (built on request, not from Figma) — built to match the rest of the page's grid/spacing
+   conventions (.rr-section__inner, 40px gutters). */
+.rr-content-block { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 40px; }
+.rr-content-block + .rr-content-block { margin-top: 60px; }
+@media (min-width: 991px) {
+  .rr-content-block + .rr-content-block { margin-top: 100px; }
+}
+.rr-content-block__media { position: relative; }
+.rr-content-block__img { display: block; width: 100%; height: auto; aspect-ratio: var(--rr-ratio, 4 / 3); object-fit: cover; object-position: var(--rr-img-pos, center); }
+.rr-content-block__img--mobile { display: none; }
+.rr-content-block__subheading { margin: 0 0 12px; font-size: 22px; font-weight: 800; line-height: 1.25; text-align: center; }
+.rr-content-block__copy { font-size: 15px; line-height: 1.6; }
+.rr-content-block__copy.rte > :last-child { margin-bottom: 0; }
+.rr-content-block--bottom > .rr-content-block__text > .rr-content-block__copy.rte { margin-bottom: 0; }
+:is(.rr-content-block--right, .rr-content-block__half--right) > .rr-content-block__media { order: 2; }
+:is(.rr-content-block--right, .rr-content-block__half--right) > .rr-content-block__text { order: 1; }
+.rr-content-block--top,
+.rr-content-block--bottom { grid-template-columns: 1fr; }
+:is(.rr-content-block--top, .rr-content-block__half--top) > .rr-content-block__media { order: 1; }
+:is(.rr-content-block--top, .rr-content-block__half--top) > .rr-content-block__text { order: 2; }
+:is(.rr-content-block--bottom, .rr-content-block__half--bottom) > .rr-content-block__media { order: 2; }
+:is(.rr-content-block--bottom, .rr-content-block__half--bottom) > .rr-content-block__text { order: 1; }
+/* Centered stack: media on top, text below, both narrowed and centered in the column rather
+   than left-aligned edge to edge — for a block that isn't paired with a text side at all. */
+:is(.rr-content-block--center, .rr-content-block__half--center) { text-align: center; }
+.rr-content-block--center { grid-template-columns: 1fr; }
+:is(.rr-content-block--center, .rr-content-block__half--center) > .rr-content-block__media,
+:is(.rr-content-block--center, .rr-content-block__half--center) > .rr-content-block__text { order: 1; margin-inline: auto; max-width: 640px; }
+:is(.rr-content-block--center, .rr-content-block__half--center) > .rr-content-block__text { order: 2; }
+/* Two entries with half_width:true pair up (see the section file's pending/pair loop logic)
+   into one row, each half keeping its own image directly above its own text — the layout the
+   client actually asked for, as opposed to one shared caption under a pair of images. Each
+   half honors its OWN position field too (left/right splits that half into its own 2-column
+   media|text pair; top/bottom/center stack within it) — the __half--right/top/bottom/center
+   rules above cover that by targeting .rr-content-block__media/__text generically rather than
+   only inside the full-width .rr-content-block. Stays side by side on mobile too (shrinking,
+   not stacking), matching the rest of this section's "pairs stay paired" convention. */
+.rr-content-block--pair { grid-template-columns: 1fr 1fr; align-items: start; }
+.rr-content-block__half { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.rr-content-block__half--left,
+.rr-content-block__half--right { grid-template-columns: 1fr 1fr; align-items: center; gap: 16px; }
+@media (max-width: 767px) {
+  .rr-content-block { grid-template-columns: 1fr; }
+  .rr-content-block--pair { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .rr-content-block--pair .rr-content-block__half { gap: 8px; }
+  .rr-content-block--pair .rr-content-block__half--left,
+  .rr-content-block--pair .rr-content-block__half--right { grid-template-columns: 1fr; }
+  .rr-content-block--pair .rr-content-block__subheading { font-size: 16px; }
+  .rr-content-block--pair .rr-content-block__copy { font-size: 13px; }
+  .rr-content-block__img--desktop { display: none; }
+  .rr-content-block__img--mobile { display: block; }
+  .rr-content-block--left .rr-content-block__media,
+  .rr-content-block--right .rr-content-block__media { order: 1; }
+  .rr-content-block--left .rr-content-block__text,
+  .rr-content-block--right .rr-content-block__text { order: 2; }
+}
+
+.pswp--video .pswp__bg { background: rgba(0, 0, 0, .88); }
+.pswp--video .pswp__custom-close { background-color: rgba(20, 20, 20, .7); color: #fff; }
+.pswp--video .pswp__custom-inner { max-width: var(--site-width, 1440px); padding: 0 20px; }

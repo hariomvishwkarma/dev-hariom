@@ -1,0 +1,575 @@
+{%- comment -%}
+  "Waarom stoom — en waarom deze": de anonieme alternatieven-vergelijker.
+  Alleen de tabel — de review-quotes en de kostencalculator zijn losse secties
+  (tw-quotes en tw-cost-calc) zodat de merchant ze apart kan plaatsen.
+
+  Alles komt uit een versus_settings-metaobject (en versus_row / klant_quote
+  daarachter) — zie scripts/setup-compare-data.mjs. Resolutie per product
+  (12-08-2026): op een productpagina wint de entry waarvan de handle gelijk is
+  aan de producthandle (zo toont de TS Compact zijn eigen tabel); bestaat die
+  niet, dan de singleton 'default'. Zonder beide rendert de sectie niets.
+  De CTA onderaan de Techweise-kolom verdwijnt wanneer die naar de pagina
+  zou wijzen waar de bezoeker al staat.
+
+  Celconventie: begint een waarde met "+ " dan een groen vinkje, met "- " een
+  gedempt minnetje. Bewust één min in de eigen kolom (opwarmtijd): de
+  eerlijkheid maakt de rest geloofwaardig (VoC: 153 hits "verwachting/opwarm").
+{%- endcomment -%}
+
+{%- liquid
+  assign vs = blank
+  if product != blank
+    assign vs = shop.metaobjects.versus_settings[product.handle]
+  endif
+  if vs == blank
+    assign vs = shop.metaobjects.versus_settings['default']
+  endif
+-%}
+
+{%- if vs != blank -%}
+  {%- liquid
+    assign rijen = vs.rows.value
+    assign vs_product = vs.product.value
+    assign kolom_alt_1 = vs.kolom_alt1.value
+    assign kolom_alt_2 = vs.kolom_alt2.value
+    assign kolom_alt_3 = vs.kolom_alt3.value
+  -%}
+
+  <div class="color-scheme color-scheme--{{ section.settings.color_scheme.id }} tw-versus">
+    <div class="tw-versus__inner">
+      {%- if vs.heading.value != blank -%}
+        <h2 class="tw-versus__heading">{{ vs.heading.value }}</h2>
+      {%- endif -%}
+      {%- if vs.intro.value != blank -%}
+        <p class="tw-versus__intro">{{ vs.intro.value }}</p>
+      {%- endif -%}
+
+      <div class="tw-versus__tabs" data-tw-versus-tabs>
+        {%- if kolom_alt_1 != blank -%}<button type="button" class="tw-versus__tab is-active" data-tw-versus-tab="1">{{ kolom_alt_1 }}</button>{%- endif -%}
+        {%- if kolom_alt_2 != blank -%}<button type="button" class="tw-versus__tab" data-tw-versus-tab="2">{{ kolom_alt_2 }}</button>{%- endif -%}
+        {%- if kolom_alt_3 != blank -%}<button type="button" class="tw-versus__tab" data-tw-versus-tab="3">{{ kolom_alt_3 }}</button>{%- endif -%}
+      </div>
+
+      <div class="tw-versus__grid" style="--tw-versus-rijen: {{ rijen.size }}">
+        <div class="tw-versus__col tw-versus__col--tw">
+          <div class="tw-versus__colhead">
+            {%- if vs_product.featured_image != blank -%}
+            <div class="tw-versus__media">
+              <img class="tw-versus__image"
+                   src="{{ vs_product.featured_image | image_url: width: 480 }}"
+                   width="220" height="180"
+                   alt="{{ vs_product.featured_image.alt | escape }}"
+                   loading="lazy" decoding="async">
+            </div>
+            {%- endif -%}
+            {%- if vs.badge_label.value != blank -%}
+              <span class="tw-versus__badge">{{ vs.badge_label.value }}</span>
+            {%- endif -%}
+            <span class="tw-versus__colname">{{ vs.kolom_techweise.value }}</span>
+            {%- if vs_product != blank -%}
+              <span class="tw-versus__colprice">
+                {{ vs_product.price | money }}
+                {%- if vs_product.compare_at_price > vs_product.price -%}
+                  <s>{{ vs_product.compare_at_price | money }}</s>
+                {%- endif -%}
+              </span>
+            {%- endif -%}
+          </div>
+          {%- for rij in rijen -%}
+            {%- render 'tw-versus-cel', label: rij.label.value, waarde: rij.cel_techweise.value -%}
+          {%- endfor -%}
+          {%- if vs_product != blank and vs_product.handle != product.handle -%}
+            <a class="tw-versus__cta" href="{{ vs_product.url }}">Bekijk de {{ vs.kolom_techweise.value | default: vs_product.title }}</a>
+          {%- endif -%}
+        </div>
+
+        {%- if kolom_alt_1 != blank -%}
+          <div class="tw-versus__col tw-versus__col--alt is-active" data-tw-versus-col="1">
+            <div class="tw-versus__colhead">
+              {%- assign beeld_alt = vs.image_alt1.value -%}
+              {%- if beeld_alt != blank -%}
+                <div class="tw-versus__media">
+                  <img class="tw-versus__image" src="{{ beeld_alt | image_url: width: 480 }}"
+                       width="220" height="180" alt="" loading="lazy" decoding="async">
+                </div>
+              {%- else -%}
+              {%- comment -%} Fallback zonder beeld: eigen lijn-silhouet (vloerstomer), geen generieke Shopify-placeholder. {%- endcomment -%}
+              <div class="tw-versus__media tw-versus__media--silhouet">
+                <svg class="tw-versus__silhouet" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M58 6h12"/>
+                  <path d="M64 8 34 64"/>
+                  <path d="M34 64l-8 9"/>
+                  <path d="M16 73h36"/>
+                  <path d="M60 10c22 14 24 32 12 42"/>
+                  <circle cx="68" cy="62" r="12"/>
+                </svg>
+              </div>
+              {%- endif -%}
+              <span class="tw-versus__colname">{{ kolom_alt_1 }}</span>
+              {%- if vs.prijs_alt1.value != blank -%}<span class="tw-versus__colprice tw-versus__colprice--muted">{{ vs.prijs_alt1.value }}</span>{%- endif -%}
+            </div>
+            {%- for rij in rijen -%}
+              {%- render 'tw-versus-cel', label: rij.label.value, waarde: rij.cel_alt1.value -%}
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        {%- if kolom_alt_2 != blank -%}
+          <div class="tw-versus__col tw-versus__col--alt" data-tw-versus-col="2">
+            <div class="tw-versus__colhead">
+              {%- assign beeld_alt = vs.image_alt2.value -%}
+              {%- if beeld_alt != blank -%}
+                <div class="tw-versus__media">
+                  <img class="tw-versus__image" src="{{ beeld_alt | image_url: width: 480 }}"
+                       width="220" height="180" alt="" loading="lazy" decoding="async">
+                </div>
+              {%- else -%}
+              {%- comment -%} Fallback: zwaardere stomer met tank op wielen — zelfde familie als het instap-silhouet. {%- endcomment -%}
+              <div class="tw-versus__media tw-versus__media--silhouet">
+                <svg class="tw-versus__silhouet" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <path d="M56 6h12"/>
+                  <path d="M62 8 36 58"/>
+                  <path d="M36 58l-8 10"/>
+                  <path d="M14 68h36"/>
+                  <path d="M58 10c24 12 28 28 16 40"/>
+                  <rect x="54" y="50" width="32" height="24" rx="8"/>
+                  <circle cx="62" cy="80" r="4"/>
+                  <circle cx="78" cy="80" r="4"/>
+                </svg>
+              </div>
+              {%- endif -%}
+              <span class="tw-versus__colname">{{ kolom_alt_2 }}</span>
+              {%- if vs.prijs_alt2.value != blank -%}<span class="tw-versus__colprice tw-versus__colprice--muted">{{ vs.prijs_alt2.value }}</span>{%- endif -%}
+            </div>
+            {%- for rij in rijen -%}
+              {%- render 'tw-versus-cel', label: rij.label.value, waarde: rij.cel_alt2.value -%}
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+
+        {%- if kolom_alt_3 != blank -%}
+          <div class="tw-versus__col tw-versus__col--alt" data-tw-versus-col="3">
+            <div class="tw-versus__colhead">
+              {%- assign beeld_alt = vs.image_alt3.value -%}
+              {%- if beeld_alt != blank -%}
+                <div class="tw-versus__media">
+                  <img class="tw-versus__image" src="{{ beeld_alt | image_url: width: 480 }}"
+                       width="220" height="180" alt="" loading="lazy" decoding="async">
+                </div>
+              {%- else -%}
+              {%- comment -%} Fallback: spuitfles — de kolom "schoonmaakmiddelen". {%- endcomment -%}
+              <div class="tw-versus__media tw-versus__media--silhouet">
+                <svg class="tw-versus__silhouet" viewBox="0 0 96 96" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                  <rect x="32" y="46" width="30" height="36" rx="9"/>
+                  <path d="M44 46v-11"/>
+                  <rect x="36" y="25" width="20" height="10" rx="3"/>
+                  <path d="M56 28h12"/>
+                  <path d="M58 35c7 2 9 7 7 13"/>
+                </svg>
+              </div>
+              {%- endif -%}
+              <span class="tw-versus__colname">{{ kolom_alt_3 }}</span>
+              {%- if vs.prijs_alt3.value != blank -%}<span class="tw-versus__colprice tw-versus__colprice--muted">{{ vs.prijs_alt3.value }}</span>{%- endif -%}
+            </div>
+            {%- for rij in rijen -%}
+              {%- render 'tw-versus-cel', label: rij.label.value, waarde: rij.cel_alt3.value -%}
+            {%- endfor -%}
+          </div>
+        {%- endif -%}
+      </div>
+
+      {%- if vs.disclaimer.value != blank -%}
+        <p class="tw-versus__disclaimer">{{ vs.disclaimer.value }}</p>
+      {%- endif -%}
+    </div>
+  </div>
+{%- endif -%}
+
+{% javascript %}
+  (() => {
+    const start = () => {
+      document.querySelectorAll('.tw-versus').forEach((sectie) => {
+        if (sectie.dataset.twVersusInit) return;
+        sectie.dataset.twVersusInit = '1';
+
+        // Mobiele tabs: wisselen welk alternatief naast de Techweise-kolom staat.
+        sectie.querySelectorAll('[data-tw-versus-tab]').forEach((tab) => {
+          tab.addEventListener('click', () => {
+            const doel = tab.dataset.twVersusTab;
+            sectie.querySelectorAll('[data-tw-versus-col]').forEach((kolom) => {
+              kolom.classList.toggle('is-active', kolom.dataset.twVersusCol === doel);
+            });
+            sectie.querySelectorAll('[data-tw-versus-tab]').forEach((t) => t.classList.toggle('is-active', t === tab));
+          });
+        });
+
+      });
+    };
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+    else start();
+    document.addEventListener('shopify:section:load', start);
+  })();
+{% endjavascript %}
+
+{% stylesheet %}
+  .tw-versus {
+    padding: 80px 0;
+  }
+
+  .tw-versus__inner {
+    padding-inline: var(--tw-gutter);
+  }
+
+  /* Kop links — gecentreerd is in dit systeem gereserveerd voor UGC en FAQ. */
+  .tw-versus__heading {
+    margin: 0 0 8px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-versus__intro {
+    margin: 0 0 40px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-lg);
+    line-height: var(--tw-body-lg-lh);
+    color: var(--tw-text-muted);
+  }
+
+  /* Tabs zijn een mobiel instrument; desktop toont alle kolommen. */
+  .tw-versus__tabs {
+    display: none;
+  }
+
+  .tw-versus__tab {
+    flex: 0 0 auto;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-sand-50);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 600;
+    color: rgba(20, 20, 20, 0.45);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+
+  .tw-versus__tab.is-active {
+    background: var(--tw-almost-black);
+    color: #fff;
+  }
+
+  /* Eén blok: gap 4 laat de vier kolommen als één vergelijker lezen, en
+     subgrid laat elke rij over de kolommen heen exact uitlijnen — kop+prijs
+     op één lijn, elke specrij op één lijn, alle kaarten even hoog. Rijen:
+     kop, N cellen, CTA. Zonder subgrid-support valt het terug op losse
+     kolommen (de vorige staat), nooit stuk. */
+  .tw-versus__grid {
+    display: grid;
+    grid-template-columns: 1.2fr repeat(3, 1fr);
+    grid-template-rows: auto repeat(var(--tw-versus-rijen, 6), auto) auto;
+    column-gap: 4px;
+    row-gap: 0;
+  }
+
+  .tw-versus__col {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    padding: 24px;
+    border-radius: 16px;
+  }
+
+  /* De alternatieven dragen een grijs silhouet in dezelfde fotozone, zodat
+     geen enkele kolom leeg begint en alle koppen op één lijn uitkomen. */
+  .tw-versus__media--silhouet {
+    align-items: flex-end;
+    padding-block-end: 12px;
+  }
+
+  .tw-versus__silhouet {
+    width: auto;
+    height: 120px;
+    max-height: 120px;
+    color: #d9d3cb;
+    opacity: 0.8;
+  }
+
+  /* Contrast-inversie op de zandband: de eigen kolom is wít op zand — "een
+     kaart onderscheidt zich doordat hij sand op wit of wit op sand is, nooit
+     doordat hij zweeft". De alternatieven staan op het lichte zand. */
+  .tw-versus__col--tw {
+    background: #fff;
+  }
+
+  /* Wit-alpha in plaats van sand-50: op de zandband bleef sand-50 vrijwel
+     onzichtbaar; halfdoorzichtig wit leest als kaart maar blijft secundair
+     naast de volle witte winnaar. */
+  .tw-versus__col--alt {
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  .tw-versus__media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 180px;
+    margin-block-end: 16px;
+  }
+
+  /* Winkel-JPG's met witte achtergrond vrijstaand laten ogen op het zand. */
+  .tw-versus__image {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    mix-blend-mode: multiply;
+  }
+
+  .tw-versus__colhead {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-block-end: 8px;
+  }
+
+  .tw-versus__badge {
+    align-self: flex-start;
+    padding: 6px 12px;
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-bird-blue);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    font-weight: 500;
+    color: #fff;
+  }
+
+  .tw-versus__colname {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-lg);
+    line-height: var(--tw-body-lg-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  /* Cijfers in de headingfont — "data is het merk". */
+  .tw-versus__colprice {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-versus__colprice s {
+    font-size: var(--tw-body-sm);
+    font-weight: 400;
+    color: var(--tw-text-muted);
+  }
+
+  .tw-versus__colprice--muted {
+    font-weight: 500;
+    color: var(--tw-text-muted);
+  }
+
+  .tw-versus__cel {
+    padding-block: 12px;
+    border-block-start: 1px solid rgba(20, 20, 20, 0.08);
+  }
+
+  .tw-versus__cel-label {
+    display: block;
+    margin-block-end: 2px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    color: var(--tw-text-muted);
+  }
+
+  .tw-versus__cel-waarde {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    color: var(--tw-text-body);
+  }
+
+  .tw-versus__cel--plus .tw-versus__cel-waarde {
+    font-weight: 600;
+    color: var(--tw-almost-black);
+  }
+
+  .tw-versus__cel-teken {
+    flex: 0 0 auto;
+    font-weight: 700;
+  }
+
+  /* Vinkje in de brandkleur — er is maar één accent in dit systeem. */
+  .tw-versus__cel--plus .tw-versus__cel-teken {
+    color: var(--tw-bird-blue);
+  }
+
+  .tw-versus__cel--min .tw-versus__cel-teken,
+  .tw-versus__cel--min .tw-versus__cel-waarde {
+    color: var(--tw-text-muted);
+  }
+
+  /* min-height, geen vaste hoogte: op een smalle kaart wrapt het label naar
+     twee regels en liep de tekst uit de 56px-knop (gezien op 390). */
+  .tw-versus__cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 56px;
+    margin-block-start: 16px;
+    padding: 10px 16px;
+    border-radius: 16px;
+    background: var(--tw-almost-black);
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    transition: background 0.2s ease;
+  }
+
+  .tw-versus__cta:hover {
+    background: #000;
+  }
+
+  /* Juridische voetnoot: klein en gedempt, wel altijd zichtbaar. */
+  .tw-versus__disclaimer {
+    margin: 16px 0 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    line-height: var(--tw-body-xs-lh);
+    color: var(--tw-text-muted);
+  }
+
+  @media screen and (max-width: 999px) {
+    .tw-versus {
+      padding: 40px 0;
+    }
+
+    .tw-versus__intro {
+      margin-block-end: 24px;
+    }
+
+    /* Mobiel: onze kolom + één alternatief, wisselen via de tabs. */
+    .tw-versus__tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin-block-end: 16px;
+      scrollbar-width: none;
+    }
+
+    .tw-versus__tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* row-gap moet 0 blijven: de subgrid-rijen delen de uitlijning en elke
+       extra rij-ruimte trekt de scheidingslijnen van de twee kolommen uit
+       elkaar. De actieve alt-kolom MOET grid blijven (display: block gooit
+       hem uit de subgrid en dan verspringen alle rijen). */
+    .tw-versus__grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 4px;
+      row-gap: 0;
+    }
+
+    .tw-versus__col {
+      padding: 14px;
+    }
+
+    .tw-versus__col--alt {
+      display: none;
+    }
+
+    .tw-versus__col--alt.is-active {
+      display: grid;
+    }
+
+    /* Kleinere fotozones: het beeld blijft, de lucht gaat eruit. */
+    .tw-versus__media {
+      height: 110px;
+      margin-block-end: 10px;
+    }
+
+    .tw-versus__silhouet {
+      height: 80px;
+      max-height: 80px;
+    }
+
+    .tw-versus__colname {
+      font-size: var(--tw-body-md);
+      line-height: var(--tw-body-md-lh);
+    }
+
+    .tw-versus__colprice {
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+    }
+
+    .tw-versus__badge {
+      padding: 4px 10px;
+      font-size: 10px;
+      line-height: 14px;
+    }
+
+    .tw-versus__cel {
+      padding-block: 10px;
+    }
+
+    .tw-versus__cta {
+      min-height: 48px;
+      padding: 8px 12px;
+      font-size: var(--tw-body-sm);
+      line-height: var(--tw-body-sm-lh);
+    }
+
+    .tw-versus__disclaimer {
+      margin-block-start: 12px;
+    }
+  }
+{% endstylesheet %}
+
+{% schema %}
+{
+  "name": "Versus (why steam)",
+  "tag": "section",
+  "class": "shopify-section--tw-versus",
+  "settings": [
+    {
+      "type": "color_scheme",
+      "id": "color_scheme",
+      "label": "Kleurenschema",
+      "default": "tw-page"
+    },
+    {
+      "type": "paragraph",
+      "content": "De inhoud komt uit Content → Metaobjects → Versus settings. Zonder die gegevens verschijnt de sectie niet."
+    }
+  ],
+  "presets": [
+    { "name": "Versus (why steam)" }
+  ]
+}
+{% endschema %}

@@ -1,0 +1,95 @@
+{%- comment -%}Campagnepoort (snippets/tw-campagne.liquid): de Black Month-look en de winnende tests zijn alleen actief binnen de ingestelde periode.{%- endcomment -%}
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- assign tw_camp_tests = false -%}{%- if tw_camp contains 'tests' -%}{%- assign tw_camp_tests = true -%}{%- endif -%}
+{%- comment -%}
+  AB-test #2 — Cart drawer in plaats van cartpagina (hook: ab-2)
+
+  Control  = huidig gedrag: settings.cart_type = "page", add-to-cart stuurt
+             naar /cart en het cart-icoon linkt naar /cart.
+  Variant  = het theme in drawer-stand, zonder de theme-setting te wijzigen:
+             "In winkelwagen" opent de drawer (theme.js leest
+             window.themeVariables.settings.cartType pas bij add-to-cart) én het
+             cart-icoon in de header opent de drawer (aria-controls op de link
+             met data-ab2-cart-link in sections/header.liquid; besluit klant
+             9 sep: in de variant overal de drawer).
+
+  Wie de variant ziet, bepaalt Intelligems (experience 9707dbc5-478a-42b2-a332-681e4ed506ed,
+  igData.user.getTestGroup → isControl false). Staat de schakelaar
+  "AB 2" in Theme settings → A/B-tests uit (ab_2_start_hidden = false), dan
+  ziet iedereen de drawer (winnaar-uitrol / noodknop).
+
+  Verwijderplan: dit bestand, de render-regel in layout/theme.liquid, het
+  attribuut data-ab2-cart-link in sections/header.liquid en het blokje "AB 2"
+  in config/settings_schema.json (de drawer-styling in sections/cart-drawer.liquid
+  blijft bij een winnaar, gaat weg bij een verliezer). Winnaar: cart_type in de editor op
+  "drawer" en dezelfde bestanden opruimen.
+{%- endcomment -%}
+<script>
+  (function () {
+    var EXPERIENCE_ID = '9707dbc5-478a-42b2-a332-681e4ed506ed';
+    var VARIATION_ID = '78cef35b-6791-4c09-842b-035c00c52b48';
+    var enabled = false;
+
+    function enable() {
+      if (enabled) return;
+      enabled = true;
+      if (window.themeVariables && window.themeVariables.settings) {
+        window.themeVariables.settings.cartType = 'drawer';
+      }
+      document.documentElement.classList.add('ab-2');
+      // Ook het cart-icoon in de header opent de drawer (zoals Stretch in
+      // drawer-stand doet): de <cart-drawer>-dialog luistert gedelegeerd op
+      // [aria-controls="cart-drawer"], dus het attribuut mag runtime gezet worden.
+      var zetIcoon = function () {
+        var links = document.querySelectorAll('[data-ab2-cart-link]');
+        for (var i = 0; i < links.length; i++) {
+          links[i].setAttribute('aria-controls', 'cart-drawer');
+        }
+      };
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', zetIcoon, { once: true });
+      } else {
+        zetIcoon();
+      }
+    }
+
+    {%- liquid
+      assign tw_drawer_iedereen = false
+      if settings.ab_2_start_hidden == false
+        assign tw_drawer_iedereen = true
+      endif
+      # Black Month-winnaar #11 (okt 2026): de offer-variant zette het theme in
+      # drawer-stand; zolang die winnaar aan staat krijgt iedereen de drawer.
+      if tw_camp_tests and settings.tw_bm_t11
+        assign tw_drawer_iedereen = true
+      endif
+    -%}
+    {%- if tw_drawer_iedereen %}
+    // Schakelaar uit (of Black Month-winnaar #11 aan): drawer voor iedereen.
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', enable, { once: true });
+    } else {
+      enable();
+    }
+    {%- else %}
+    function check() {
+      try {
+        var user = window.igData && window.igData.user;
+        if (!user || typeof user.getTestGroup !== 'function') return;
+        var group = user.getTestGroup(EXPERIENCE_ID);
+        if (!group) return;
+        if (group.id === VARIATION_ID || group.isControl === false) {
+          if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', enable, { once: true });
+          } else {
+            enable();
+          }
+        }
+      } catch (e) {}
+    }
+    window.addEventListener('ig:ready', check, { once: true });
+    check();
+    {%- endif %}
+  })();
+</script>

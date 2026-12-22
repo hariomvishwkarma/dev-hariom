@@ -1,0 +1,184 @@
+{{ 'rr-product-redesign.css' | asset_url | stylesheet_tag }}
+<script src="{{ 'video-play.js' | asset_url }}" defer="defer"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick-theme.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" defer="defer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/slick-carousel/1.8.1/slick.min.js" defer="defer"></script>
+{%- liquid
+  assign src = section.settings.source_metafield | split: '.'
+  assign cards = ''
+  if src.size == 2
+    assign cards = product.metafields[src[0]][src[1]].value
+  endif
+
+  assign csrc = section.settings.collection_metafield | split: '.'
+  if cards == blank and csrc.size == 2
+    for col in product.collections
+      assign col_cards = col.metafields[csrc[0]][csrc[1]].value
+      if col_cards != blank
+        assign cards = col_cards
+        break
+      endif
+    endfor
+  endif
+
+  assign layout = section.settings.layout
+  assign layout_override = ''
+  assign lay = section.settings.layout_metafield | split: '.'
+  if lay.size == 2
+    assign layout_override = product.metafields[lay[0]][lay[1]].value | default: product.metafields[lay[0]][lay[1]]
+  endif
+
+  assign clay = section.settings.layout_collection_metafield | split: '.'
+  if layout_override == blank and clay.size == 2
+    for col in product.collections
+      assign col_layout = col.metafields[clay[0]][clay[1]].value | default: col.metafields[clay[0]][clay[1]]
+      if col_layout != blank
+        assign layout_override = col_layout
+        break
+      endif
+    endfor
+  endif
+
+  if layout_override != blank
+    assign layout = layout_override
+  endif
+
+  assign k_title = section.settings.field_title
+  assign k_text = section.settings.field_text
+  assign k_image = section.settings.field_image
+
+  assign heading = section.settings.heading
+  assign heading_mf = section.settings.heading_metafield | split: '.'
+  if heading_mf.size == 2
+    assign heading_override = product.metafields[heading_mf[0]][heading_mf[1]].value | default: product.metafields[heading_mf[0]][heading_mf[1]]
+    if heading_override != blank
+      assign heading = heading_override
+    endif
+  endif
+-%}
+{%- capture preset_cards -%}
+  {%- if cards == blank and section.settings.use_presets -%}{% render 'rr-feature-presets', product: product %}{%- endif -%}
+{%- endcapture -%}
+{%- assign preset_cards = preset_cards | strip -%}
+<section class="rr-section rr-values rr-values--{{ layout }}" style="--rr-bg:{{ section.settings.bg }};--rr-text:{{ section.settings.text_color }};--rr-accent:{{ section.settings.accent }};--rr-border:{{ section.settings.border }};--rr-pt:{{ section.settings.padding_top }}px;--rr-pb:{{ section.settings.padding_bottom }}px;">
+  <div class="rr-section__inner">
+    {% if heading != blank or section.settings.text != blank %}
+      <header class="rr-section__header">
+        {% if heading != blank %}<h2 class="rr-section__title">{{ heading }}</h2>{% endif %}
+        {% if section.settings.text != blank %}<div class="rr-section__copy rte">{{ section.settings.text }}</div>{% endif %}
+      </header>
+    {% endif %}
+    <div class="rr-values__carousel-wrap">
+    <div class="rr-values__grid">
+      {% if cards != blank %}
+        {% for card in cards %}
+          {%- liquid
+            assign card_title = card[k_title].value | default: card[k_title]
+            assign card_media = card[k_image].value | default: card[k_image]
+            assign card_video_url = ''
+            if card_media.sources
+              capture card_video_url
+                render 'rr-best-mp4', video: card_media
+              endcapture
+            endif
+          -%}
+          <article class="rr-value">
+            {% if card_video_url != blank %}
+              <div class="rr-value__icon rr-value__icon--video-wrap">
+                <video class="rr-value__icon-video" autoplay muted loop playsinline preload="metadata">
+                  <source src="{{ card_video_url }}" type="video/mp4">
+                </video>
+                <video-popup>
+                  <a href="{{ card_video_url }}" class="rr-hero-video-play" aria-label="Play video" data-video-play="{% render 'photoswipe-video-html', item_link: card_video_url, unique: section.id, append: forloop.index %}">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                  </a>
+                </video-popup>
+              </div>
+            {% elsif card_media != blank %}
+              {{ card_media | image_url: width: 760 | image_tag: loading: 'lazy', widths: '280, 380, 560, 760', sizes: '(max-width: 767px) 280px, 380px', class: 'rr-value__icon', alt: card_title }}
+            {% endif %}
+            {% if card_title != blank %}<h3>{{ card_title }}</h3>{% endif %}
+            <div class="rte">{{ card[k_text] | metafield_tag }}</div>
+          </article>
+        {% endfor %}
+      {% elsif preset_cards != blank %}
+        {{ preset_cards }}
+      {% else %}
+        {% for block in section.blocks %}
+          <article class="rr-value" {{ block.shopify_attributes }}>
+            {% if block.settings.image != blank %}{{ block.settings.image | image_url: width: 760 | image_tag: loading: 'lazy', widths: '280, 380, 560, 760', sizes: '(max-width: 767px) 280px, 380px', class: 'rr-value__icon', alt: block.settings.image.alt }}{% endif %}
+            <h3>{{ block.settings.heading }}</h3>
+            <div class="rte">{{ block.settings.text }}</div>
+            {% if block.settings.link != blank %}<p><a href="{{ block.settings.link }}">Learn more</a></p>{% endif %}
+          </article>
+        {% endfor %}
+      {% endif %}
+    </div>
+    {% if layout == 'carousel' %}
+      <button type="button" class="rr-values__arrow rr-values__arrow--prev" aria-label="Previous">
+        <svg viewBox="0 0 192 192" width="20" height="20"><path d="M30 96H162" stroke="#0b0b0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M84 42L30 96L84 150" stroke="#0b0b0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+      <button type="button" class="rr-values__arrow rr-values__arrow--next" aria-label="Next">
+        <svg viewBox="0 0 192 192" width="20" height="20"><path d="M30 96H162" stroke="#0b0b0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M108 42L162 96L108 150" stroke="#0b0b0b" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+    {% endif %}
+    </div>
+  </div>
+</section>
+{% schema %}
+{
+  "name":"RR Brand values",
+  "settings":[
+    {"type":"text","id":"heading","label":"Heading","default":"Why Choose Rogue Royalty?"},
+    {"type":"richtext","id":"text","label":"Supporting line","default":"<p>Built stronger. Made to last. Trusted by thousands.</p>"},
+    {"type":"select","id":"layout","label":"Card layout","default":"carousel","options":[
+      {"value":"carousel","label":"Carousel — 4 across, scrolls"},
+      {"value":"grid-2","label":"Grid — 2 across, large images"},
+      {"value":"rows","label":"Rows — image beside text"}
+    ]},
+    {"type":"header","content":"Content source"},
+    {"type":"paragraph","content":"Cards are looked up in order: the product metafield, then the same metafield on the first of the product's collections that has it filled, then the blocks you add here."},
+    {"type":"text","id":"source_metafield","label":"Product metafield (namespace.key)","default":"product.ingredients"},
+    {"type":"text","id":"collection_metafield","label":"Collection metafield (namespace.key)","default":"custom.feature_cards","info":"Fills a whole product line at once. Leave empty to skip this step."},
+    {"type":"checkbox","id":"use_presets","label":"Fall back to the built-in line presets","default":true,"info":"Keeps every product line showing the copy it has today, matched on the product's template suffix, until its metafields are filled. Turn off once the catalogue is migrated."},
+    {"type":"text","id":"field_title","label":"Entry field: heading","default":"ingredient_name"},
+    {"type":"text","id":"field_text","label":"Entry field: description","default":"ingredient_description"},
+    {"type":"text","id":"field_image","label":"Entry field: image","default":"ingredient_image"},
+    {"type":"header","content":"Per-product overrides"},
+    {"type":"text","id":"layout_metafield","label":"Layout override metafield","default":"custom.feature_layout","info":"Product metafield holding carousel, grid-2 or rows. Overrides the layout above."},
+    {"type":"text","id":"layout_collection_metafield","label":"Layout override metafield (collection)","default":"custom.feature_layout","info":"Same values, set on a collection instead. Used only when the product's own layout metafield is empty. Leave empty to skip this step."},
+    {"type":"text","id":"heading_metafield","label":"Heading override metafield","default":"custom.feature_heading"},
+    {"type":"header","content":"Appearance"},
+    {"type":"color","id":"bg","label":"Background","default":"#0b0b0b"},
+    {"type":"color","id":"text_color","label":"Text","default":"#ffffff"},
+    {"type":"color","id":"accent","label":"Accent","default":"#b89a5e"},
+    {"type":"color","id":"border","label":"Card border","default":"#65583e"},
+    {"type":"range","id":"padding_top","label":"Padding top","min":0,"max":100,"step":4,"unit":"px","default":56},
+    {"type":"range","id":"padding_bottom","label":"Padding bottom","min":0,"max":100,"step":4,"unit":"px","default":56}
+  ],
+  "blocks":[
+    {"type":"value","name":"Value card","settings":[
+      {"type":"image_picker","id":"image","label":"Icon or image"},
+      {"type":"text","id":"heading","label":"Heading","default":"Built to last"},
+      {"type":"richtext","id":"text","label":"Description","default":"<p>Add an approved product value here.</p>"},
+      {"type":"url","id":"link","label":"Optional link"}
+    ]}
+  ],
+  "max_blocks":8,
+  "presets":[{"name":"RR Brand values","blocks":[{"type":"value"},{"type":"value"},{"type":"value"},{"type":"value"}]}],
+  "disabled_on":{"groups":["header","footer"]}
+}
+{% endschema %}
+{% comment %}
+
+This file has been rewritten to preserve the original behavior.
+
+---
+Changes:
+- from: "{% render 'photoswipe-video-html', item_link: card_video_url, unique: section.id
+    | append: '-value-' | append: forloop.index %}"
+  to: "{% render 'photoswipe-video-html', item_link: card_video_url, unique: section.id,
+    append: forloop.index %}"
+  position: 4297..4403
+{% endcomment %}

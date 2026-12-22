@@ -1,0 +1,270 @@
+{%- comment -%}
+  Black Month-winnaar #59 (okt 2026): "Kies je model" als drie rijen (TS1,
+  TS2, TS3) direct boven de koopknop op de PDP's en landers van die modellen.
+  Het bekeken model is wit met een Tech Blue-rand en een donkerblauw vlak
+  eronder (accessoires + "Zie alles wat in de doos zit"); de andere rijen
+  linken naar dat model (op een lander met dezelfde ?view=). Onder de rijen
+  de link "Vergelijk de TS1, TS2 en TS3" die een tabel opent.
+
+  Twee dialogen (native <dialog>, geopend door assets/tw-bm-tests.js):
+  - doos: de doosinhoud met prijzen per stuk, de totale waarde en een knop
+    die het productformulier verstuurt. Beelden komen uit het productveld
+    custom.product_content_blocks (het paneel "Wat zit er in de doos?"),
+    gezocht op naam; zonder treffer blijft de tegel zonder beeld.
+  - vergelijk: de velden uit het metaobject compare_settings, zonder
+    Waterinhoud en met de rij "Nat & Droogfunctie" op die plek (zo stond het
+    in de winnende variant), accessoires uit custom.aantal_accessoires.
+
+  Namen, labels, accessoirewaarde en de accessoirelijsten staan hier vast,
+  gelijk aan de Intelligems-variant (f40f62d1); de prijzen komen live uit de
+  producten. Op de TS Compact en op accessoires rendert dit niets.
+
+  @param {object} product - Het huidige product.
+{%- endcomment -%}
+{%- liquid
+  assign bmk_ladder = 'ts1-stoomreiniger-met-21-accessoires,ts2-performance-stoomreiniger,ts3-edge-stoomreiniger' | split: ','
+  assign bmk_qs = ''
+  if template.suffix contains 'lander'
+    assign bmk_qs = '?view=' | append: template.suffix
+  endif
+  assign bmk_cs = shop.metaobjects.compare_settings['default']
+  # "Meest gekozen" stond in de winnende variant vast op de TS3 Edge (niet op
+  # compare_settings.featured_product, dat is de TS2).
+  assign bmk_pill_handle = 'ts3-edge-stoomreiniger'
+  assign bmk_acc_waarde = 154.30
+-%}
+{%- if bmk_ladder contains product.handle -%}
+  {%- liquid
+    assign bmk_valuta = ''
+    if cart.currency.iso_code == 'EUR'
+      assign bmk_valuta = '€ '
+    endif
+  -%}
+  <div class="tw-bmk" data-tw-bmk>
+    <p class="tw-bmk__kop">Kies je model</p>
+    <div class="tw-bmk__rijen">
+      {%- for bmk_handle in bmk_ladder -%}
+        {%- liquid
+          assign m = all_products[bmk_handle]
+          if m == blank
+            continue
+          endif
+          assign v = m.selected_or_first_available_variant
+          assign is_dit = false
+          if m.handle == product.handle
+            assign is_dit = true
+          endif
+          case bmk_handle
+            when 'ts1-stoomreiniger-met-21-accessoires'
+              assign bmk_naam = 'TS1'
+              assign bmk_label = 'Basismodel'
+              assign bmk_acc = 21
+              assign bmk_img = 'translate(-0.5%,-4.7%) scale(1.09)'
+            when 'ts2-performance-stoomreiniger'
+              assign bmk_naam = 'TS2 Performance'
+              assign bmk_label = 'Allrounder'
+              assign bmk_acc = 26
+              assign bmk_img = 'translate(-0.4%,-0.7%) scale(0.89)'
+            else
+              assign bmk_naam = 'TS3 Edge'
+              assign bmk_label = 'Krachtigste model'
+              assign bmk_acc = 24
+              assign bmk_img = 'translate(-0.7%,-1.2%) scale(1.02)'
+          endcase
+          assign bmk_nu = v.price | money
+          unless bmk_nu contains '€' or cart.currency.iso_code != 'EUR'
+            assign bmk_nu = '€ ' | append: bmk_nu
+          endunless
+          assign bmk_was = ''
+          if v.compare_at_price > v.price
+            assign bmk_was = v.compare_at_price | money
+            unless bmk_was contains '€' or cart.currency.iso_code != 'EUR'
+              assign bmk_was = '€ ' | append: bmk_was
+            endunless
+          endif
+        -%}
+        <a class="tw-bmk__rij{% if is_dit %} tw-bmk__rij--on{% endif %}" href="{{ m.url }}{{ bmk_qs }}" data-tw-bmk-model="{{ m.handle }}"{% if is_dit %} aria-current="true"{% endif %}>
+          <span class="tw-bmk__rijkop">
+            <span class="tw-bmk__th">
+              {%- if m.featured_image != blank -%}
+                <img src="{{ m.featured_image | image_url: width: 160 }}" alt="" width="56" height="56" loading="lazy" style="transform:{{ bmk_img }}">
+              {%- endif -%}
+            </span>
+            <span class="tw-bmk__txt">
+              <span class="tw-bmk__naam">{{ bmk_naam }}{% if m.handle == bmk_pill_handle %}<span class="tw-bmk__tag">Meest gekozen</span>{% endif %}</span>
+              <span class="tw-bmk__sub">{{ bmk_label }}</span>
+            </span>
+            <span class="tw-bmk__pr">
+              <span class="tw-bmk__nu">{{ bmk_nu }}</span>
+              {%- if bmk_was != blank -%}<span class="tw-bmk__was">{{ bmk_was }}</span>{%- endif -%}
+            </span>
+          </span>
+          {%- if is_dit -%}
+            <span class="tw-bmk__meer">
+              <span>{{ bmk_acc }} accessoires t.w.v. {{ bmk_valuta }}154,30</span>
+              <button type="button" class="tw-bmk__acclink" data-tw-bmk-open="doos">Zie alles wat in de doos zit</button>
+            </span>
+          {%- endif -%}
+        </a>
+      {%- endfor -%}
+    </div>
+    <button type="button" class="tw-bmk__vergelijk" data-tw-bmk-open="vergelijk">Vergelijk de TS1, TS2 en TS3</button>
+  </div>
+
+  {%- comment -%} Doos-dialoog van het bekeken model {%- endcomment -%}
+  {%- liquid
+    case product.handle
+      when 'ts1-stoomreiniger-met-21-accessoires'
+        assign bmk_doos_acc = 21
+        assign bmk_doos = 'Borstelset (nylon + staal)|10|24.90|borstelset;Voegenborstel|1|9.95|voegen;Dweilmondstuk & tapijtreiniger|1|14.95|dweilmondstuk;Dweildoeken|2|14.95|dweildoek;Driehoeksborstel|1|9.95|driehoek;Meubelaccessoire|1|14.95|meubel;Precisie sproeier|1|9.95|precisie;Schuurspons|1|9.95|schuurspons;Droogdoek|1|9.95|droogdoek;Raamtrekker|1|9.95|raamtrekker;Verlengpalen|3|9.95|verlengpa;Maatbeker + trechter|1|9.95|maatbeker;Oordopjes|1|4.95|oordop' | split: ';'
+      when 'ts2-performance-stoomreiniger'
+        assign bmk_doos_acc = 26
+        assign bmk_doos = 'Borstelset (nylon + staal)|10|24.90|borstelset;Voegenborstel|1|9.95|voegen;Dweilmondstuk & tapijtreiniger|1|14.95|dweilmondstuk;Dweildoeken|2|14.95|dweildoek;Driehoeksborstel|1|9.95|driehoek;Meubelaccessoire|1|14.95|meubel;Precisie sproeier|1|9.95|precisie;Schuurspons|1|9.95|schuurspons;Droogdoek|1|9.95|droogdoek;Raamtrekker|1|9.95|raamtrekker;Verlengpalen|3|9.95|verlengpa;Maatbeker|1|9.95|maatbeker;Oordopjes|1|4.95|oordop' | split: ';'
+      else
+        assign bmk_doos_acc = 24
+        assign bmk_doos = 'Borstelset (nylon + staal)|10|24.90|borstelset;Dweilmondstuk|1|14.95|dweilmondstuk;Dweildoeken|2|14.95|dweildoek;Driehoeksborstel|1|9.95|driehoek;Meubelaccessoire|1|14.95|meubel;Precisie sproeier|1|9.95|precisie;Droogdoek|1|9.95|droogdoek;Raamtrekker|1|9.95|raamtrekker;Verlengpalen|3|9.95|verlengpa;Maatbeker|1|9.95|maatbeker;Hittebestendige handschoen|1|19.90|handschoen;Oordopjes|1|4.95|oordop' | split: ';'
+    endcase
+    assign bmk_pv = product.selected_or_first_available_variant
+    assign bmk_prijs = bmk_pv.price | divided_by: 100.0
+    assign bmk_totaal = bmk_prijs | plus: bmk_acc_waarde
+    assign bmk_prijs_txt = bmk_pv.price | money
+    unless bmk_prijs_txt contains '€' or cart.currency.iso_code != 'EUR'
+      assign bmk_prijs_txt = '€ ' | append: bmk_prijs_txt
+    endunless
+    assign bmk_totaal_cents = bmk_totaal | times: 100 | round
+    assign bmk_totaal_txt = bmk_totaal_cents | money
+    unless bmk_totaal_txt contains '€' or cart.currency.iso_code != 'EUR'
+      assign bmk_totaal_txt = '€ ' | append: bmk_totaal_txt
+    endunless
+    assign bmk_blokken = product.metafields.custom.product_content_blocks.value
+  -%}
+  <dialog class="tw-bmk__dlg tw-bmk__dlg--doos" data-tw-bmk-dlg="doos" aria-labelledby="tw-bmk-dooskop">
+    <div class="tw-bmk__dlghead">
+      <h2 class="tw-bmk__dlgkop" id="tw-bmk-dooskop">Dit zit er allemaal in de doos</h2>
+      <button type="button" class="tw-bmk__dlgclose" data-tw-bmk-close aria-label="Sluiten">&times;</button>
+    </div>
+    <div class="tw-bmk__accsec">
+      <div class="tw-bmk__acckop"><strong>In de doos</strong><span>{{ bmk_doos_acc }} accessoires · t.w.v. {{ bmk_valuta }}154,30</span></div>
+      <div class="tw-bmk__accgrid">
+        {%- for bmk_regel in bmk_doos -%}
+          {%- liquid
+            assign d = bmk_regel | split: '|'
+            assign bmk_n = d[1] | plus: 0
+            assign bmk_cents = d[2] | times: 100 | round
+            assign bmk_stuk = bmk_cents | money
+            unless bmk_stuk contains '€' or cart.currency.iso_code != 'EUR'
+              assign bmk_stuk = '€ ' | append: bmk_stuk
+            endunless
+            assign bmk_zoek = d[3] | downcase
+            assign bmk_beeld = blank
+            for bmk_blok in bmk_blokken
+              assign bmk_blok_naam = bmk_blok.heading_text | downcase
+              if bmk_blok_naam contains bmk_zoek and bmk_blok.image != blank
+                assign bmk_beeld = bmk_blok.image
+                break
+              endif
+            endfor
+          -%}
+          <div class="tw-bmk__acctile">
+            <span class="tw-bmk__accimg{% if bmk_beeld == blank %} tw-bmk__accimg--leeg{% endif %}">
+              {%- if bmk_n > 1 -%}<i>{{ bmk_n }}x</i>{%- endif -%}
+              {%- if bmk_beeld != blank -%}<img src="{{ bmk_beeld | image_url: width: 300 }}" alt="" loading="lazy" width="120" height="120">{%- endif -%}
+            </span>
+            <strong>{{ d[0] }}</strong>
+            <span class="tw-bmk__accprijs">{{ bmk_stuk }}</span>
+          </div>
+        {%- endfor -%}
+      </div>
+    </div>
+    <div class="tw-bmk__acctotaal"><span>Totale waarde <small>apparaat + accessoires</small></span><strong>{{ bmk_totaal_txt }}</strong></div>
+    <div class="tw-bmk__accbetaal"><span>Jij betaalt</span><strong>{{ bmk_prijs_txt }}</strong></div>
+    <button type="button" class="tw-bmk__cta tw-bmk__accatc" data-tw-bmk-atc>In winkelwagen · {{ bmk_prijs_txt }}</button>
+  </dialog>
+
+  {%- comment -%} Vergelijk-dialoog {%- endcomment -%}
+  <dialog class="tw-bmk__dlg tw-bmk__dlg--vergelijk" data-tw-bmk-dlg="vergelijk" aria-labelledby="tw-bmk-vkop">
+    <div class="tw-bmk__dlghead">
+      <h2 class="tw-bmk__dlgkop" id="tw-bmk-vkop">Vergelijk de modellen</h2>
+      <button type="button" class="tw-bmk__dlgclose" data-tw-bmk-close aria-label="Sluiten">&times;</button>
+    </div>
+    <table class="tw-bmk__vtabel">
+      <thead>
+        <tr>
+          <th></th>
+          {%- for bmk_handle in bmk_ladder -%}
+            {%- liquid
+              assign m = all_products[bmk_handle]
+              assign v = m.selected_or_first_available_variant
+              case bmk_handle
+                when 'ts1-stoomreiniger-met-21-accessoires'
+                  assign bmk_naam = 'TS1'
+                when 'ts2-performance-stoomreiniger'
+                  assign bmk_naam = 'TS2 Performance'
+                else
+                  assign bmk_naam = 'TS3 Edge'
+              endcase
+              assign bmk_nu = v.price | money
+              unless bmk_nu contains '€' or cart.currency.iso_code != 'EUR'
+                assign bmk_nu = '€ ' | append: bmk_nu
+              endunless
+            -%}
+            <th class="{% if m.handle == product.handle %}is-huidig{% endif %}{% if m.handle == bmk_pill_handle %} is-top{% endif %}">
+              {%- if m.featured_image != blank -%}<img src="{{ m.featured_image | image_url: width: 160 }}" alt="" width="64" height="64" loading="lazy">{%- endif -%}
+              {{ bmk_naam }}<small>{{ bmk_nu }}</small>
+            </th>
+          {%- endfor -%}
+        </tr>
+      </thead>
+      <tbody>
+        {%- for veld in bmk_cs.fields.value -%}
+          {%- liquid
+            assign sleutel = veld.key.value
+            if sleutel == 'klus'
+              continue
+            endif
+          -%}
+          {%- if sleutel == 'waterinhoud' -%}
+            <tr><td>Nat &amp; Droogfunctie</td>
+              {%- for bmk_handle in bmk_ladder -%}
+                <td class="{% if bmk_handle == product.handle %}is-huidig{% endif %}">{% if bmk_handle == 'ts3-edge-stoomreiniger' %}Ja{% else %}Nee{% endif %}</td>
+              {%- endfor -%}
+            </tr>
+          {%- else -%}
+            <tr><td>{{ veld.label.value }}</td>
+              {%- for bmk_handle in bmk_ladder -%}
+                {%- liquid
+                  assign m = all_products[bmk_handle]
+                  assign celwaarde = m.metafields.compare[sleutel].value
+                  if sleutel == 'accessoires' and m.metafields.custom.aantal_accessoires.value != blank
+                    assign tw_acc_eenheid = celwaarde | split: ' '
+                    assign celwaarde = m.metafields.custom.aantal_accessoires.value | strip
+                    if tw_acc_eenheid.size > 1
+                      assign celwaarde = celwaarde | append: ' ' | append: tw_acc_eenheid[1]
+                    endif
+                  endif
+                  # De variant toonde voor de TS3 "24 stuks" (het veld zegt 26).
+                  if sleutel == 'accessoires' and m.handle == 'ts3-edge-stoomreiniger'
+                    assign celwaarde = '24 stuks'
+                  endif
+                -%}
+                <td class="{% if m.handle == product.handle %}is-huidig{% endif %}">{{ celwaarde | default: '–' }}{% if celwaarde != blank and veld.unit.value != blank %} {{ veld.unit.value }}{% endif %}</td>
+              {%- endfor -%}
+            </tr>
+          {%- endif -%}
+        {%- endfor -%}
+        <tr><td></td>
+          {%- for bmk_handle in bmk_ladder -%}
+            {%- assign m = all_products[bmk_handle] -%}
+            <td class="{% if m.handle == product.handle %}is-huidig{% endif %}">
+              {%- if m.handle == product.handle -%}
+                <span class="tw-bmk__vknop tw-bmk__vknop--huidig">Je bekijkt dit model</span>
+              {%- else -%}
+                <a class="tw-bmk__vknop" href="{{ m.url }}{{ bmk_qs }}">Bekijk de {{ m.handle | split: '-' | first | upcase }}</a>
+              {%- endif -%}
+            </td>
+          {%- endfor -%}
+        </tr>
+      </tbody>
+    </table>
+  </dialog>
+{%- endif -%}

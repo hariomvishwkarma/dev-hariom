@@ -1,0 +1,140 @@
+{% doc %}
+  Trustpilot-beoordeling zoals getekend in het ontwerp: label, sterren en logo.
+
+  @param {string} [label] - Tekst links van de sterren. Default "Uitstekend".
+  @param {number} [rating] - Score van 0 t/m 5, halve sterren toegestaan. Default 4.5.
+  @param {string} [class] - Extra class op de wrapper.
+  @param {boolean} [live] - standaard volgen de groene sterren live de Trustpilot-
+    bedrijfsscore (assets/tw-trustpilot-live.js, ook in de navbar en de hero);
+    `live: false` houdt de meegegeven rating vast.
+  @param {string} [star_style] - 'loox' rendert gele sterren met fractionele
+    vulling (zelfde stervorm en geel als de collectiekaarten); leeg = de
+    standaard groene Trustpilot-sterrenblokjes.
+
+  @example
+  {% render 'tw-trustpilot', label: 'Uitstekend', rating: 4.5 %}
+{% enddoc %}
+
+{%- liquid
+  assign tp_default = 'header.general.trustpilot' | t
+  assign tp_label = label | default: tp_default
+  assign tp_rating = rating | default: 4.5
+  assign tp_full = tp_rating | floor
+  assign tp_rest = tp_rating | minus: tp_full
+  assign tp_half_index = tp_full | plus: 1
+  assign tp_has_half = false
+  if tp_rest >= 0.25
+    assign tp_has_half = true
+  endif
+-%}
+
+<div class="tw-trustpilot {{ class }}">
+  {%- if tp_label != blank -%}
+    <span class="tw-trustpilot__label"{% unless live == false or star_style == 'loox' %} data-tw-live-label{% endunless %}>{{ tp_label }}</span>
+  {%- endif -%}
+
+  {%- if star_style == 'loox' -%}
+    {%- comment -%}
+      Gele sterren zoals de reviewwidget en de collectiekaarten ze tonen:
+      dezelfde stervorm als op de kaarten, per ster fractioneel gevuld via
+      een hard gestopt verloop onder een mask. De mask-URL staat als inline
+      variabele omdat het stylesheet-blok geen Liquid evalueert.
+    {%- endcomment -%}
+    <span class="tw-trustpilot__stars tw-trustpilot__stars--loox" role="img" aria-label="{{ 'techweise.stars_of_five' | t: rating: tp_rating }}" style="--tw-ster-mask: url('{{ 'tw-collection-row-star.svg' | asset_url }}')">
+      {%- for i in (1..5) -%}
+        {%- assign ster_vul = tp_rating | minus: forloop.index0 | at_least: 0 | at_most: 1 | times: 100 | round -%}
+        <span class="tw-trustpilot__star tw-trustpilot__star--loox" style="--tw-ster-vul: {{ ster_vul }}%"></span>
+      {%- endfor -%}
+    </span>
+  {%- else -%}
+  <span class="tw-trustpilot__stars" role="img" aria-label="{{ 'techweise.stars_of_five' | t: rating: tp_rating }}" data-tw-star-prefix="tw-trustpilot__star"{% unless live == false %} data-tw-live-rating{% endunless %}>
+    {%- for i in (1..5) -%}
+      {%- if i <= tp_full -%}
+        <img class="tw-trustpilot__star" src="{{ 'tw-star-full.svg' | asset_url }}" alt="" width="20" height="20" loading="lazy">
+      {%- elsif tp_has_half and i == tp_half_index -%}
+        <span class="tw-trustpilot__star tw-trustpilot__star--half">
+          <img src="{{ 'tw-star-half-bg.svg' | asset_url }}" alt="" width="20" height="20" loading="lazy">
+          <img class="tw-trustpilot__star-fg" src="{{ 'tw-star-half-fg.svg' | asset_url }}" alt="" width="14" height="13" loading="lazy">
+        </span>
+      {%- else -%}
+        <img class="tw-trustpilot__star tw-trustpilot__star--empty" src="{{ 'tw-star-empty.svg' | asset_url }}" alt="" width="20" height="20" loading="lazy">
+      {%- endif -%}
+    {%- endfor -%}
+  </span>
+  {%- endif -%}
+
+  {%- comment -%}
+    Het standaardlogo draagt een bijna-wit woordmerk (navbar); op een lichte
+    achtergrond geeft de aanroep `logo_asset: 'tw-trustpilot-logo-dark.svg'`
+    de zwarte variant mee.
+  {%- endcomment -%}
+  {%- unless hide_logo -%}
+    <img class="tw-trustpilot__logo" src="{{ logo_asset | default: 'tw-trustpilot-logo.svg' | asset_url }}" alt="Trustpilot" width="77" height="15" loading="lazy">
+  {%- endunless -%}
+</div>
+
+{% stylesheet %}
+  .tw-trustpilot {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .tw-trustpilot__label {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-xs);
+    font-weight: 500;
+    line-height: normal;
+    color: var(--tw-text-inverse);
+    white-space: nowrap;
+  }
+
+  .tw-trustpilot__stars {
+    display: flex;
+    align-items: center;
+    gap: 1.5px;
+  }
+
+  .tw-trustpilot__star {
+    display: block;
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+  }
+
+  /* Gele beoordelingssterren: de stervorm als mask over een verloop dat op
+     het vulpercentage hard van geel naar grijs omslaat. Het geel is het
+     geel van de sterren op de collectiekaarten. */
+  .tw-trustpilot__star--loox {
+    -webkit-mask: var(--tw-ster-mask) center / contain no-repeat;
+    mask: var(--tw-ster-mask) center / contain no-repeat;
+    background: linear-gradient(to right, #ffb300 var(--tw-ster-vul, 100%), #d9d9d9 var(--tw-ster-vul, 100%));
+  }
+
+  .tw-trustpilot__star--half {
+    position: relative;
+    display: block;
+  }
+
+  .tw-trustpilot__star--half img {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+
+  .tw-trustpilot__star-fg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 14.05px !important;
+    height: 13.3px !important;
+    transform: translate(-50%, -50%);
+  }
+
+  .tw-trustpilot__logo {
+    display: block;
+    width: 77px;
+    height: 14.555px;
+    flex: 0 0 auto;
+  }
+{% endstylesheet %}

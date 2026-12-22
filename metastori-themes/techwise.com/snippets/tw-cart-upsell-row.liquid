@@ -1,0 +1,170 @@
+{%- comment -%}
+  De productenrij van de winkelwagenpagina ("Vaak samen gekocht" bij een
+  gevulde cart, de twee rijen van de lege staat). Verwacht `section` (voor
+  settings en CSS-scope) en `titel`. Optioneel:
+  - `producten`: expliciete productenlijst (product_list-setting); wint van
+    elke collectie en wordt zonder aanvulling gerenderd, in de volgorde van
+    de lijst.
+  - `collectie`: eigen collectie als bron in plaats van
+    `section.settings.upsell_collection`, zonder aanvulcollectie.
+  - `eigen_bron`: true = alleen de meegegeven bron gebruiken; is die leeg,
+    dan rendert de rij niets (geen terugval op de sectie-settings).
+  - `toon_beschrijving`: false verbergt de korte omschrijving op de kaart
+    (standaard aan: dezelfde kaart op elke rij, klant 04-09-2026).
+  - `extra_class`: modifier-class op de wrapper (stuurt de opmaakvariant
+    van de lege staat).
+  - `rij_id`: achtervoegsel voor het element-id, verplicht zodra er meer
+    dan één rij op de pagina staat (anders twee keer hetzelfde id).
+  Bij een lege cart filtert de cart-check vanzelf niets weg.
+{%- endcomment -%}
+            {%- liquid
+              assign tw_bron_collectie = blank
+              if collectie != blank
+                assign tw_bron_collectie = collectie
+              elsif eigen_bron != true
+                assign tw_bron_collectie = section.settings.upsell_collection
+              endif
+
+              assign tw_toon_beschrijving = true
+              if toon_beschrijving == false
+                assign tw_toon_beschrijving = false
+              endif
+
+              assign tw_heeft_bron = false
+              if producten != blank or tw_bron_collectie != blank
+                assign tw_heeft_bron = true
+              endif
+
+              comment
+                Klantbesluit 01-09-2026: wie een bundel in de
+                winkelwagen heeft is al volledig aangevuld en krijgt geen
+                aanraders meer; alleen bij losse producten blijft de rij
+                staan. Bundelregels dragen de Kaching-property. De lege
+                staat heeft nooit bundelregels en houdt dus zijn rij.
+
+                Een bundel is per definitie meer dan één regel, dus tellen we
+                ze: pas vanaf twee regels met die property is het een bundel.
+                Wie de bundel koos en daarna de rest uit de winkelwagen haalt,
+                houdt één regel met de property over en is functioneel een
+                losse koper; die hoort de rij dus gewoon te zien.
+              endcomment
+              assign tw_bundelregels = 0
+              for tw_cart_item in cart.items
+                if tw_cart_item.properties['__kaching_bundles'] != blank
+                  assign tw_bundelregels = tw_bundelregels | plus: 1
+                endif
+              endfor
+              assign tw_bundel_in_cart = false
+              if tw_bundelregels > 1
+                assign tw_bundel_in_cart = true
+              endif
+            -%}
+            {%- if section.settings.techweise_style and tw_heeft_bron and tw_bundel_in_cart == false -%}
+              {%- liquid
+                comment
+                  Producten die al in de winkelwagen liggen niet nog eens
+                  aanbieden. Filters mogen niet in een `if`/`unless` (Liquid
+                  geeft dan "Expected end_of_string but found pipe"), dus de
+                  lijst hier vooraf klaarzetten.
+                endcomment
+                comment
+                  Komma's aan beide uiteinden: `contains` op een string is een
+                  substring-match, dus id 741234 zou anders matchen binnen
+                  7412345678 en het verkeerde product uit de upsell halen.
+                endcomment
+                assign ids = cart.items | map: 'product_id' | join: ','
+                assign in_winkelwagen = ',' | append: ids | append: ','
+
+                comment
+                  Ligt er al een apparaat in de winkelwagen, dan is een tweede
+                  apparaat aanbieden zinloos: dan horen er accessoires te
+                  staan. De apparaten worden daarom uit deze rij gefilterd
+                  zodra er één in de winkelwagen ligt.
+                endcomment
+                assign apparaat_handle = section.settings.techweise_care_collection | default: 'stoomreinigers'
+                assign apparaten = collections[apparaat_handle]
+                assign apparaat_ids = ','
+                assign apparaat_in_cart = false
+                if apparaten != blank
+                  for apparaat in apparaten.products limit: 50
+                    assign apparaat_ids = apparaat_ids | append: apparaat.id | append: ','
+                    assign zoek_apparaat = ',' | append: apparaat.id | append: ','
+                    if in_winkelwagen contains zoek_apparaat
+                      assign apparaat_in_cart = true
+                    endif
+                  endfor
+                endif
+                unless apparaat_in_cart
+                  assign apparaat_ids = ','
+                endunless
+
+                comment
+                  Voortelling voor een expliciete productenlijst (zoals de
+                  aanbevelingen uit Search & Discovery): blijft er na het
+                  wegfilteren van winkelwagenitems niets over, dan rendert
+                  ook de kop niet.
+                endcomment
+                assign tw_producten_over = 0
+                if producten != blank
+                  for tw_p in producten
+                    assign tw_zoek = ',' | append: tw_p.id | append: ','
+                    unless in_winkelwagen contains tw_zoek
+                      assign tw_producten_over = tw_producten_over | plus: 1
+                    endunless
+                  endfor
+                endif
+              -%}
+              {%- if producten == blank or tw_producten_over > 0 -%}
+              <div class="tw-cart-upsell{% if extra_class != blank %} {{ extra_class }}{% endif %}">
+                {%- if titel != blank -%}
+                  <p class="tw-cart-upsell__title">{{ titel | escape }}</p>
+                {%- endif -%}
+
+                <product-list id="cart-upsell-{{ section.id }}{% if rij_id != blank %}-{{ rij_id }}{% endif %}" class="product-list product-list--carousel scroll-area tw-cart-upsell__list">
+                  {%- comment -%}
+                    Begrenzen met `limit:` op de loop, niet met `slice` — die
+                    geeft op collection.products onbetrouwbare resultaten.
+                    Het ontwerp tekent zes kaarten; is de hoofdcollectie na
+                    het wegfilteren van winkelwagenitems te klein, dan vult de
+                    terugvalcollectie aan (zonder duplicaten), zoals ook
+                    "Vaak samen gekocht" op de productpagina doet. Een
+                    expliciete productenlijst rendert zonder aanvulling.
+                  {%- endcomment -%}
+                  {%- assign tw_getoond = in_winkelwagen -%}
+                  {%- assign tw_upsell_teller = 0 -%}
+                  {%- if producten != blank -%}
+                    {%- for product in producten -%}
+                      {%- assign zoek_id = ',' | append: product.id | append: ',' -%}
+                      {%- unless tw_getoond contains zoek_id or apparaat_ids contains zoek_id or tw_upsell_teller >= 6 -%}
+                        {%- render 'product-card', product: product, sizes: '308px', show_quick_buy: true, show_description: tw_toon_beschrijving, techweise_fab: true, show_rating: false, show_vendor: false -%}
+                        {%- assign tw_getoond = tw_getoond | append: product.id | append: ',' -%}
+                        {%- assign tw_upsell_teller = tw_upsell_teller | plus: 1 -%}
+                      {%- endunless -%}
+                    {%- endfor -%}
+                  {%- else -%}
+                    {%- for product in tw_bron_collectie.products limit: 12 -%}
+                      {%- assign zoek_id = ',' | append: product.id | append: ',' -%}
+                      {%- unless tw_getoond contains zoek_id or apparaat_ids contains zoek_id or tw_upsell_teller >= 6 -%}
+                        {%- render 'product-card', product: product, sizes: '308px', show_quick_buy: true, show_description: tw_toon_beschrijving, techweise_fab: true, show_rating: false, show_vendor: false -%}
+                        {%- assign tw_getoond = tw_getoond | append: product.id | append: ',' -%}
+                        {%- assign tw_upsell_teller = tw_upsell_teller | plus: 1 -%}
+                      {%- endunless -%}
+                    {%- endfor -%}
+                    {%- if eigen_bron != true -%}
+                      {%- assign tw_fallback = collections[section.settings.upsell_fallback_collection] -%}
+                      {%- if tw_fallback != blank -%}
+                        {%- for product in tw_fallback.products limit: 12 -%}
+                          {%- assign zoek_id = ',' | append: product.id | append: ',' -%}
+                          {%- unless tw_getoond contains zoek_id or apparaat_ids contains zoek_id or tw_upsell_teller >= 6 -%}
+                            {%- render 'product-card', product: product, sizes: '308px', show_quick_buy: true, show_description: tw_toon_beschrijving, techweise_fab: true, show_rating: false, show_vendor: false -%}
+                            {%- assign tw_getoond = tw_getoond | append: product.id | append: ',' -%}
+                            {%- assign tw_upsell_teller = tw_upsell_teller | plus: 1 -%}
+                          {%- endunless -%}
+                        {%- endfor -%}
+                      {%- endif -%}
+                    {%- endif -%}
+                  {%- endif -%}
+                </product-list>
+              </div>
+              {%- endif -%}
+            {%- endif -%}

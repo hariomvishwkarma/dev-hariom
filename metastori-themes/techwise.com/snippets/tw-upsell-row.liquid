@@ -1,0 +1,95 @@
+{%- doc -%}
+  Eén aanrader-rij (li) voor de lijst met dunne lijnen: beeld op een
+  zandvlak, naam, korte omschrijving, prijs en rechts een ronde koopknop.
+  Opmaak in assets/tw-upsell-row.css (sitebreed via tw-tokens); de rij wordt
+  door de sectie "Productlijst met koopknop" én door de aanraders in de
+  koopkolom gerenderd, dus geen sectie-stylesheet.
+
+  Productvariant:
+  @param {object} [product] - het product; één variant + voorraad geeft een
+    plus-knop die direct toevoegt, anders een pijl naar de productpagina.
+
+  Linkvariant (zonder product): donkere servicebanner als laatste regel —
+  Tech Blue-vlak met een blauw schildkaartje links en een ronde pijl rechts.
+  @param {string} [heading] - titel van de banner
+  @param {string} [text] - omschrijving
+  @param {string} [url] - bestemming (hele banner klikbaar)
+  @param {object} [image] - optioneel beeld in het kaartje; leeg = schildicoon
+
+  @param {object} [block] - optioneel, voor shopify_attributes in secties
+{%- enddoc -%}
+
+{%- comment -%}
+  De linkvariant eerst: op een productpagina is `product` een globaal object
+  dat ook binnen render gevuld is, dus "geen product meegegeven" bestaat daar
+  niet — de productvariant zou anders altijd winnen en het pagina-product
+  tonen in plaats van de banner.
+{%- endcomment -%}
+{%- if url != blank and heading != blank -%}
+  <li class="tw-upslijst__care" {{ block.shopify_attributes }}>
+    <a class="tw-upslijst__care-link" href="{{ url }}">
+      <span class="tw-upslijst__care-card">
+        {%- if image != blank -%}
+          {{ image | image_url: width: 240 | image_tag: widths: '120,240', sizes: '96px', loading: 'lazy', class: 'tw-upslijst__care-img', alt: image.alt | escape }}
+        {%- else -%}
+          <img class="tw-upslijst__care-icon" src="{{ 'tw-care-shield.svg' | asset_url }}" width="29" height="35" loading="lazy" alt="">
+        {%- endif -%}
+      </span>
+      <span class="tw-upslijst__care-info">
+        <span class="tw-upslijst__care-name">{{ heading }}</span>
+        {%- if text != blank -%}
+          <span class="tw-upslijst__care-desc">{{ text }}</span>
+        {%- endif -%}
+      </span>
+      <span class="tw-upslijst__care-fab" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+    </a>
+  </li>
+
+{%- elsif product != blank -%}
+  {%- liquid
+    assign oms = product.metafields.custom.short_description
+    if oms == blank
+      assign oms = product.description | strip_html | truncate: 70
+    endif
+    assign one_click = false
+    if product.available and product.variants.size == 1 and product.selling_plan_groups.size == 0
+      assign one_click = true
+    endif
+  -%}
+  <li class="tw-upslijst__row" {{ block.shopify_attributes }}>
+    <a class="tw-upslijst__media" href="{{ product.url }}" aria-hidden="true" tabindex="-1">
+      {%- if product.featured_media != blank -%}
+        {{ product.featured_media | image_url: width: 480 | image_tag: widths: '240,480', sizes: '120px', loading: 'lazy', class: 'tw-upslijst__img', alt: product.featured_media.alt | escape }}
+      {%- endif -%}
+    </a>
+    <div class="tw-upslijst__info">
+      <a class="tw-upslijst__name" href="{{ product.url }}">{{ product.title }}</a>
+      {%- if oms != blank -%}
+        <p class="tw-upslijst__desc">{{ oms }}</p>
+      {%- endif -%}
+      <span class="tw-upslijst__price">
+        {{ product.price | money }}
+        {%- if product.compare_at_price > product.price -%}
+          <s>{{ product.compare_at_price | money }}</s>
+        {%- endif -%}
+      </span>
+    </div>
+    {%- if one_click -%}
+      <product-form class="tw-upslijst__fabwrap">
+        {%- form 'product', product -%}
+          <input type="hidden" name="id" value="{{ product.selected_or_first_available_variant.id }}">
+          <button type="submit" class="tw-upslijst__fab" aria-label="{{ 'product.general.add_to_cart_button' | t | escape }}: {{ product.title | escape }}">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        {%- endform -%}
+      </product-form>
+    {%- else -%}
+      <a class="tw-upslijst__fab" href="{{ product.url }}" aria-label="{{ product.title | escape }}">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+    {%- endif -%}
+  </li>
+
+{%- endif -%}

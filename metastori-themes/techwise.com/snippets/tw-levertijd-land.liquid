@@ -1,0 +1,66 @@
+{%- comment -%}
+  Techweise: levertijd in werkdagen voor het land van de bezoeker
+  (localization.country, dus de markt en niet de taal: Frans geldt ook voor
+  België). Bron: Theme settings → Shipping → "Levertijd per land", één regel
+  per land in de vorm "DK:2-4".
+
+  @param {string} [tekst] - een vaste tekst, bv. de bezorg-USP uit de
+                            aankondigingsbalk
+
+  Zonder tekst: geeft de levertijd ("2-4"), of niets als het land er niet in
+  staat (dan geldt de standaard levertijd).
+    {%- capture tw_land_dagen -%}{%- render 'tw-levertijd-land' -%}{%- endcapture -%}
+
+  Met tekst: geeft de tekst terug, met elke reeks werkdagen erin ("1-2",
+  "2–4", "2 à 4") vervangen door de levertijd van het land, in hetzelfde
+  scheidingsteken. Staat het land er niet in, dan blijft de tekst gelijk.
+    {%- render 'tw-levertijd-land', tekst: block.settings.text -%}
+{%- endcomment -%}
+{%- liquid
+  assign tw_ll_land = localization.country.iso_code | upcase
+  assign tw_ll_dagen = ''
+  assign tw_ll_regels = settings.techweise_shipping_days_per_land | newline_to_br | split: '<br />'
+  for tw_ll_regel in tw_ll_regels
+    assign tw_ll_delen = tw_ll_regel | strip | split: ':'
+    if tw_ll_delen.size == 2
+      assign tw_ll_code = tw_ll_delen[0] | strip | upcase
+      if tw_ll_code == tw_ll_land
+        assign tw_ll_dagen = tw_ll_delen[1] | replace: '–', '-' | replace: ' ', '' | strip
+        break
+      endif
+    endif
+  endfor
+
+  if tekst == nil
+    echo tw_ll_dagen
+  else
+    assign tw_ll_tekst = tekst
+    assign tw_ll_bz = tw_ll_dagen | split: '-'
+    assign tw_ll_van = tw_ll_bz[0] | plus: 0
+    assign tw_ll_tot = tw_ll_bz[1] | plus: 0
+    if tw_ll_tot == 0
+      assign tw_ll_tot = tw_ll_van
+    endif
+    if tw_ll_van > 0
+      assign tw_ll_scheiders = '-|–| à ' | split: '|'
+      for tw_ll_a in (1..7)
+        for tw_ll_b in (2..9)
+          if tw_ll_b > tw_ll_a
+            for tw_ll_s in tw_ll_scheiders
+              assign tw_ll_oud = tw_ll_a | append: tw_ll_s | append: tw_ll_b
+              if tw_ll_tekst contains tw_ll_oud
+                if tw_ll_van == tw_ll_tot
+                  assign tw_ll_nieuw = tw_ll_van | append: ''
+                else
+                  assign tw_ll_nieuw = tw_ll_van | append: tw_ll_s | append: tw_ll_tot
+                endif
+                assign tw_ll_tekst = tw_ll_tekst | replace: tw_ll_oud, tw_ll_nieuw
+              endif
+            endfor
+          endif
+        endfor
+      endfor
+    endif
+    echo tw_ll_tekst
+  endif
+-%}

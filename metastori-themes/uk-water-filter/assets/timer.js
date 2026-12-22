@@ -44,5 +44,5 @@ if (now.getDay() !== 0 && now.getDay() !== 6) {
     }
 } else {
     // If saturday or sunday
-    staticTime.textContent = 'Order before 3pm for same working day dispatch'
+    staticTime.textContent = 'Order before 4pm for same working day dispatch'
 }

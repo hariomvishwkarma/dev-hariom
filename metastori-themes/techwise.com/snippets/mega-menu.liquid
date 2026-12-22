@@ -1,53 +1,331 @@
-{%- comment -%}
-----------------------------------------------------------------------------------------------------------------------
-MEGA MENU COMPONENT
-----------------------------------------------------------------------------------------------------------------------
-
+{%- capture tw_camp -%}{%- render 'tw-campagne' -%}{%- endcapture -%}
+{%- assign tw_camp_bm = false -%}{%- if tw_camp contains 'bm' -%}{%- assign tw_camp_bm = true -%}{%- endif -%}
+{%- doc -%}
 Render the mega-menu. The mega-menu is a kind of menu optimized for showing a large number of items into several
 columns.
 
-********************************************
-Supported variables
-********************************************
+@param {object} [link] - the link from which we need to render the mega-menu. The link must always be a second level link, but it can also be empty (no links), which is the case if the merchant only want to show images, for instance
+@param {object} [color_scheme] - the color scheme to use
+@param {string} [id] - the ID of the menu
+@param {object} [block] - the block containing all the information about the menu to render
+{%- enddoc -%}
 
-* link: the link from which we need to render the mega-menu. The link must always be a second level link, but it can
-        also be empty (no links), which is the case if the merchant only want to show images, for instance.
-* color_scheme: the color scheme to use
-* id: the ID of the menu
-* block: the block containing all the information about the menu to render
-{%- endcomment -%}
+  {%- comment -%}
+    Techweise/ontwerp-variant . Het paneel is een wit blok onder de
+    navbar-balk met drie kolommen: productkaarten, linklijsten en een banner,
+    plus een footerrij met "Bekijk alle …" en een extra link.
 
-<header-mega-menu id="{{ id }}" class="mega-menu {{ block.settings.mega_menu_justify_content }} color-scheme color-scheme--{{ color_scheme.id }}" {{ block.shopify_attributes }}>
-  {%- if link.links.size > 0 -%}
-    {%- comment -%}When there is only one level, we just show the links stacked{%- endcomment -%}
-    <div class="mega-menu__navigation">
-      {%- if link.levels == 1 -%}
-        <ul class="mega-menu__linklist unstyled-list">
-          {%- for sub_link in link.links -%}
-            <li>
-              <a href="{{ sub_link.url }}" class="link-faded-reverse">{{ sub_link.title }}</a>
-            </li>
-          {%- endfor -%}
-        </ul>
-      {%- else -%}
-        {%- for sub_link in link.links -%}
-          <div class="v-stack gap-4">
-            <a href="{{ sub_link.url }}" class="subheading link-faded">{{ sub_link.title }}</a>
+    De kaarten komen uit de menu-items zelf: elke sub-link die naar een product
+    wijst wordt een kaart (beeld, titel, korte omschrijving uit het metafield
+    `custom.short_description`, sale-badges). De promo-productslots van het
+    block winnen als die gevuld zijn, zodat de merchant de selectie kan sturen
+    zonder het menu om te bouwen. Sub-links mét kinderen worden linklijsten met
+    kop ("Shop op activiteit"); platte niet-productlinks komen daaronder.
+  {%- endcomment -%}
+  {%- liquid
+    assign kaart_producten = ''
+    for i in (1..6)
+      assign promo_product_setting = 'promo_' | append: i | append: '_product'
+      assign promo_product = block.settings[promo_product_setting]
+      if promo_product != blank
+        assign kaart_producten = kaart_producten | append: promo_product.handle | append: ','
+      endif
+    endfor
 
-            {%- if sub_link.links.size > 0 -%}
-              <ul class="mega-menu__linklist unstyled-list">
-                {%- for sub_sub_link in sub_link.links -%}
-                  <li>
-                    <a href="{{ sub_sub_link.url }}" class="link-reversed">{{ sub_sub_link.title }}</a>
-                  </li>
-                {%- endfor -%}
-              </ul>
+    if kaart_producten == blank
+      for sub_link in link.links
+        if sub_link.type == 'product_link' and sub_link.object != blank
+          assign kaart_producten = kaart_producten | append: sub_link.object.handle | append: ','
+        endif
+      endfor
+    endif
+
+    assign kaart_handles = kaart_producten | split: ','
+  -%}
+
+  <header-mega-menu id="{{ id }}" class="mega-menu tw-navmenu color-scheme color-scheme--tw-page" {{ block.shopify_attributes }}>
+    <div class="tw-navmenu__main">
+      {%- liquid
+        comment
+          Placeholder-kaarten (Naam|Beschrijving|asset|/url per regel) voor
+          producten die het ontwerp tekent maar de winkel nog niet voert —
+          de "Antikalk reiniger" en "Ovenreiniger" .
+          Ze tellen mee voor de kolomkeuze en staan ná de echte kaarten.
+        endcomment
+        assign ph_regels = ''
+        if block.settings.techweise_placeholder_cards != blank
+          assign ph_regels = block.settings.techweise_placeholder_cards | newline_to_br | strip_newlines | split: '<br />'
+        endif
+        assign totaal_kaarten = kaart_handles.size | plus: ph_regels.size
+      -%}
+      {%- if totaal_kaarten > 0 -%}
+        <div class="tw-navmenu__cards{% if totaal_kaarten > 2 %} tw-navmenu__cards--grid{% endif %}">
+          {%- for handle in kaart_handles limit: 6 -%}
+            {%- assign kaart = all_products[handle] -%}
+            {%- if kaart != blank -%}
+              {%- liquid
+                assign kaart_omschrijving = kaart.metafields.custom.short_description
+                if kaart_omschrijving == blank
+                  assign kaart_omschrijving = kaart.description | strip_html | truncate: 60
+                endif
+                assign kaart_sale = false
+                if kaart.compare_at_price > kaart.price
+                  assign kaart_sale = true
+                  assign kaart_bespaar = kaart.compare_at_price | minus: kaart.price | money_without_trailing_zeros
+                  unless kaart_bespaar contains '€' or cart.currency.iso_code != 'EUR'
+                    assign kaart_bespaar = '€ ' | append: kaart_bespaar
+                  endunless
+                  assign kaart_bespaar_label = 'product.general.discount_badge_html' | t: savings: kaart_bespaar
+                elsif kaart.metafields.custom.menu_korting.value != blank
+                  assign kaart_sale = true
+                  assign kaart_pct = kaart.metafields.custom.menu_korting.value | plus: 0
+                  assign kaart_bespaar = kaart.price | times: kaart_pct | divided_by: 100 | money_without_trailing_zeros
+                  unless kaart_bespaar contains '€' or cart.currency.iso_code != 'EUR'
+                    assign kaart_bespaar = '€ ' | append: kaart_bespaar
+                  endunless
+                  assign kaart_bespaar_label = 'product.general.discount_badge_html' | t: savings: kaart_bespaar
+                endif
+              -%}
+              <a class="tw-navmenu__card" href="{{ kaart.url }}">
+                <span class="tw-navmenu__card-media">
+                  {%- if kaart.featured_image != blank -%}
+                    <img src="{{ kaart.featured_image | image_url: width: 200 }}"
+                         width="{{ kaart.featured_image.width }}" height="{{ kaart.featured_image.height }}"
+                         alt="{{ kaart.featured_image.alt | default: kaart.title | escape }}"
+                         loading="lazy" decoding="async">
+                  {%- endif -%}
+                </span>
+                <span class="tw-navmenu__card-info">
+                  <span class="tw-navmenu__card-title">{{ kaart.title | escape }}</span>
+                  {%- if kaart_omschrijving != blank -%}
+                    <span class="tw-navmenu__card-desc">{{ kaart_omschrijving | escape }}</span>
+                  {%- endif -%}
+                  {%- if kaart_sale -%}
+                    {%- liquid
+                      # Centrale actielabels (thema-instellingen
+                      # "Actielabels") winnen tijdens een actie.
+                      capture tw_actie_geldt
+                        render 'tw-actie-check', product: kaart
+                      endcapture
+                      # Uitzondering (thema-instelling "Collecties zonder actielabels"):
+                      # geen actie- of Black Month-label, terugval op standaard/sale/geen.
+                      capture tw_uitz
+                        render 'tw-label-uitzondering', product: kaart
+                      endcapture
+                      assign tw_uitz = tw_uitz | strip
+                      assign tw_label_bm = tw_camp_bm
+                      if tw_uitz != blank
+                        assign tw_label_bm = false
+                        assign tw_actie_geldt = '0'
+                      endif
+                      assign tw_sale_tekst = settings.tw_label_sale
+                      if tw_label_bm and settings.tw_bm_sale_label != blank
+                        assign tw_sale_tekst = settings.tw_bm_sale_label
+                      endif
+                      if tw_sale_tekst == blank
+                        assign tw_sale_tekst = 'product.general.on_sale_badge' | t | default: 'Sale'
+                      endif
+                      assign tw_toon_pct = settings.tw_label_procent_tonen
+                      assign tw_toon_bespaar = settings.tw_label_bespaar_tonen
+                      if tw_uitz == 'sale'
+                        assign tw_toon_pct = false
+                        assign tw_toon_bespaar = false
+                      endif
+                      if tw_actie_geldt == '1'
+                        if settings.tw_actie_naam != blank
+                          assign tw_sale_tekst = settings.tw_actie_naam
+                        endif
+                        assign tw_toon_pct = settings.tw_actie_procent
+                        assign tw_toon_bespaar = settings.tw_actie_bespaar_tonen
+                      endif
+                      if tw_toon_pct and kaart.compare_at_price > kaart.price
+                        assign tw_pct_delta = kaart.compare_at_price | minus: kaart.price | times: 100.0
+                        assign tw_pct = tw_pct_delta | divided_by: kaart.compare_at_price | round
+                        if tw_pct > 0
+                          assign kaart_bespaar_label = '-' | append: tw_pct | append: '%'
+                        endif
+                      elsif tw_toon_bespaar == false and kaart.compare_at_price > kaart.price
+                        assign kaart_bespaar_label = ''
+                      endif
+                      # Kleur van het Sale-, actie- en bespaarlabel uit de thema-instellingen,
+                      # net als op de productkaarten, zodat een kleurwijziging overal tegelijk
+                      # geldt. Alleen een kleur met dekking telt als gekozen: een leeg veld en
+                      # de doorzichtige keuze geven allebei alpha 0, dus een toets op leeg
+                      # volstaat hier niet.
+                      assign tw_sale_stijl = ''
+                      assign tw_bespaar_stijl = ''
+                      assign tw_sale_bg = settings.tw_label_bg
+                      assign tw_sale_fg = settings.tw_label_tekst
+                      if tw_actie_geldt == '1'
+                        if settings.tw_actie_bg.alpha > 0
+                          assign tw_sale_bg = settings.tw_actie_bg
+                        endif
+                        if settings.tw_actie_tekst.alpha > 0
+                          assign tw_sale_fg = settings.tw_actie_tekst
+                        endif
+                      endif
+                      if tw_sale_bg.alpha > 0
+                        assign tw_sale_stijl = tw_sale_stijl | append: 'background:' | append: tw_sale_bg | append: ';'
+                      endif
+                      if tw_sale_fg.alpha > 0
+                        assign tw_sale_stijl = tw_sale_stijl | append: 'color:' | append: tw_sale_fg | append: ';'
+                      endif
+                      if settings.tw_label_bespaar_bg.alpha > 0
+                        assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'background:' | append: settings.tw_label_bespaar_bg | append: ';'
+                      endif
+                      if settings.tw_label_bespaar_tekst.alpha > 0
+                        assign tw_bespaar_stijl = tw_bespaar_stijl | append: 'color:' | append: settings.tw_label_bespaar_tekst | append: ';'
+                      endif
+                    -%}
+                    {%- if tw_uitz != 'geen' -%}<span class="tw-navmenu__badges">
+                      {%- if tw_uitz != 'bespaar' -%}<span class="tw-navmenu__badge"{% if tw_sale_stijl != blank %} style="{{ tw_sale_stijl }}"{% endif %}>{{ tw_sale_tekst | escape }}</span>{%- endif -%}
+                      {%- if kaart_bespaar_label != blank -%}
+                        <span class="tw-navmenu__badge tw-navmenu__badge--bespaar"{% if tw_bespaar_stijl != blank %} style="{{ tw_bespaar_stijl }}"{% endif %}>{{ kaart_bespaar_label }}</span>
+                      {%- endif -%}
+                    </span>{%- endif -%}
+                  {%- endif -%}
+                </span>
+              </a>
             {%- endif -%}
+          {%- endfor -%}
+
+          {%- for regel in ph_regels -%}
+            {%- assign delen = regel | strip | split: '|' -%}
+            {%- if delen.size > 2 -%}
+              <a class="tw-navmenu__card" {% if delen[3] != blank %}href="{{ delen[3] | strip }}"{% endif %}>
+                <span class="tw-navmenu__card-media">
+                  <img src="{{ delen[2] | strip | asset_url | append: '&width=600' }}" width="300" height="453" alt="{{ delen[0] | strip | escape }}" loading="lazy" decoding="async">
+                </span>
+                <span class="tw-navmenu__card-info">
+                  <span class="tw-navmenu__card-title">{{ delen[0] | strip | escape }}</span>
+                  {%- if delen[1] != blank -%}
+                    <span class="tw-navmenu__card-desc">{{ delen[1] | strip | escape }}</span>
+                  {%- endif -%}
+                </span>
+              </a>
+            {%- endif -%}
+          {%- endfor -%}
+        </div>
+      {%- endif -%}
+
+      {%- capture lijsten -%}
+        {%- if block.settings.techweise_list_menu.links.size > 0 -%}
+          {%- comment -%}
+            Een echt menu uit Content > Menus wint van het tekstveld; de kop
+            blijft uit de heading-setting komen (de menutitel draagt de
+            new-webshop-prefix en is geen kolomkop).
+          {%- endcomment -%}
+          <div class="tw-navmenu__list">
+            {%- if block.settings.techweise_list_heading != blank -%}
+              <p class="tw-navmenu__list-title">{{ block.settings.techweise_list_heading | escape }}</p>
+            {%- endif -%}
+            <ul class="unstyled-list">
+              {%- for lijst_link in block.settings.techweise_list_menu.links -%}
+                <li><a href="{{ lijst_link.url }}">{{ lijst_link.title | escape }}</a></li>
+              {%- endfor -%}
+            </ul>
           </div>
-        {%- endfor -%}
+        {%- elsif block.settings.techweise_list_links != blank -%}
+          {%- comment -%}
+            Zelfde Label|/url-formaat als `fallback_links` in de footer. Wint
+            van de linklist-kolommen, zodat de lijst ook bestaat wanneer de
+            topnav uit de blocks wordt opgebouwd.
+          {%- endcomment -%}
+          <div class="tw-navmenu__list">
+            {%- if block.settings.techweise_list_heading != blank -%}
+              <p class="tw-navmenu__list-title">{{ block.settings.techweise_list_heading | escape }}</p>
+            {%- endif -%}
+            <ul class="unstyled-list">
+              {%- assign lijst_regels = block.settings.techweise_list_links | newline_to_br | strip_newlines | split: '<br />' -%}
+              {%- for regel in lijst_regels -%}
+                {%- assign delen = regel | strip | split: '|' -%}
+                {%- if delen.size > 1 -%}
+                  <li><a href="{{ delen[1] | strip }}">{{ delen[0] | strip | escape }}</a></li>
+                {%- endif -%}
+              {%- endfor -%}
+            </ul>
+          </div>
+        {%- else -%}
+          {%- for sub_link in link.links -%}
+            {%- if sub_link.links.size > 0 -%}
+              <div class="tw-navmenu__list">
+                <p class="tw-navmenu__list-title">{{ sub_link.title | escape }}</p>
+                <ul class="unstyled-list">
+                  {%- for sub_sub_link in sub_link.links -%}
+                    <li><a href="{{ sub_sub_link.url }}">{{ sub_sub_link.title | escape }}</a></li>
+                  {%- endfor -%}
+                </ul>
+              </div>
+            {%- endif -%}
+          {%- endfor -%}
+
+          {%- capture losse_links -%}
+            {%- for sub_link in link.links -%}
+              {%- if sub_link.links.size == 0 and sub_link.type != 'product_link' -%}
+                <li><a href="{{ sub_link.url }}">{{ sub_link.title | escape }}</a></li>
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endcapture -%}
+          {%- if losse_links != blank -%}
+            <div class="tw-navmenu__list">
+              <ul class="unstyled-list">{{ losse_links }}</ul>
+            </div>
+          {%- endif -%}
+        {%- endif -%}
+      {%- endcapture -%}
+
+      {%- if lijsten != blank -%}
+        <div class="tw-navmenu__lists">{{ lijsten }}</div>
+      {%- endif -%}
+
+      {%- liquid
+        assign banner_beeld_url = ''
+        if block.settings.techweise_banner_image != blank
+          assign banner_beeld_url = block.settings.techweise_banner_image | image_url: width: 640
+        elsif block.settings.techweise_banner_asset != blank
+          assign banner_beeld_url = block.settings.techweise_banner_asset | asset_url | append: '&width=900'
+        endif
+      -%}
+      {%- if banner_beeld_url != blank -%}
+        <a class="tw-navmenu__banner" {% if block.settings.techweise_banner_url != blank %}href="{% render 'tw-localize-url', url: block.settings.techweise_banner_url %}"{% endif %}>
+          <img class="tw-navmenu__banner-bg" src="{{ banner_beeld_url }}" width="426" height="520" alt="" loading="lazy" decoding="async">
+          {%- if block.settings.techweise_banner_show_label and block.settings.techweise_banner_badge_asset != blank -%}
+            <img class="tw-navmenu__banner-badge" src="{{ block.settings.techweise_banner_badge_asset | asset_url | append: '&width=160' }}" width="57" height="80" alt="" loading="lazy" decoding="async">
+          {%- endif -%}
+          <span class="tw-navmenu__banner-info">
+            {%- if block.settings.techweise_banner_eyebrow != blank -%}
+              <span class="tw-navmenu__banner-eyebrow">{{ block.settings.techweise_banner_eyebrow | escape }}</span>
+            {%- endif -%}
+            {%- if block.settings.techweise_banner_heading != blank -%}
+              <span class="tw-navmenu__banner-heading">{{ block.settings.techweise_banner_heading | escape }}</span>
+            {%- endif -%}
+          </span>
+        </a>
       {%- endif -%}
     </div>
-  {%- endif -%}
 
-  {%- render 'menu-promo', block: block, context: 'mega-menu' -%}
-</header-mega-menu>
+    <div class="tw-navmenu__footer">
+      {%- liquid
+        comment
+          Zonder linklist (blocks-als-menu) komen titel en url uit het block.
+        endcomment
+        assign m_titel = link.title | default: block.settings.menu_item
+        assign m_url = link.url | default: block.settings.techweise_top_url
+        assign viewall_label = block.settings.techweise_viewall_label
+        if viewall_label == blank
+          assign titel_klein = m_titel | downcase
+          assign viewall_label = 'techweise.view_all' | t: title: titel_klein
+        endif
+      -%}
+      <a class="tw-navmenu__footer-link" href="{% render 'tw-localize-url', url: m_url %}">
+        {{ viewall_label | escape }}
+        <img src="{{ 'tw-nav-arrow-up-right.svg' | asset_url }}" width="16" height="16" alt="" loading="lazy" decoding="async">
+      </a>
+      {%- if block.settings.techweise_extra_label != blank and block.settings.techweise_extra_url != blank -%}
+        <a class="tw-navmenu__footer-link" href="{% render 'tw-localize-url', url: block.settings.techweise_extra_url %}">
+          {{ block.settings.techweise_extra_label | escape }}
+          <img src="{{ 'tw-nav-arrow-up-right.svg' | asset_url }}" width="16" height="16" alt="" loading="lazy" decoding="async">
+        </a>
+      {%- endif -%}
+    </div>
+  </header-mega-menu>

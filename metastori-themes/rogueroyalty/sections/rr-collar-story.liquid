@@ -1,0 +1,328 @@
+{%- comment -%}
+  All visible copy comes from the collection's existing content and FAQ lists.
+  Item/part positions map their existing order to the editorial layout.
+  Shopify's metafield_tag creates the rich-text HTML. Only its outer wrapper and
+  heading boundaries are split; paragraphs, links and formatting stay intact.
+{%- endcomment -%}
+{%- liquid
+  assign content_items = collection.metafields.custom.collection_content_items.value
+  assign additional_items = collection.metafields.custom.collection_content_items_2.value
+  assign additional_heading = collection.metafields.custom.collection_content_heading_2.value
+  assign faq_items = collection.metafields.custom.collection_information_accordions.value
+  assign faq_heading = collection.metafields.custom.faq_section_heading.value
+  assign intro_index = section.settings.intro_item_position | default: 1 | minus: 1
+  assign range_index = section.settings.range_item_position | default: 2 | minus: 1
+  assign sizing_index = section.settings.sizing_faq_position | default: 2 | minus: 1
+  assign intro_item = nil
+  assign range_item = nil
+  assign sizing_item = nil
+  for item in content_items
+    if forloop.index0 == intro_index
+      assign intro_item = item
+    endif
+    if forloop.index0 == range_index
+      assign range_item = item
+    endif
+  endfor
+  for item in faq_items
+    if forloop.index0 == sizing_index
+      assign sizing_item = item
+    endif
+  endfor
+  assign intro_rendered = false
+  assign range_rendered = false
+  assign sizing_rendered = false
+  assign materials_html = ''
+  assign materials_heading = ''
+  assign fit_html = ''
+  assign fit_heading = ''
+
+  if intro_item.heading.value != blank or intro_item.description != blank
+    assign intro_rendered = true
+  endif
+  if range_index != intro_index
+    if range_item.heading.value != blank or range_item.description != blank
+      assign range_rendered = true
+    endif
+  endif
+  if sizing_index >= 0 and sizing_item.accordion_title.value != blank and sizing_item.accordion_content != blank
+    assign sizing_rendered = true
+  endif
+
+  assign range_html = ''
+  if range_item.description != blank
+    assign range_html = range_item.description | metafield_tag | remove_first: '<div class="metafield-rich_text_field">' | remove: '</div>' | strip
+  endif
+  assign range_html = range_html | replace: '<h2>', '<h3>' | replace: '</h2>', '</h3>' | replace: '<h4>', '<h3>' | replace: '</h4>', '</h3>' | replace: '<h5>', '<h3>' | replace: '</h5>', '</h3>' | replace: '<h6>', '<h3>' | replace: '</h6>', '</h3>'
+  assign range_parts = range_html | split: '<h3>'
+  comment
+    A collection with separate plain-text entries uses the visible content grid.
+    Only structured range copy uses the introduction/features/panel layout.
+  endcomment
+  unless range_html contains '<h3>'
+    assign intro_rendered = false
+    assign range_rendered = false
+  endunless
+  comment
+    Image entries use the ordered content grid, including entries selected as
+    the introduction or main range. Keep their media and full body together.
+  endcomment
+  if intro_item.image_1.value.media_type == 'image' or intro_item.image_2.value.media_type == 'image' or range_item.image_1.value.media_type == 'image' or range_item.image_2.value.media_type == 'image'
+    assign intro_rendered = false
+    assign range_rendered = false
+  endif
+  assign range_lead = range_parts | first
+  assign guarantee_position = section.settings.guarantee_part_position | default: 4
+  assign guarantee_part = range_parts[guarantee_position]
+  assign guarantee_heading = ''
+  assign guarantee_body = ''
+  if guarantee_position > 0 and guarantee_part contains '</h3>'
+    assign guarantee_heading = guarantee_part | split: '</h3>' | first
+    assign guarantee_body = guarantee_part | remove_first: guarantee_heading | remove_first: '</h3>' | strip
+  endif
+-%}
+
+{%- capture feature_cards -%}
+  {%- for part in range_parts offset: 1 -%}
+    {%- assign part_position = forloop.index -%}
+    {%- if part_position == guarantee_position -%}{%- continue -%}{%- endif -%}
+    {%- liquid
+      assign part_heading = part | split: '</h3>' | first
+      assign part_body = part | remove_first: part_heading | remove_first: '</h3>' | strip
+      if part_position == 1 and part_body contains '<ul>'
+        assign list_parts = part_body | split: '<ul>'
+        assign list_contents = list_parts[1] | split: '</ul>' | first
+        assign materials_html = list_contents | prepend: '<ul>' | append: '</ul>'
+        assign materials_heading = part_heading
+        assign part_body = part_body | remove_first: materials_html
+      endif
+      if part_position == 2 and part_body contains '</p>'
+        assign first_paragraph = part_body | split: '</p>' | first | append: '</p>'
+        assign fit_html = part_body | remove_first: first_paragraph | strip
+        if fit_html != blank
+          assign fit_heading = part_heading
+          assign part_body = first_paragraph
+        endif
+      endif
+    -%}
+    {%- if part_heading != blank or part_body != blank -%}
+      <div class="rr-collar-story__feature">
+        {%- if part_heading != blank -%}<h3>{{ part_heading }}</h3>{%- endif -%}
+        {%- if part_body != blank -%}<div class="rr-collar-story__richtext">{{ part_body }}</div>{%- endif -%}
+      </div>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- for content_group in (1..2) -%}
+  {%- liquid
+    assign group_items = content_items
+    if content_group == 2
+      assign group_items = additional_items
+    endif
+  -%}
+  {%- capture group_content -%}
+    {%- for item in group_items -%}
+      {%- if content_group == 1 -%}
+        {%- if forloop.index0 == intro_index and intro_rendered -%}{%- continue -%}{%- endif -%}
+        {%- if forloop.index0 == range_index and range_rendered -%}{%- continue -%}{%- endif -%}
+      {%- endif -%}
+      {%- liquid
+        assign item_html = ''
+        if item.description != blank
+          assign item_html = item.description | metafield_tag | remove_first: '<div class="metafield-rich_text_field">' | remove: '</div>' | strip
+        endif
+        assign item_html = item_html | replace: '<h2>', '<h3>' | replace: '</h2>', '</h3>' | replace: '<h4>', '<h3>' | replace: '</h4>', '</h3>' | replace: '<h5>', '<h3>' | replace: '</h5>', '</h3>' | replace: '<h6>', '<h3>' | replace: '</h6>', '</h3>'
+        assign item_parts = item_html | split: '<h3>'
+        assign item_lead = item_parts | first
+        assign item_has_image = false
+        assign item_image_sizes = '(min-width: 990px) 33vw, (min-width: 600px) 50vw, 100vw'
+        if item.image_1.value.media_type == 'image' or item.image_2.value.media_type == 'image'
+          assign item_has_image = true
+          assign item_image_sizes = '(min-width: 1685px) 1600px, 95vw'
+        endif
+      -%}
+      {%- capture item_media -%}
+        {%- for media_position in (1..2) -%}
+          {%- liquid
+            assign item_media_file = item.image_1.value
+            if media_position == 2
+              assign item_media_file = item.image_2.value
+            endif
+          -%}
+          {%- if item_media_file.media_type == 'image' -%}
+            <div class="rr-collar-story__media">
+              {%- assign item_media_alt = item_media_file.alt | default: item.heading.value -%}
+              {{ item_media_file | image_url: width: 1600 | image_tag: widths: '360, 540, 720, 960, 1200, 1600', sizes: item_image_sizes, loading: 'lazy', alt: item_media_alt }}
+            </div>
+          {%- elsif item_media_file.media_type == 'video' -%}
+            <div class="rr-collar-story__media">{{ item_media_file | video_tag: controls: true, preload: 'metadata', image_size: '960x' }}</div>
+          {%- endif -%}
+        {%- endfor -%}
+      {%- endcapture -%}
+      {%- if item_has_image -%}
+        <article class="rr-collar-story__feature rr-collar-story__feature--image">
+          {{ item_media }}
+          {%- if item.heading.value != blank -%}<h2 class="rr-collar-story__subheading">{{ item.heading.value | escape }}</h2>{%- endif -%}
+          {%- if item_html != blank -%}<div class="rr-collar-story__richtext">{{ item_html }}</div>{%- endif -%}
+        </article>
+      {%- elsif item_html contains '<h3>' -%}
+        <div class="rr-collar-story__content-group">
+          {%- if item.heading.value != blank -%}<h2 class="rr-collar-story__subheading">{{ item.heading.value | escape }}</h2>{%- endif -%}
+          {%- if item_lead != blank -%}<div class="rr-collar-story__richtext">{{ item_lead }}</div>{%- endif -%}
+          {{ item_media }}
+          <div class="rr-collar-story__content-grid">
+            {%- for item_part in item_parts offset: 1 -%}
+              {%- liquid
+                assign card_heading = item_part | split: '</h3>' | first
+                assign card_body = item_part | remove_first: card_heading | remove_first: '</h3>' | strip
+              -%}
+              <article class="rr-collar-story__feature">
+                {%- if card_heading != blank -%}<h3>{{ card_heading }}</h3>{%- endif -%}
+                {%- if card_body != blank -%}<div class="rr-collar-story__richtext">{{ card_body }}</div>{%- endif -%}
+              </article>
+            {%- endfor -%}
+          </div>
+        </div>
+      {%- elsif item.heading.value != blank or item_html != blank or item_media != blank -%}
+        <article class="rr-collar-story__feature{% if item_html == blank and item_media == blank %} rr-collar-story__heading-only{% endif %}">
+          {%- if item.heading.value != blank -%}<h3>{{ item.heading.value | escape }}</h3>{%- endif -%}
+          {{ item_media }}
+          {%- if item_html != blank -%}<div class="rr-collar-story__richtext">{{ item_html }}</div>{%- endif -%}
+        </article>
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endcapture -%}
+  {%- liquid
+    if content_group == 1
+      assign remaining_content = group_content
+    else
+      assign additional_content = group_content
+    endif
+  -%}
+{%- endfor -%}
+
+{%- capture faq_content -%}
+  {%- for item in faq_items -%}
+    {%- if forloop.index0 == sizing_index and sizing_rendered -%}{%- continue -%}{%- endif -%}
+    {%- if item.accordion_title.value != blank and item.accordion_content != blank -%}
+      <details class="rr-collar-story__detail">
+        <summary><span>{{ item.accordion_title.value | escape }}</span><span class="rr-collar-story__toggle" aria-hidden="true"></span></summary>
+        <div class="rr-collar-story__answer rr-collar-story__richtext">{{ item.accordion_content | metafield_tag }}</div>
+      </details>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endcapture -%}
+
+{%- if intro_rendered or range_rendered or remaining_content != blank or additional_content != blank or sizing_rendered or faq_content != blank -%}
+  {{ 'rr-collar-story.css' | asset_url | stylesheet_tag }}
+  <script src="{{ 'rr-collar-story.js' | asset_url }}" defer="defer"></script>
+  <rr-collar-story data-column-height="{{ section.settings.text_column_height | default: 420 }}">
+  <section class="rr-collar-story"{% if intro_rendered and intro_item.heading.value != blank %} aria-labelledby="RRCollarStoryHeading-{{ section.id }}"{% endif %}>
+    <div class="rr-collar-story__inner">
+      {%- if intro_rendered -%}
+        <div class="rr-collar-story__intro"{% if intro_item.heading.value == blank or intro_item.description == blank %} style="grid-template-columns: minmax(0, 1fr);"{% endif %}>
+          {%- if intro_item.heading.value != blank -%}
+            <h2 class="rr-collar-story__headline" id="RRCollarStoryHeading-{{ section.id }}">{{ intro_item.heading.value | escape }}</h2>
+          {%- endif -%}
+          {%- if intro_item.description != blank -%}
+            <div class="rr-collar-story__intro-copy rr-collar-story__richtext">{{ intro_item.description | metafield_tag }}</div>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if range_rendered -%}
+        <div class="rr-collar-story__range">
+          <div class="rr-collar-story__range-header"{% if range_item.heading.value == blank or range_lead == blank %} style="grid-template-columns: minmax(0, 1fr);"{% endif %}>
+            {%- if range_item.heading.value != blank -%}<h2 class="rr-collar-story__title">{{ range_item.heading.value | escape }}</h2>{%- endif -%}
+            {%- if range_lead != blank -%}<div class="rr-collar-story__richtext">{{ range_lead }}</div>{%- endif -%}
+          </div>
+
+          {%- if feature_cards != blank -%}<div class="rr-collar-story__features">{{ feature_cards }}</div>{%- endif -%}
+
+          {%- if materials_html != blank or fit_html != blank -%}
+            <div class="rr-collar-story__panel"{% if materials_html == blank or fit_html == blank %} style="grid-template-columns: minmax(0, 1fr);"{% endif %}>
+              {%- if materials_html != blank -%}
+                <div>
+                  {%- if materials_heading != blank -%}<h3>{{ materials_heading }}</h3>{%- endif -%}
+                  <div class="rr-collar-story__richtext">{{ materials_html }}</div>
+                </div>
+              {%- endif -%}
+              {%- if fit_html != blank -%}
+                <div>
+                  {%- if fit_heading != blank -%}<h3>{{ fit_heading }}</h3>{%- endif -%}
+                  <div class="rr-collar-story__richtext">{{ fit_html }}</div>
+                </div>
+              {%- endif -%}
+            </div>
+          {%- endif -%}
+
+          {%- if guarantee_heading != blank or guarantee_body != blank -%}
+            <div class="rr-collar-story__guarantee">
+              {%- if guarantee_heading != blank -%}<h3>{{ guarantee_heading }}</h3>{%- endif -%}
+              {%- if guarantee_body != blank -%}<div class="rr-collar-story__richtext">{{ guarantee_body }}</div>{%- endif -%}
+            </div>
+          {%- endif -%}
+        </div>
+      {%- endif -%}
+
+      {%- if remaining_content != blank -%}
+        <div class="rr-collar-story__more"><div class="rr-collar-story__content-grid">{{ remaining_content }}</div></div>
+      {%- endif -%}
+      {%- if additional_content != blank -%}
+        <div class="rr-collar-story__more">
+          {%- if additional_heading != blank -%}<h2 class="rr-collar-story__subheading">{{ additional_heading | escape }}</h2>{%- endif -%}
+          <div class="rr-collar-story__content-grid">{{ additional_content }}</div>
+        </div>
+      {%- endif -%}
+
+      {%- if sizing_rendered -%}
+        <div class="rr-collar-story__accordions">
+          <details class="rr-collar-story__detail"{% if section.settings.open_sizing %} open{% endif %}>
+            <summary><span>{{ sizing_item.accordion_title.value | escape }}</span><span class="rr-collar-story__toggle" aria-hidden="true"></span></summary>
+            <div class="rr-collar-story__answer rr-collar-story__richtext">{{ sizing_item.accordion_content | metafield_tag }}</div>
+          </details>
+        </div>
+      {%- endif -%}
+
+      {%- if faq_content != blank -%}
+        <div class="rr-collar-story__more">
+          {%- if faq_heading != blank -%}<h2 class="rr-collar-story__subheading">{{ faq_heading | escape }}</h2>{%- endif -%}
+          <div class="rr-collar-story__accordions">{{ faq_content }}</div>
+        </div>
+      {%- endif -%}
+    </div>
+  </section>
+  </rr-collar-story>
+{%- endif -%}
+
+{% schema %}
+{
+  "name": "Dog collars story",
+  "tag": "div",
+  "class": "rr-collar-story-section",
+  "enabled_on": { "templates": ["collection"] },
+  "settings": [
+    { "type": "paragraph", "content": "Both collection content lists use existing metafields. Entries with images show centered media, then the heading and full-width body. Text cards automatically use one, two or three columns according to their length. These positions apply to the structured range layout when its selected entries have no images." },
+    { "type": "range", "id": "text_column_height", "label": "Text block target height", "min": 240, "max": 800, "step": 20, "unit": "px", "default": 420, "info": "Text expands across columns to stay near this height. Very long content can grow taller so nothing is hidden. Mobile uses one natural-height column." },
+    { "type": "range", "id": "intro_item_position", "label": "Introduction: content item", "min": 1, "max": 50, "step": 1, "default": 1 },
+    { "type": "range", "id": "range_item_position", "label": "Main range: content item", "min": 1, "max": 50, "step": 1, "default": 2 },
+    { "type": "paragraph", "content": "Main range description: text before its first heading is the introduction. Heading groups become feature cards. The first group's list fills the materials panel; the second group's paragraphs after the first fill the fit panel." },
+    { "type": "range", "id": "guarantee_part_position", "label": "Guarantee: heading group", "min": 0, "max": 20, "step": 1, "default": 4, "info": "The fourth heading group is the existing SupaTuff guarantee. Set to 0 to show every group as a feature." },
+    { "type": "range", "id": "sizing_faq_position", "label": "Sizing: FAQ item", "min": 0, "max": 50, "step": 1, "default": 2, "info": "This FAQ appears under the guarantee. Set to 0 to keep all entries in the FAQ list." },
+    { "type": "checkbox", "id": "open_sizing", "label": "Open sizing answer initially", "default": true }
+  ],
+  "blocks": [
+    {
+      "type": "feature",
+      "name": "Legacy feature (unused)",
+      "settings": [
+        { "type": "paragraph", "content": "Retained for compatibility with the previous template. This block is not rendered. The updated template removes these unused blocks." },
+        { "type": "text", "id": "heading", "label": "Previous heading (unused)" },
+        { "type": "richtext", "id": "text", "label": "Previous text (unused)" }
+      ]
+    }
+  ],
+  "presets": [{ "name": "Dog collars story" }]
+}
+{% endschema %}

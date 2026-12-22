@@ -1,0 +1,53 @@
+{%- comment -%}
+  Black Month #11: data voor de onderhoudsset-pop-up (assets/tw-bm-tests.js).
+  Staat in geen enkel template; de pop-up haalt hem op met ?section_id=tw-bmo-set
+  op het moment dat hij opent. Zo komen titel, prijs en beeld van de setproducten
+  uit de taal en valuta van de bezoeker: /products/<handle>.js werkt alleen met de
+  vertaalde handle, all_products vindt het product ook op de Nederlandse handle.
+
+  Setprijs per land = SET.prijzen in de function offer-korting (techweise-apps):
+  altijd samen aanpassen. De losse prijzen verschillen per markt (Italië, Denemarken,
+  Zweden en het VK hebben eigen prijzen), dus de setprijs staat per land vast. Geen
+  setprijs voor een land = de pop-up toont de losse prijzen zonder besparing, en de
+  function geeft dan ook geen korting.
+{%- endcomment -%}
+{%- liquid
+  assign tw_set_valuta = cart.currency.iso_code
+  assign tw_set_prijs = 0
+  assign tw_set_land = localization.country.iso_code
+  comment
+    € 34,95 in de eurolanden waar de drie producten los (ongeveer) hetzelfde kosten als
+    in Nederland (gemeten 11-11-2026: 39,85; Frankrijk 39,52; Finland 41,34).
+  endcomment
+  case tw_set_land
+    when 'NL', 'BE', 'ES', 'IE', 'FR', 'FI'
+      assign tw_set_prijs = 3495
+  endcase
+  assign tw_set_handles = 'ontkalkingsmiddel-stoomreiniger,witte-microvezeldoek-voor-techweise-stoomreinigers,microvezeldoek-voor-techweise-nv286-stoomreiniger,2x-dweildoek-voor-ts3-stoomreiniger,2x-dweildoek-voor-ts-compact-stoomreiniger' | split: ','
+-%}
+<script type="application/json" data-tw-bmo-set>
+{
+  "valuta": {{ tw_set_valuta | json }},
+  "land": {{ tw_set_land | json }},
+  "setprijs": {{ tw_set_prijs }},
+  "producten": {
+    {%- for tw_set_handle in tw_set_handles -%}
+      {%- assign tw_set_p = all_products[tw_set_handle] -%}
+      {{ tw_set_handle | json }}: {%- if tw_set_p == blank or tw_set_p.id == blank -%}null{%- else -%}{
+        "beeld": {% if tw_set_p.featured_image %}{{ tw_set_p.featured_image | image_url: width: 200 | json }}{% else %}null{% endif %},
+        "varianten": {
+          {%- for tw_set_v in tw_set_p.variants -%}
+            "{{ tw_set_v.id }}": { "prijs": {{ tw_set_v.price }}, "beschikbaar": {{ tw_set_v.available | json }} }{% unless forloop.last %},{% endunless %}
+          {%- endfor -%}
+        }
+      }{%- endif -%}{% unless forloop.last %},{% endunless %}
+    {%- endfor -%}
+  }
+}
+</script>
+{% schema %}
+{
+  "name": "BM onderhoudsset (data)",
+  "settings": []
+}
+{% endschema %}

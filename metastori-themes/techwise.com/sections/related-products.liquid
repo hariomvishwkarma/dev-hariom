@@ -16,11 +16,21 @@
   }
 </style>
 
-<product-recommendations class="block color-scheme color-scheme--{{ section.settings.color_scheme.id }}" product="{{ product.id }}" limit="{{ section.settings.recommendations_count }}" intent="related">
+<product-recommendations class="block color-scheme color-scheme--{{ section.settings.color_scheme.id }}{% if section.settings.techweise_style %} tw-upsell{% endif %}" product="{{ product.id }}" limit="{{ section.settings.recommendations_count }}" intent="related">
   {%- if recommendations.performed? and recommendations.products_count > 0 -%}
     <div class="container section-spacing">
       <div class="section-stack">
-        {%- content_for 'block', type: '_section-header', id: 'section-header' -%}
+        {%- comment -%}
+          Techweise — de kop komt uit een eigen setting: Shopify
+          weigert het static block _section-header in een template-JSON zodra de
+          sectie een expliciete blocks-lijst heeft, en rendert het dan met zijn
+          eigen defaults.
+        {%- endcomment -%}
+        {%- if section.settings.techweise_style and section.settings.techweise_heading != blank -%}
+          <h2 class="tw-upsell__heading">{{ section.settings.techweise_heading }}</h2>
+        {%- else -%}
+          {%- content_for 'block', type: '_section-header', id: 'section-header' -%}
+        {%- endif -%}
       
         {%- assign product_list_id = 'section-' | append: section.id | append: '-product-list' -%}
 
@@ -34,9 +44,72 @@
               {%- endif -%}
             {%- endcapture -%}
 
+            {%- comment -%}
+              Kledingstomer (tag kledingstomer): Shopify's aanbevelingen slaan we
+              over, want die geven stoomreinigers en hun borstels; de rij toont
+              alleen de eigen accessoirecollectie (vraag Jeroen 30-10-2026).
+            {%- endcomment -%}
+            {%- assign alleen_accessoires = false -%}
+            {%- assign eigen_accessoires = product.metafields.shopify--discovery--product_recommendation.related_products.value -%}
+            {%- if section.settings.techweise_style and product.tags contains 'kledingstomer' and eigen_accessoires != blank -%}
+              {%- assign alleen_accessoires = true -%}
+            {%- endif -%}
+            {%- comment -%}
+              De eigen accessoires staan in het veld "Related products" van
+              Search & Discovery op het product. Dat veld lezen we direct: de
+              accessoires van de kledingstomer zijn unlisted en komen daardoor
+              niet in een collectie of in Shopify's aanbevelingen terecht.
+            {%- endcomment -%}
+            {%- if alleen_accessoires -%}
+              {%- for kandidaat in eigen_accessoires limit: 10 -%}
+                {%- render 'product-card', product: kandidaat, reveal: true, sizes: '200px', position: forloop.index, show_quick_buy: true, show_description: true, techweise_fab: true, show_rating: false, show_vendor: false -%}
+              {%- endfor -%}
+            {%- endif -%}
+
             {%- for product in recommendations.products -%}
-              {%- render 'product-card', product: product, reveal: true, sizes: sizes, position: forloop.index -%}
+              {%- if alleen_accessoires -%}
+                {%- continue -%}
+              {%- endif -%}
+              {%- if section.settings.techweise_style -%}
+                {%- render 'product-card', product: product, reveal: true, sizes: '200px', position: forloop.index, show_quick_buy: true, show_description: true, techweise_fab: true, show_rating: false, show_vendor: false -%}
+              {%- else -%}
+                {%- render 'product-card', product: product, reveal: true, sizes: sizes, position: forloop.index -%}
+              {%- endif -%}
             {%- endfor -%}
+
+            {%- comment -%}
+              Shopify's aanbevelingen leveren drie of vier kaarten; de rij vult
+              aan tot het ingestelde aantal uit de accessoirecollectie van het
+              bekeken model (productveld custom.accessoire_collectie). Zonder
+              dat veld geen aanvulling: dan staan er alleen de aanbevelingen.
+              Tot 04-09-2026 vulde een sectiebrede collectie (alle accessoires)
+              aan, en dat gaf TS1/TS2-borstels op de TS Compact (klant: ruis).
+              Het product-object is in de recommendations-render beschikbaar.
+              Filters mogen niet in een `if`, dus alles vooraf in assigns.
+            {%- endcomment -%}
+            {%- if section.settings.techweise_style -%}
+              {%- assign aanvul_collectie = product.metafields.custom.accessoire_collectie.value -%}
+              {%- assign tekort = section.settings.recommendations_count | minus: recommendations.products_count -%}
+              {%- if alleen_accessoires -%}
+                {%- assign tekort = 0 -%}
+              {%- endif -%}
+              {%- if tekort > 0 and aanvul_collectie != blank -%}
+                {%- assign al_getoond = '' -%}
+                {%- for aanbevolen in recommendations.products -%}
+                  {%- assign al_getoond = al_getoond | append: ',' | append: aanbevolen.id -%}
+                {%- endfor -%}
+                {%- assign al_getoond = al_getoond | append: ',' | append: product.id | append: ',' -%}
+                {%- assign toegevoegd = 0 -%}
+                {%- for kandidaat in aanvul_collectie.products limit: 30 -%}
+                  {%- assign zoek = ',' | append: kandidaat.id | append: ',' -%}
+                  {%- unless al_getoond contains zoek or toegevoegd >= tekort -%}
+                    {%- assign al_getoond = al_getoond | append: kandidaat.id | append: ',' -%}
+                    {%- assign toegevoegd = toegevoegd | plus: 1 -%}
+                    {%- render 'product-card', product: kandidaat, reveal: true, sizes: '200px', position: toegevoegd, show_quick_buy: true, show_description: true, techweise_fab: true, show_rating: false, show_vendor: false -%}
+                  {%- endunless -%}
+                {%- endfor -%}
+              {%- endif -%}
+            {%- endif -%}
           </product-list>
         {%- endcapture -%}
 
@@ -45,8 +118,20 @@
         {%- else -%}
           <div class="v-stack gap-8 sm:gap-12">
             <div class="floating-controls-container">
+              {%- comment -%}
+                Techweise: precies dezelfde knop als de carousels op de homepage
+                (`.tw-collist__arrow` in collection-list). Dat is bewust géén
+                `circle-button` van het theme: die brengt een hover-animatie mee
+                die de cirkel zwart vult en omhoog laat springen zodra de muis in
+                de buurt komt. Met een eigen class erven we daar niets van.
+              {%- endcomment -%}
+              {%- if section.settings.techweise_style -%}
+                {%- assign knop_class = 'tw-upsell__arrow' -%}
+              {%- else -%}
+                {%- assign knop_class = 'circle-button circle-button--xl' -%}
+              {%- endif -%}
               <carousel-prev-button class="floating-controls__control floating-controls__control--offset" aria-controls="{{ product_list_id }}">
-                <button disabled class="circle-button circle-button--xl">
+                <button disabled type="button" class="{{ knop_class }}">
                   <span class="sr-only">{{ 'general.accessibility.previous' | t }}</span>
                   {%- render 'icon' with 'big-arrow-left', direction_aware: true, width: 14 -%}
                 </button>
@@ -55,7 +140,7 @@
               {{- product_list -}}
 
               <carousel-next-button class="floating-controls__control floating-controls__control--offset" aria-controls="{{ product_list_id }}">
-                <button class="circle-button circle-button--xl">
+                <button type="button" class="{{ knop_class }}">
                   <span class="sr-only">{{ 'general.accessibility.next' | t }}</span>
                   {%- render 'icon' with 'big-arrow-right', direction_aware: true, width: 14 -%}
                 </button>
@@ -71,6 +156,387 @@
     </div>
   {%- endif -%}
 </product-recommendations>
+
+{% stylesheet %}
+  /* Techweise-ingreep 03-08-2026: met "producten stapelen" aan krijgt de lijst
+     geen `scroll-area`, terwijl `full-bleed` wel de negatieve marge zet. De
+     scrollWidth van de lijst werd daardoor 10px breder dan zijn clientWidth en
+     dat lekte door naar het document — horizontale scroll op elke productpagina
+     op 390px. Er steekt niets zichtbaars uit (nagemeten), dus clip knipt niets
+     weg; het houdt alleen de lek tegen. */
+  product-list.product-list--padded.full-bleed:not(.product-list--carousel) {
+    overflow-x: clip;
+  }
+
+  /* Techweise/het ontwerp "Vaak samen gekocht" . Kop en carouselknoppen op
+     één rij boven de kaarten, alles op de contentlijn van 1280. */
+  .tw-upsell .container.section-spacing {
+    max-width: none;
+    margin-inline: 0;
+    padding: 80px var(--tw-gutter);
+  }
+
+  /* het ontwerp legt de koprij als 1176 tekst + 104 knoppen naast elkaar. De
+     kop op volle breedte laten lopen legt hem over de linkerhoek van de vorige-
+     knop heen, en dan vangt de kop daar de klik af. */
+  .tw-upsell__heading {
+    margin: 0;
+    max-width: calc(100% - 120px);
+    font-family: var(--tw-font-heading);
+    font-size: var(--tw-h2);
+    line-height: var(--tw-h2-lh);
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--tw-text-headings);
+  }
+
+  .tw-upsell .section-stack {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  /* het ontwerp zet de twee carouselknoppen rechtsboven, op één regel met de
+     kop (104x48 op x=1176, verticaal gecentreerd in een koprij van 56). Het
+     theme laat ze als "floating controls" over de rij zweven, links en rechts
+     verticaal gecentreerd. */
+  .tw-upsell .floating-controls-container {
+    position: static;
+  }
+
+  /* `padding: 0` en een vaste breedte zijn nodig omdat het theme de wrappers
+     extra ruimte geeft (68 in plaats van 48); met die padding erbij schoven de
+     twee knoppen over elkaar heen.
+     `z-index` is geen verfijning maar een reparatie: de knoppen staan absoluut
+     ten opzichte van .section-stack, terwijl .floating-controls-container later
+     in de stapelvolgorde komt en dus over ze heen lag. De knop was zichtbaar maar
+     niet klikbaar — Playwright meldde het als "container intercepts pointer
+     events"; met een muis merk je alleen dat er niets gebeurt. */
+  .tw-upsell .floating-controls__control {
+    position: absolute;
+    z-index: 2;
+    inset-block-start: 4px;
+    inset-inline-start: auto;
+    width: 48px;
+    padding: 0;
+    transform: none;
+  }
+
+  .tw-upsell carousel-prev-button.floating-controls__control {
+    inset-inline-end: 56px;
+  }
+
+  .tw-upsell carousel-next-button.floating-controls__control {
+    inset-inline-end: 0;
+  }
+
+  /* De knop is in het ontwerp 48x48 en staat er permanent; het theme laat zijn
+     floating controls pas bij hover over de rij verschijnen (opacity 0 in rust)
+     en geeft ze een grotere variant. */
+  /* Exact dezelfde knop als `.tw-collist__arrow` op de homepage: 48x48, wit met
+     een dunne rand, rond, en verder niets. Géén `circle-button` van het theme —
+     die vult zichzelf zwart en springt omhoog zodra de muis in de buurt komt.
+     De compound selector is nodig omdat theme.css ná deze stylesheet laadt en de
+     achtergrond anders op transparant blijft staan. */
+  .tw-upsell .floating-controls__control .tw-upsell__arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0.857px solid var(--tw-stroke-subtle);
+    border-radius: var(--tw-radius-round);
+    background: var(--tw-surface-inverse);
+    color: var(--tw-almost-black);
+    cursor: pointer;
+  }
+
+
+  /* Het theme houdt zijn floating controls in rust onzichtbaar en onklikbaar en
+     laat ze bij hover over de rij opdoemen: opacity van 0 naar 1, een scale en
+     `pointer-events`. Dat is precies het "stuiteren" dat hier niet hoort — de
+     knop staat er gewoon, altijd, net als op de homepage. */
+  .tw-upsell .floating-controls__control,
+  .tw-upsell .floating-controls__control:hover,
+  .tw-upsell .floating-controls-container:hover .floating-controls__control,
+  .tw-upsell .floating-controls__control .tw-upsell__arrow,
+  .tw-upsell .floating-controls__control:hover .tw-upsell__arrow {
+    opacity: 1;
+    scale: 1;
+    translate: none;
+    transform: none;
+    transition: none;
+    pointer-events: auto;
+  }
+
+  /* het ontwerp zet de knop die je niet kunt gebruiken op 40%: aan het begin
+     van de rij is dat de linker, aan het einde de rechter. Rand én pijl vervagen
+     mee — dat is precies het verschil tussen de twee knoppen in het ontwerp.
+     Zelfde waarde als in tw-product-row, tw-collection-row en tw-testimonials.
+     Deze regel moet ná het blok hierboven staan: die zet ook `opacity: 1` bij
+     hover, met dezelfde specificiteit, en zou de dimming dan overschrijven zodra
+     de muis erop komt. */
+  .tw-upsell .floating-controls__control .tw-upsell__arrow:disabled,
+  .tw-upsell .floating-controls__control:hover .tw-upsell__arrow:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  /* Dezelfde kaart als in de winkelwagen : 200x395,
+     beeldvlak 275 met de quick-add-pill rechtsonder. De regels staan hier nog
+     eens omdat main-cart.liquid ze op zijn eigen sectie-id scopet.
+     Compound selectors zijn nodig: assets/theme.css laadt ná deze stylesheet en
+     wint anders bij gelijke specificiteit. */
+  .tw-upsell product-list.product-list {
+    --product-list-card-width: 200px;
+    --product-list-column-count: 6;
+    --distance-to-bleed: 0px;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    text-align: start;
+  }
+
+  .tw-upsell .product-list .product-card__media {
+    height: 275px;
+    aspect-ratio: auto;
+    padding: 16px;
+    border-radius: var(--tw-radius-lg);
+    background: var(--tw-sand-50);
+  }
+
+  .tw-upsell .product-list .product-card__media img {
+    width: 172px;
+    height: 172px;
+    /* verticaal gecentreerd in het beeldvak: (275 - 2 × 16 - 172) / 2.
+       `margin: auto` centreert hier alleen horizontaal (30-10-2026). */
+    margin: 35px auto;
+    object-fit: cover;
+  }
+
+  /* het ontwerp lijnt de kaartteksten links uit; het theme centreert ze via de globale
+     instelling product_card_text_alignment. Alle tekstelementen meenemen, want
+     die dragen de uitlijning zelf. */
+  /* Het theme tekent een scheidingslijn tussen de kaarten; het ontwerp zet
+     alleen 16px ruimte. */
+  .tw-upsell .product-list .product-card::before,
+  .tw-upsell .product-list .product-card::after,
+  .tw-upsell .product-list > *::before,
+  .tw-upsell .product-list > *::after {
+    content: none;
+  }
+
+  .tw-upsell .product-list .product-card,
+  .tw-upsell .product-list > * {
+    border-inline: 0;
+  }
+
+  .tw-upsell .product-list .product-card .product-card__info,
+  .tw-upsell .product-list .product-card .product-card__info * {
+    text-align: start;
+  }
+
+  .tw-upsell .product-list .product-card .product-card__info {
+    gap: 16px;
+    margin-top: 24px;
+    padding: 0;
+    align-items: start;
+    justify-items: start;
+  }
+
+  .tw-upsell .product-list .product-title {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 600;
+    color: var(--tw-text-body);
+  }
+
+  .tw-upsell .product-list .product-card__description {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    margin: 0;
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-sm);
+    line-height: var(--tw-body-sm-lh);
+    font-weight: 500;
+    color: var(--tw-text-muted);
+  }
+
+  /* De rand om elke kaart komt van `.product-card--bordered`, en dat is een
+     `outline` en geen border (theme.css:3285) — vandaar dat de `border-inline: 0`
+     hierboven hem niet raakte en er om elke kaart een lijntje bleef staan. het ontwerp tekent geen rand: alleen het beeldvlak in Brand/Sand/50 met een
+     radius van 8. Het theme knijpt bij deze variant bovendien de gap naar 1px
+     (`.product-list:has(.product-card--bordered)`), dus die moet mee terug. */
+  .tw-upsell .product-list .product-card--bordered {
+    outline: none;
+  }
+
+  .tw-upsell product-list.product-list:has(.product-card--bordered) {
+    gap: 16px;
+    padding-block: 0;
+  }
+
+  /* Het theme centreert titel, omschrijving en prijs met de utility-classes
+     `justify-items-center text-center` op geneste v-stacks binnen de kaart.
+     het ontwerp lijnt alles links uit, dus die grids hier omzetten naar start. */
+  .tw-upsell .product-list .product-card .product-card__info,
+  .tw-upsell .product-list .product-card .product-card__info .v-stack {
+    justify-items: start;
+  }
+
+  .tw-upsell .product-list .price-list {
+    font-family: var(--tw-font-body);
+    font-size: var(--tw-body-md);
+    line-height: var(--tw-body-md-lh);
+    font-weight: 500;
+    color: var(--tw-text-body);
+  }
+
+  /* De pill: 16px van de rechter- en onderrand van het beeldvlak, wit, rond.
+     theme.css schuift de quick-buy 6px omlaag als ruststand van zijn
+     hover-animatie; het ontwerp zet de pill vlak op 16px van de onderrand. */
+  .tw-upsell .product-list .product-card .product-card__quick-buy {
+    position: absolute;
+    inset: auto 16px 16px auto;
+    justify-self: end;
+    width: auto;
+    padding: 0;
+    transform: none;
+    /* het ontwerp toont de pill altijd; het theme verbergt hem op niet-touch tot hover. */
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .tw-upsell .product-list .product-card__quick-buy .no-touch\:hidden {
+    display: flex;
+  }
+
+  /* De kaart zelf heeft in het ontwerp geen rand of eigen kleurvlak. */
+  .tw-upsell .product-list .product-card.product-card--bordered {
+    border: 0;
+  }
+
+  /* De winkelfoto's zijn JPG's met een witte achtergrond; multiply laat ze
+     vrijstaand ogen op het zandvlak. Vervalt zodra er transparante PNG's zijn. */
+  .tw-upsell .product-list .product-card__media img {
+    mix-blend-mode: multiply;
+  }
+
+  .tw-upsell .product-list .product-card__fab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 8px 16px;
+    border-radius: var(--tw-radius-round);
+    background: #fff;
+  }
+
+  .tw-upsell .product-list .tw-fab-icons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tw-upsell .product-list .tw-fab-icons__slot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Alleen width in px; height auto. De ontwerp-SVG's dragen
+     preserveAspectRatio="none" en rekken uit als je beide zet. */
+  .tw-upsell .product-list .tw-fab-icons__slot img {
+    height: auto;
+    max-width: none;
+    max-height: none;
+  }
+
+  @media screen and (max-width: 999px) {
+    /* het ontwerp: kop van 96 op 350 breed, daaronder de kaartenrij van
+       395 hoog die rechts uitloopt, en onderaan de carouselknoppen. */
+    .tw-upsell .container.section-spacing {
+      padding: 40px var(--tw-gutter);
+    }
+
+    .tw-upsell .section-stack {
+      gap: 24px;
+    }
+
+    /* het ontwerp: 350 breed en 96 hoog — twee regels van 48, dus 40px en
+       niet --tw-h4 (24). De max-width van de desktopregel moet hier terug: die
+       houdt 120px vrij voor de pijlen naast de kop, maar op mobiel staan die
+       ónder de rij. De kop viel daardoor op drie regels. */
+    .tw-upsell__heading {
+      max-width: none;
+      font-size: 40px;
+      line-height: 48px;
+    }
+
+    /* De knoppen staan op mobiel ónder de rij (het ontwerp: x=20, 104x48 —
+       dus naast elkáár linksonder, met 8px ertussen). De rij is het eerste item;
+       prev staat in de DOM vóór de lijst, dus de volgorde komt uit `order`. */
+    .tw-upsell .floating-controls-container {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 8px;
+      row-gap: 24px;
+    }
+
+    .tw-upsell product-list {
+      order: 1;
+      flex: 0 0 100%;
+    }
+
+    /* `flex: 0 0 48px` en niet alleen `width`: in de flexrij kneep de knop
+       anders samen tot een ovaal. */
+    /* `position: relative` met een z-index, want de kaartenlijst erboven is
+       full-bleed (negatieve marges) en legde zich over de knoppen heen — de
+       vorige-knop was daardoor niet aanklikbaar. */
+    /* `inset-inline: auto` moet expliciet: de desktopregels zetten
+       `inset-inline-end` voor de absolute plaatsing, en op een `relative` element
+       werkt dat als verschuiving — de vorige-knop stond daardoor 56px naar links,
+       half buiten beeld. */
+    .tw-upsell .floating-controls__control,
+    .tw-upsell carousel-prev-button.floating-controls__control,
+    .tw-upsell carousel-next-button.floating-controls__control {
+      position: relative;
+      z-index: 2;
+      inset-inline: auto;
+      inset-block: auto;
+      order: 2;
+      flex: 0 0 48px;
+      width: 48px;
+      padding: 0;
+      transform: none;
+    }
+
+    .tw-upsell__arrow {
+      flex: 0 0 48px;
+    }
+
+    .tw-upsell carousel-next-button.floating-controls__control {
+      order: 3;
+    }
+
+    .tw-upsell .floating-controls__control--offset {
+      margin: 0;
+    }
+
+    .tw-upsell carousel-prev-button,
+    .tw-upsell carousel-next-button {
+      display: inline-flex;
+    }
+  }
+{% endstylesheet %}
 
 {% schema %}
 {
@@ -90,6 +556,28 @@
       "id": "color_scheme",
       "label": "t:global.colors.scheme",
       "default": "scheme-1"
+    },
+    {
+      "type": "header",
+      "content": "Opmaak"
+    },
+    {
+      "type": "checkbox",
+      "id": "techweise_style",
+      "label": "Aangepaste opmaak",
+      "info": "Dezelfde productkaart als in de winkelwagen, met quick-add-knop en een korte omschrijving. Uit = de standaardweergave.",
+      "default": false
+    },
+    {
+      "type": "inline_richtext",
+      "id": "techweise_heading",
+      "label": "Kop",
+      "default": "Vaak samen gekocht",
+      "visible_if": "{{ section.settings.techweise_style }}"
+    },
+    {
+      "type": "paragraph",
+      "content": "Levert Shopify minder aanbevelingen dan het aantal hierboven, dan vult de rij aan uit het productveld Accessoires voor dit model. Leeg veld = alleen de aanbevelingen van Shopify."
     },
     {
       "type": "checkbox",

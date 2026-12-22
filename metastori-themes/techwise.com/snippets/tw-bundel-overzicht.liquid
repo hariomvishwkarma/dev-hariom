@@ -1,0 +1,154 @@
+{%- comment -%}
+  "Wat krijg je?"-kaartje voor bundelproducten (Stoomduo's), in de stijl van
+  het Kaching-blok: donkerblauwe kopbalk, per onderdeel foto, naam en prijs,
+  onderin het totaalblok met normale prijs, losse prijs, bundelkorting en
+  bundelprijs. Toont alleen als custom.toon_bundel_overzicht aan staat en
+  custom.bundel_onderdelen gevuld is. Prijzen komen live uit de onderdelen,
+  dus kloppen ook in andere valuta. Vraag Jeroen via Mehmet 02-11-2026.
+
+  @param {object} product
+{%- endcomment -%}
+{%- liquid
+  assign tw_bo_aan = product.metafields.custom.toon_bundel_overzicht.value
+  assign tw_bo_items = product.metafields.custom.bundel_onderdelen.value
+  assign tw_bo_variant = product.selected_or_first_available_variant
+-%}
+{%- if tw_bo_aan and tw_bo_items.size > 0 and tw_bo_variant -%}
+  {%- liquid
+    assign tw_bo_normaal = 0
+    assign tw_bo_los = 0
+    for tw_bo_item in tw_bo_items
+      assign tw_bo_v = tw_bo_item.selected_or_first_available_variant
+      if tw_bo_v == blank
+        assign tw_bo_v = tw_bo_item.variants.first
+      endif
+      assign tw_bo_los = tw_bo_los | plus: tw_bo_v.price
+      if tw_bo_v.compare_at_price > tw_bo_v.price
+        assign tw_bo_normaal = tw_bo_normaal | plus: tw_bo_v.compare_at_price
+      else
+        assign tw_bo_normaal = tw_bo_normaal | plus: tw_bo_v.price
+      endif
+    endfor
+    assign tw_bo_prijs = tw_bo_variant.price
+    assign tw_bo_korting = tw_bo_los | minus: tw_bo_prijs
+    comment
+      Cadeau: het goedkoopste onderdeel dat (op 10 cent na) binnen de
+      bundelkorting past, toont als "Gratis"; het totaalblok houdt één
+      regel bundelkorting met percentage en bedrag.
+    endcomment
+    assign tw_bo_cadeau = blank
+    assign tw_bo_cadeau_prijs = 0
+    for tw_bo_item in tw_bo_items
+      assign tw_bo_v = tw_bo_item.selected_or_first_available_variant
+      if tw_bo_v == blank
+        assign tw_bo_v = tw_bo_item.variants.first
+      endif
+      assign tw_bo_grens = tw_bo_korting | plus: 10
+      if tw_bo_v.price <= tw_bo_grens
+        if tw_bo_cadeau == blank or tw_bo_v.price < tw_bo_cadeau_prijs
+          assign tw_bo_cadeau = tw_bo_item.id
+          assign tw_bo_cadeau_prijs = tw_bo_v.price
+          assign tw_bo_cadeau_naam = tw_bo_item.title
+        endif
+      endif
+    endfor
+    assign tw_bo_pct = 0
+    if tw_bo_los > 0 and tw_bo_korting > 0
+      assign tw_bo_pct = tw_bo_korting | times: 100.0 | divided_by: tw_bo_los | round
+    endif
+    comment
+      De winkelnotatie is zonder valutateken; het theme zet het teken er zelf
+      voor, bij de euro met een spatie ("€ 79,95"), bij andere valuta zonder.
+    endcomment
+    assign tw_bo_sym = cart.currency.symbol
+    if cart.currency.iso_code == 'EUR'
+      assign tw_bo_sym = tw_bo_sym | append: ' '
+    endif
+  -%}
+  <div class="tw-bundel">
+    <div class="tw-bundel__kop">
+      <span>{{ 'techweise.bundel.kop' | t }}</span>
+    </div>
+    <div class="tw-bundel__body">
+      <p class="tw-bundel__titel">{{ 'techweise.bundel.wat_krijg_je' | t }}</p>
+      <ul class="tw-bundel__lijst unstyled-list">
+        {%- for tw_bo_item in tw_bo_items -%}
+          {%- liquid
+            assign tw_bo_v = tw_bo_item.selected_or_first_available_variant
+            if tw_bo_v == blank
+              assign tw_bo_v = tw_bo_item.variants.first
+            endif
+          -%}
+          <li class="tw-bundel__rij">
+            <a class="tw-bundel__beeld" href="{{ tw_bo_item.url }}" tabindex="-1" aria-hidden="true">
+              {%- if tw_bo_item.featured_image != blank -%}
+                <img src="{{ tw_bo_item.featured_image | image_url: width: 112, height: 112 }}" width="48" height="48" loading="lazy" decoding="async" alt="" style="width:48px;height:48px;max-width:none;max-height:none;object-fit:contain;display:block;margin:0;mix-blend-mode:multiply;">
+              {%- endif -%}
+            </a>
+            <a class="tw-bundel__naam" href="{{ tw_bo_item.url }}">{{ tw_bo_item.title }}</a>
+            <span class="tw-bundel__prijs">
+              {%- if tw_bo_item.id == tw_bo_cadeau -%}
+                <s>{{ tw_bo_sym }}{{ tw_bo_v.price | money }}</s>
+                <span class="tw-bundel__gratis">{{ 'techweise.bundel.gratis' | t }}</span>
+              {%- else -%}
+                {%- if tw_bo_v.compare_at_price > tw_bo_v.price -%}
+                  <s>{{ tw_bo_sym }}{{ tw_bo_v.compare_at_price | money }}</s>
+                {%- endif -%}
+                <span>{{ tw_bo_sym }}{{ tw_bo_v.price | money }}</span>
+              {%- endif -%}
+            </span>
+          </li>
+        {%- endfor -%}
+      </ul>
+      <dl class="tw-bundel__totaal">
+        {%- if tw_bo_normaal > tw_bo_los -%}
+          <div class="tw-bundel__regel">
+            <dt>{{ 'techweise.bundel.normale_prijs' | t }}</dt>
+            <dd><s>{{ tw_bo_sym }}{{ tw_bo_normaal | money }}</s></dd>
+          </div>
+        {%- endif -%}
+        <div class="tw-bundel__regel">
+          <dt>{{ 'techweise.bundel.los_gekocht' | t }}</dt>
+          <dd>{{ tw_bo_sym }}{{ tw_bo_los | money }}</dd>
+        </div>
+        {%- if tw_bo_korting > 0 -%}
+          <div class="tw-bundel__regel tw-bundel__regel--korting">
+            <dt>{{ 'techweise.bundel.korting' | t: pct: tw_bo_pct }}</dt>
+            <dd>-{{ tw_bo_sym }}{{ tw_bo_korting | money }}</dd>
+          </div>
+        {%- endif -%}
+        <div class="tw-bundel__regel tw-bundel__regel--eind">
+          <dt>{{ product.title }}</dt>
+          <dd>{{ tw_bo_sym }}{{ tw_bo_prijs | money }}</dd>
+        </div>
+      </dl>
+    </div>
+  </div>
+  <style>
+    .tw-bundel { margin-top: 20px; border: 1px solid var(--tw-stroke-subtle, #c7c7c7); border-radius: 12px; overflow: hidden; background: #fff; font-family: var(--tw-font-body); color: var(--tw-almost-black, #232728); }
+    .tw-bundel__kop { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 16px; background: #183344; color: #fff; font-size: var(--tw-body-sm, 14px); line-height: 20px; font-weight: 600; }
+    .tw-bundel__body { padding: 16px; }
+    .tw-bundel__titel { margin: 0 0 12px; padding-bottom: 12px; border-bottom: 1px solid #ebe8e3; font-size: var(--tw-body-md, 16px); line-height: 20px; font-weight: 600; }
+    .tw-bundel__lijst { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; }
+    .tw-bundel__rij { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+    .tw-bundel__beeld { display: block; width: 56px; height: 56px; padding: 4px; box-sizing: border-box; border-radius: 8px; background: #f5f3f0; overflow: hidden; }
+    .tw-bundel__beeld img { width: 48px !important; height: 48px !important; }
+    .tw-bundel__naam { font-size: var(--tw-body-sm, 14px); line-height: 20px; font-weight: 500; color: inherit; text-decoration: none; }
+    .tw-bundel__naam:hover { text-decoration: underline; }
+    .tw-bundel__prijs { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; font-size: var(--tw-body-sm, 14px); line-height: 20px; font-weight: 600; }
+    .tw-bundel__prijs s { color: var(--tw-text-muted, #707070); font-weight: 400; }
+    .tw-bundel__gratis { color: var(--tw-grass-700, #198022); }
+    .tw-bundel__totaal { margin: 16px 0 0; padding: 12px 14px; border-radius: 8px; background: #f4f4f4; }
+    .tw-bundel__regel { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: var(--tw-body-sm, 14px); line-height: 20px; color: var(--tw-text-muted, #707070); }
+    .tw-bundel__regel dt, .tw-bundel__regel dd { margin: 0; }
+    .tw-bundel__regel--korting { color: var(--tw-grass-700, #2f7a3a); font-weight: 600; }
+    @media screen and (max-width: 999px) {
+      /* Mobiel zoals Samako: naam boven, prijzen eronder, foto links over beide regels. */
+      .tw-bundel__rij { grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: auto auto; row-gap: 2px; column-gap: 12px; }
+      .tw-bundel__beeld { grid-row: 1 / span 2; }
+      .tw-bundel__naam { grid-column: 2; }
+      .tw-bundel__prijs { grid-column: 2; justify-content: flex-start; }
+    }
+    .tw-bundel__regel--eind { margin-top: 6px; padding-top: 10px; border-top: 1px solid #dcdcdc; color: var(--tw-almost-black, #232728); font-size: var(--tw-body-md, 16px); font-weight: 700; }
+  </style>
+{%- endif -%}
